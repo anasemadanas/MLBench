@@ -1,0 +1,84 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  background: #020617;
+  color: #e2e8f0;
+  --panel: #0f172a;
+  --deep: #020617;
+  --border: #1e293b;
+  --muted: #94a3b8;
+  --accent: #38bdf8;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-width: 320px; }
+button, select { font: inherit; }
+button, select {
+  border: 1px solid #334155;
+  border-radius: 0.6rem;
+  background: #0b1220;
+  color: #e2e8f0;
+  padding: 0.55rem 0.8rem;
+}
+button { cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--accent); color: #bae6fd; }
+button:disabled, select:disabled { cursor: not-allowed; opacity: 0.5; }
+.hidden { display: none !important; }
+.page { width: min(1600px, 100%); margin: 0 auto; padding: 1.5rem; }
+.page-header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
+.page-header h1 { margin: 0; color: #fff; font-size: clamp(1.5rem, 3vw, 2rem); }
+.eyebrow { margin: 0 0 0.35rem; color: var(--accent); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; }
+.muted { color: var(--muted); font-size: 0.85rem; }
+.page-header .muted { margin: 0.4rem 0 0; }
+.exports, .toolbar { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
+.exports button { color: #7dd3fc; }
+.panel { border: 1px solid var(--border); border-radius: 1rem; background: var(--panel); padding: 1rem; }
+.controls { display: flex; align-items: end; gap: 1rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.controls label { display: grid; gap: 0.4rem; color: #cbd5e1; font-size: 0.78rem; }
+.controls select { min-width: 250px; }
+.status { flex: 1; min-width: 240px; margin: 0; color: #7dd3fc; font-size: 0.85rem; }
+.status.error { color: #fda4af; }
+.status.success { color: #86efac; }
+.forest-panel { display: grid; grid-template-columns: minmax(180px, 0.7fr) minmax(0, 2fr); gap: 1rem; align-items: start; margin-bottom: 1rem; }
+h2 { color: #fff; font-size: 1rem; margin: 0 0 0.4rem; }
+.forest-panel p { margin: 0; }
+.importance-list { display: grid; gap: 0.45rem; list-style: none; margin: 0; padding: 0; }
+.importance-row { display: grid; grid-template-columns: minmax(100px, 1fr) minmax(120px, 3fr) 4.5rem; align-items: center; gap: 0.6rem; font-size: 0.78rem; }
+.importance-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.importance-track { height: 0.5rem; overflow: hidden; border-radius: 999px; background: #1e293b; }
+.importance-fill { height: 100%; background: linear-gradient(90deg, #0284c7, #38bdf8); }
+.importance-value { text-align: right; color: #cbd5e1; font-family: ui-monospace, monospace; }
+.workspace { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 1rem; align-items: start; }
+.tree-panel { min-width: 0; overflow: hidden; }
+.toolbar { min-height: 2.8rem; margin-bottom: 0.7rem; }
+.toolbar button { min-width: 2.4rem; }
+.toolbar .muted { margin-left: auto; }
+.tree-viewport { height: min(72vh, 850px); min-height: 480px; overflow: hidden; border: 1px solid var(--border); border-radius: 0.75rem; background-color: var(--deep); background-image: radial-gradient(#1e293b 0.7px, transparent 0.7px); background-size: 18px 18px; touch-action: none; }
+.tree-viewport svg { display: block; width: 100%; height: 100%; user-select: none; }
+.empty-state { padding: 2rem; color: var(--muted); text-align: center; }
+.inspector { position: sticky; top: 1rem; min-height: 170px; }
+.inspector dl { display: grid; grid-template-columns: 1fr; gap: 0.75rem; margin: 1rem 0 0; }
+.inspector dt { color: var(--muted); font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; }
+.inspector dd { margin: 0.2rem 0 0; overflow-wrap: anywhere; color: #e2e8f0; font-size: 0.86rem; }
+.node-classes { display: grid; gap: 0.2rem; }
+.tree-edge { fill: none; stroke: #475569; stroke-width: 2; }
+.tree-node { cursor: pointer; }
+.tree-node rect { fill: #10233a; stroke: #0284c7; stroke-width: 2; rx: 12; }
+.tree-node.is-leaf rect { fill: #123226; stroke: #22c55e; }
+.tree-node.is-selected rect { stroke: #fbbf24; stroke-width: 4; }
+.tree-node text { fill: #e2e8f0; font-family: system-ui, sans-serif; font-size: 13px; pointer-events: none; }
+.tree-node .node-title { fill: #fff; font-weight: 700; }
+.tree-node .node-secondary { fill: #cbd5e1; font-size: 12px; }
+.tree-node .node-class-summary { fill: #7dd3fc; font-size: 11px; }
+
+@media (max-width: 900px) {
+  .workspace { grid-template-columns: 1fr; }
+  .inspector { position: static; }
+  .forest-panel { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .page { padding: 0.8rem; }
+  .page-header { align-items: flex-start; flex-direction: column; }
+  .tree-viewport { min-height: 420px; height: 65vh; }
+  .toolbar .muted { flex-basis: 100%; margin-left: 0; }
+}

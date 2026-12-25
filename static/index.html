@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ML Benchmark Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <nav id="paradigmNav" class="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex gap-2 overflow-x-auto">
+      <button type="button" data-paradigm-page="supervised" class="paradigm-nav px-4 py-2 rounded-xl text-sm font-semibold bg-sky-500 text-slate-950">Supervised</button>
+      <button type="button" data-paradigm-page="unsupervised" class="paradigm-nav px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-slate-300 border border-slate-700">Unsupervised</button>
+      <button type="button" data-paradigm-page="semi-supervised" class="paradigm-nav px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-slate-300 border border-slate-700">Semi-Supervised</button>
+      <button type="button" data-paradigm-page="self-supervised" class="paradigm-nav px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-slate-300 border border-slate-700">Self-Supervised</button>
+      <button type="button" data-paradigm-page="reinforcement" class="paradigm-nav px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-slate-300 border border-slate-700">Reinforcement</button>
+    </div>
+  </nav>
+  <div id="supervisedPage" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Top Header -->
+    <header class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
+            Python Server Runner + Visual Studio
+          </span>
+          <span id="serverStatus" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+            Checking server...
+          </span>
+          <span id="modeBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            Mode: Classification
+          </span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white mt-2">
+          ML Benchmark &amp; Visualization Studio
+        </h1>
+        <p class="text-sm text-slate-400 mt-1">
+          Configure dataset columns, choose algorithms, run via local Python server, or import/export JSON results.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <label for="csvFile" class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition shadow-lg shadow-sky-500/20">
+          <span>Upload Dataset</span>
+          <input id="csvFile" type="file" accept=".csv,.json,.txt,.xlsx,text/csv,application/json,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" />
+        </label>
+
+        <label class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
+          <span>Upload results.json</span>
+          <input id="resultsJsonFile" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+
+        <button id="importConfig" type="button" class="px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+          Import config
+        </button>
+        <input id="configFile" type="file" accept=".json,application/json" class="hidden" />
+
+        <button id="exportResults" type="button" disabled class="px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition disabled:opacity-40 disabled:cursor-not-allowed">
+          Export results.json
+        </button>
+
+        <button id="generateReport" type="button" disabled class="px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition disabled:opacity-40 disabled:cursor-not-allowed">
+          Generate Report
+        </button>
+
+        <button id="exportConfig" type="button" class="px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition">
+          Export config.json
+        </button>
+      </div>
+    </header>
+
+    <!-- Status Banner -->
+    <div id="statusBanner" class="hidden rounded-xl border px-4 py-3 text-sm font-medium flex items-center justify-between gap-4">
+      <span id="runMessage" role="status"></span>
+      <button id="dismissBannerBtn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition">
+        Dismiss
+      </button>
+    </div>
+
+    <!-- 1. Dataset & Column Schema -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg space-y-5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-slate-800 pb-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">1. Dataset &amp; Column Schema</h2>
+          <p id="datasetMeta" class="text-xs sm:text-sm text-slate-400 mt-0.5">
+            No dataset selected. Upload a CSV, JSON, TXT, or XLSX file.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex rounded-xl bg-slate-950 p-1 border border-slate-800" role="group" aria-label="Task type">
+            <button type="button" data-task="classification" class="segment px-3.5 py-1.5 rounded-lg text-xs font-bold transition bg-sky-500 text-slate-950">
+              Classification
+            </button>
+            <button type="button" data-task="regression" class="segment px-3.5 py-1.5 rounded-lg text-xs font-bold transition text-slate-400 hover:text-white">
+              Regression
+            </button>
+          </div>
+          <button id="autoDetectBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition">
+            Auto-Detect Types
+          </button>
+        </div>
+      </div>
+
+      <div id="datasetSummary" class="hidden flex flex-wrap items-center gap-2.5"></div>
+      <div id="datasetStats" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2"></div>
+
+      <div id="columnArea" class="rounded-xl border border-slate-800 bg-slate-950/50 p-6 text-center text-sm text-slate-400">
+        Upload a dataset to inspect sample values and assign each column's role.
+      </div>
+    </section>
+
+    <!-- 2. Select Algorithms & Run Benchmark -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg space-y-5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-slate-800 pb-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">2. Select Algorithms &amp; Run Benchmark</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+            Choose individual models or use task presets, adjust split settings, and run via Python server.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="selectAll" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Select All
+          </button>
+          <button id="clearAll" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Clear
+          </button>
+          <button id="presetClfBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition">
+            Classification Preset
+          </button>
+          <button id="presetRegBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 transition">
+            Regression Preset
+          </button>
+        </div>
+      </div>
+
+      <div id="algorithmArea" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"></div>
+
+      <h3 class="pt-3 border-t border-slate-800 text-sm font-bold text-slate-200">Evaluation Settings</h3>
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-3 border-t border-slate-800">
+        <div class="flex flex-wrap items-center gap-5 text-sm text-slate-300">
+          <label class="flex items-center gap-2">
+            <span>Evaluation:</span>
+            <select id="evaluationMethod" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500">
+              <option value="stratified_kfold" selected>Stratified K-Fold</option>
+              <option value="kfold">K-Fold Cross Validation</option>
+              <option value="repeated_random_split">Repeated Random Split</option>
+              <option value="repeated_kfold">Repeated K-Fold</option>
+              <option value="holdout">Holdout</option>
+            </select>
+          </label>
+          <label id="foldCountControl" class="hidden flex items-center gap-2">
+            <span>Folds:</span>
+            <select id="foldCount" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500"><option value="5" selected>5</option><option value="10">10</option></select>
+          </label>
+          <label id="repeatCountControl" class="hidden flex items-center gap-2">
+            <span>Repeats:</span>
+            <input id="repeatCount" type="number" value="10" min="2" max="100" step="1" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+          </label>
+          <label id="trainingSizeControl" class="hidden flex items-center gap-2">
+            <span>Training Size:</span>
+            <input id="trainingSize" type="number" value="70" min="10" max="90" step="1" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+            <span>%</span>
+          </label>
+          <label id="testSplitControl" class="flex items-center gap-2.5">
+            <span>Holdout Split:</span>
+            <select id="testSize" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500"><option value="0.2" selected>80% / 20%</option><option value="0.3">70% / 30%</option><option value="0.34">66% / 34%</option></select>
+          </label>
+          <label class="flex items-center gap-2">
+            <span>Random State:</span>
+            <input id="randomState" type="number" value="42" min="0" max="999999" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+          </label>
+          <label id="aucAggregationControl" class="flex items-center gap-2">
+            <span>AUC aggregation:</span>
+            <select id="aucAggregation" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500"><option value="pooled_oof" selected>Pooled OOF (Orange Test &amp; Score)</option><option value="mean_valid_folds">Mean valid fold AUC</option></select>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer">
+            <input id="debugDetails" type="checkbox" class="accent-sky-500" />
+            <span>Include Debug Details</span>
+          </label>
+          <label class="flex items-center gap-2">
+            <span>Row Limit:</span>
+            <select id="maxRows" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500">
+              <option value="All rows" selected>All Rows</option>
+              <option value="100">First 100 Rows</option>
+              <option value="200">First 200 Rows</option>
+              <option value="500">First 500 Rows</option>
+              <option value="1000">First 1,000 Rows</option>
+              <option value="Custom">Custom</option>
+            </select>
+          </label>
+          <label id="customMaxRowsControl" class="hidden flex items-center gap-2">
+            <span>Rows:</span>
+            <input id="customMaxRows" type="number" min="1" step="1" inputmode="numeric" aria-describedby="rowLimitMessage" class="w-24 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+          </label>
+          <div class="basis-full text-xs text-slate-400" aria-live="polite">
+            <span id="rowLimitSummary">Using all available rows</span>
+            <span id="rowLimitMessage" class="ml-2 text-rose-300"></span>
+          </div>
+          <span id="selectedCount" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+            0 selected
+          </span>
+        </div>
+
+        <button id="runBenchmark" type="button" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition shadow-lg shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed">
+          <span>Run Selected Algorithms</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 3. Ranked Comparison Table -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-bold text-white">3. Ranked Comparison Table</h2>
+          <p id="rankingNote" class="text-xs sm:text-sm text-slate-400">
+            Sorted from best to lowest performer.
+          </p>
+        </div>
+        <span id="winnerBadge" class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+          Best Model: -
+        </span>
+      </div>
+
+      <div id="resultsSummary" class="hidden flex flex-wrap items-center gap-2"></div>
+      <div id="algorithmErrors" class="hidden space-y-3" aria-live="polite"></div>
+
+      <div id="comparisonArea" class="overflow-x-auto rounded-xl border border-slate-800">
+        <div class="p-6 text-center text-sm text-slate-400">
+          Run a benchmark or upload results.json to compare model rankings.
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. Overall Bar Chart & Algorithm Detail Inspector -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <!-- Overall Metrics Bar Chart -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg flex flex-col">
+        <div class="mb-4">
+          <h2 id="barChartTitle" class="text-lg font-bold text-white">Metrics Comparison Chart</h2>
+          <p id="barChartSubtitle" class="text-xs sm:text-sm text-slate-400">
+            Visual comparison of primary evaluation metrics across executed models.
+          </p>
+        </div>
+        <div class="relative flex-1 min-h-[300px]">
+          <canvas id="metricsBarChart"></canvas>
+        </div>
+      </div>
+
+      <!-- Detail Inspector with Dropdown -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 id="detailTitle" class="text-lg font-bold text-white">Algorithm Detail Inspector</h2>
+            <p id="detailSubtitle" class="text-xs sm:text-sm text-slate-400">
+              Select an algorithm to inspect Confusion Matrix or Actual vs Predicted values.
+            </p>
+          </div>
+          <select id="detailAlgoSelect" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+            <option value="">No models</option>
+          </select>
+        </div>
+        <div id="detailPanelBody" class="flex-1 min-h-[300px] flex flex-col justify-center">
+          <div class="text-center text-sm text-slate-400">Run a benchmark or upload results.json to inspect details.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="/js/app.js"></script>
+  <script type="module" src="/js/paradigm-pages.js"></script>
+</body>
+</html>

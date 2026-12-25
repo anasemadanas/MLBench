@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fitted Tree Explorer · ML Benchmark Studio</title>
+  <link rel="stylesheet" href="/css/tree-visualization.css" />
+</head>
+<body>
+  <main class="page">
+    <header class="page-header">
+      <div>
+        <p class="eyebrow">ML Benchmark Studio</p>
+        <h1 id="pageTitle">Fitted Tree Explorer</h1>
+        <p id="pageSubtitle" class="muted">Inspect a tree fitted during the selected benchmark.</p>
+      </div>
+      <nav class="exports" aria-label="Export tree">
+        <button id="exportSvg" type="button" disabled>Export SVG</button>
+        <button id="exportPng" type="button" disabled>Export PNG</button>
+      </nav>
+    </header>
+
+    <section class="panel controls" aria-label="Visualization selection">
+      <label id="contextControl">
+        <span>Benchmark repeat and fold</span>
+        <select id="contextSelect" disabled></select>
+      </label>
+      <label id="treeControl" class="hidden">
+        <span>Forest tree index</span>
+        <select id="treeSelect" disabled></select>
+      </label>
+      <p id="runStatus" class="status" role="status" aria-live="polite">Loading saved fitted tree data…</p>
+    </section>
+
+    <section class="panel forest-panel hidden" id="importancePanel">
+      <div>
+        <h2>Feature Importance</h2>
+        <p class="muted">Sorted from highest to lowest for this fitted forest.</p>
+      </div>
+      <ol id="importanceList" class="importance-list"></ol>
+    </section>
+
+    <section class="workspace">
+      <div class="panel tree-panel">
+        <div class="toolbar" aria-label="Tree navigation">
+          <button id="zoomOut" type="button" disabled aria-label="Zoom out">−</button>
+          <button id="zoomIn" type="button" disabled aria-label="Zoom in">+</button>
+          <button id="fitTree" type="button" disabled>Fit to screen</button>
+          <span id="treeMeta" class="muted"></span>
+        </div>
+        <div id="treeViewport" class="tree-viewport" aria-label="Fitted decision tree diagram">
+          <p class="empty-state">The fitted tree will appear here.</p>
+        </div>
+      </div>
+      <aside class="panel inspector" aria-labelledby="inspectorTitle">
+        <h2 id="inspectorTitle">Node Inspector</h2>
+        <p id="inspectorHint" class="muted">Select a node in the diagram to inspect its split or prediction.</p>
+        <dl id="nodeDetails"></dl>
+      </aside>
+    </section>
+  </main>
+  <script type="module" src="/js/tree-visualization-page.js"></script>
+</body>
+</html>

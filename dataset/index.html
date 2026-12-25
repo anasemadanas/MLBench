@@ -1,0 +1,1793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ML Algorithms Benchmark & Visualization Studio</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    body {
+      font-family: "Inter", system-ui, -apple-system, sans-serif;
+    }
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+  </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+    <!-- Top Header -->
+    <header class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex flex-wrap items-center gap-2.5">
+          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
+            Browser ML Runner + JSON Studio
+          </span>
+          <span id="modeBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+            Mode: Classification
+          </span>
+        </div>
+        <h1 class="text-2xl sm:text-3xl font-bold tracking-tight text-white mt-2">
+          ML Algorithms Benchmark &amp; Visualization
+        </h1>
+        <p class="text-sm text-slate-400 mt-1">
+          Configure dataset columns in the UI, choose algorithms, run benchmarks in-browser or import/export JSON artifacts.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <label class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition shadow-lg shadow-sky-500/20">
+          <span>Upload CSV</span>
+          <input id="csvInput" type="file" accept=".csv,text/csv" class="hidden" />
+        </label>
+
+        <label class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 transition">
+          <span>Upload results.json</span>
+          <input id="jsonInput" type="file" accept=".json,application/json" class="hidden" />
+        </label>
+
+        <button id="exportResultsBtn" type="button" class="px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition">
+          Export results.json
+        </button>
+
+        <button id="exportConfigBtn" type="button" class="px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition">
+          Export config.json
+        </button>
+      </div>
+    </header>
+
+    <!-- Status / Alert Banner -->
+    <div id="statusBanner" class="hidden rounded-xl border px-4 py-3 text-sm font-medium flex items-center justify-between gap-4">
+      <span id="statusText"></span>
+      <button id="dismissBannerBtn" type="button" class="text-xs px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-200 transition">
+        Dismiss
+      </button>
+    </div>
+
+    <!-- Dataset & Sample Controls -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg space-y-5">
+      <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-slate-800 pb-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">1. Dataset &amp; Column Schema</h2>
+          <p id="datasetMeta" class="text-xs sm:text-sm text-slate-400 mt-0.5">
+            Active Source: Built-in Classification Sample (180 rows, 5 columns)
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="loadClfSampleBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Sample: Classification CSV
+          </button>
+          <button id="loadRegSampleBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Sample: Regression CSV
+          </button>
+          <button id="autoDetectSchemaBtn" type="button" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 transition">
+            Auto-Detect Types
+          </button>
+        </div>
+      </div>
+
+      <!-- Column Schema Table -->
+      <div class="overflow-x-auto rounded-xl border border-slate-800">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead class="bg-slate-950/80 text-slate-300 text-xs uppercase tracking-wider border-b border-slate-800">
+            <tr>
+              <th class="py-3 px-4">Index</th>
+              <th class="py-3 px-4">Column Name</th>
+              <th class="py-3 px-4">Sample Values</th>
+              <th class="py-3 px-4">Detected Hint</th>
+              <th class="py-3 px-4">Column Role / Type</th>
+            </tr>
+          </thead>
+          <tbody id="columnSchemaBody" class="divide-y divide-slate-800/80"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Algorithm Selection & Benchmark Runner -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg space-y-5">
+      <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 border-b border-slate-800 pb-4">
+        <div>
+          <h2 class="text-lg font-bold text-white">2. Select Algorithms &amp; Run Benchmark</h2>
+          <p class="text-xs sm:text-sm text-slate-400 mt-0.5">
+            Choose individual models or use quick presets, set test split ratio, and run in-browser.
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <button id="selectAllBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Select All
+          </button>
+          <button id="clearAllBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition">
+            Clear
+          </button>
+          <button id="presetClfBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-500/30 transition">
+            Classification Preset
+          </button>
+          <button id="presetRegBtn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-purple-500/15 hover:bg-purple-500/25 text-purple-300 border border-purple-500/30 transition">
+            Regression Preset
+          </button>
+        </div>
+      </div>
+
+      <!-- Checkboxes Grid -->
+      <div id="algorithmGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-3"></div>
+
+      <!-- Runner Bar -->
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-3 border-t border-slate-800">
+        <div class="flex flex-wrap items-center gap-4 text-sm">
+          <label class="flex items-center gap-2 text-slate-300">
+            <span>Test Split:</span>
+            <select id="testSplitSelect" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500">
+              <option value="0.2">20% Test / 80% Train</option>
+              <option value="0.3" selected>30% Test / 70% Train</option>
+              <option value="0.4">40% Test / 60% Train</option>
+            </select>
+          </label>
+
+          <span id="selectedCountBadge" class="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-800 text-slate-300 border border-slate-700">
+            0 algorithms selected
+          </span>
+        </div>
+
+        <button id="runBenchmarkBtn" type="button" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition shadow-lg shadow-emerald-500/20">
+          <span>Run Selected Algorithms</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- Ranked Comparison Table -->
+    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <h2 class="text-lg font-bold text-white">3. Ranked Comparison Table</h2>
+          <p id="rankingNote" class="text-xs sm:text-sm text-slate-400">
+            Sorted from best to lowest performer.
+          </p>
+        </div>
+        <span id="winnerBadge" class="inline-flex items-center px-3 py-1 rounded-full text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+          Best Model: -
+        </span>
+      </div>
+
+      <div id="comparisonTableContainer" class="overflow-x-auto rounded-xl border border-slate-800"></div>
+    </section>
+
+    <!-- Charts & Detail Panel -->
+    <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg flex flex-col">
+        <div class="mb-4">
+          <h2 id="barChartTitle" class="text-lg font-bold text-white">Metrics Comparison Chart</h2>
+          <p id="barChartSubtitle" class="text-xs sm:text-sm text-slate-400">
+            Visual comparison of primary evaluation metrics across executed models.
+          </p>
+        </div>
+        <div class="relative flex-1 min-h-[290px]">
+          <canvas id="metricsBarChart"></canvas>
+        </div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg flex flex-col">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
+          <div>
+            <h2 id="detailTitle" class="text-lg font-bold text-white">Algorithm Detail Inspector</h2>
+            <p id="detailSubtitle" class="text-xs sm:text-sm text-slate-400">
+              Select an algorithm to inspect Confusion Matrix or Actual vs Predicted values.
+            </p>
+          </div>
+          <select id="detailAlgoSelect" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+          </select>
+        </div>
+        <div id="detailPanelBody" class="flex-1 min-h-[290px] flex flex-col justify-center"></div>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    // =========================================================================
+    // 1. Algorithm Registry & Metadata
+    // =========================================================================
+    const ALGORITHMS = [
+      { id: "logistic_regression", name: "Logistic Regression", task: "classification", tag: "Linear Clf" },
+      { id: "knn_5", name: "KNN (K=5)", task: "classification", tag: "Distance" },
+      { id: "svm_rbf", name: "SVM (RBF)", task: "classification", tag: "Kernel" },
+      { id: "naive_bayes", name: "Naive Bayes (GaussianNB)", task: "classification", tag: "Probabilistic" },
+      { id: "decision_tree_cart", name: "Decision Tree (CART / Gini)", task: "classification", tag: "Gini Tree" },
+      { id: "decision_tree_id3", name: "Decision Tree (ID3 / Entropy)", task: "classification", tag: "Entropy Tree" },
+      { id: "random_forest", name: "Random Forest", task: "classification", tag: "Ensemble" },
+      { id: "linear_regression", name: "Linear Regression", task: "regression", tag: "Linear Reg" },
+      { id: "ridge_regression", name: "Ridge Regression", task: "regression", tag: "L2 Reg" },
+      { id: "decision_tree_reg", name: "Decision Tree Regressor", task: "regression", tag: "Tree Reg" }
+    ];
+
+    const COLUMN_SPECS_OPTIONS = [
+      { value: "num", label: "num (Numeric Feature)" },
+      { value: "cat", label: "cat (Categorical Feature)" },
+      { value: "drop", label: "drop (Exclude Column)" },
+      { value: "target", label: "target (Auto Task)" },
+      { value: "target_clf", label: "target_clf (Classification Target)" },
+      { value: "target_reg", label: "target_reg (Regression Target)" }
+    ];
+
+    // =========================================================================
+    // 2. Built-in Sample Datasets (CSV strings)
+    // =========================================================================
+    function generateClassificationSampleCSV() {
+      const rows = ["age,income_k,credit_score,dept,approved"];
+      const depts = ["Engineering", "Sales", "Operations", "Finance"];
+      for (let i = 0; i < 180; i++) {
+        const age = 22 + ((i * 7) % 42);
+        const income = 30 + ((i * 13) % 95);
+        const credit = 520 + ((i * 19) % 310);
+        const dept = depts[i % depts.length];
+        const score = (income * 0.45) + ((credit - 520) * 0.22) + (dept === "Engineering" || dept === "Finance" ? 12 : 0) + (((i * 11) % 20) - 10);
+        const approved = score >= 68 ? "Yes" : "No";
+        rows.push(`${age},${income},${credit},${dept},${approved}`);
+      }
+      return rows.join("\n");
+    }
+
+    function generateRegressionSampleCSV() {
+      const rows = ["area_sqft,rooms,age_yrs,neighborhood,price_k"];
+      const hoods = ["North", "Central", "West", "South"];
+      for (let i = 0; i < 180; i++) {
+        const area = 650 + ((i * 29) % 2350);
+        const rooms = 1 + (i % 5);
+        const age = (i * 3) % 45;
+        const hood = hoods[i % hoods.length];
+        const hoodBonus = hood === "Central" ? 65 : hood === "North" ? 45 : hood === "West" ? 30 : 10;
+        const noise = (((i * 17) % 31) - 15);
+        const price = Math.round(area * 0.14 + rooms * 24 - age * 1.4 + hoodBonus + noise);
+        rows.push(`${area},${rooms},${age},${hood},${price}`);
+      }
+      return rows.join("\n");
+    }
+
+    // =========================================================================
+    // 3. Application State
+    // =========================================================================
+    const state = {
+      csvName: "sample_classification.csv",
+      headers: [],
+      rows: [],
+      columnSpecs: {},
+      selectedAlgorithms: new Set([
+        "logistic_regression",
+        "knn_5",
+        "svm_rbf",
+        "naive_bayes",
+        "decision_tree_cart",
+        "decision_tree_id3",
+        "random_forest"
+      ]),
+      results: {
+        task_type: "classification",
+        class_names: [],
+        models: []
+      }
+    };
+
+    let metricsChartInstance = null;
+    let detailChartInstance = null;
+
+    // =========================================================================
+    // 4. UI Notification Helper
+    // =========================================================================
+    function showBanner(message, tone = "info") {
+      const banner = document.getElementById("statusBanner");
+      const textEl = document.getElementById("statusText");
+      banner.classList.remove(
+        "hidden",
+        "bg-sky-500/10", "border-sky-500/30", "text-sky-200",
+        "bg-emerald-500/10", "border-emerald-500/30", "text-emerald-200",
+        "bg-amber-500/10", "border-amber-500/30", "text-amber-200",
+        "bg-rose-500/10", "border-rose-500/30", "text-rose-200"
+      );
+
+      if (tone === "success") {
+        banner.classList.add("bg-emerald-500/10", "border-emerald-500/30", "text-emerald-200");
+      } else if (tone === "warn") {
+        banner.classList.add("bg-amber-500/10", "border-amber-500/30", "text-amber-200");
+      } else if (tone === "error") {
+        banner.classList.add("bg-rose-500/10", "border-rose-500/30", "text-rose-200");
+      } else {
+        banner.classList.add("bg-sky-500/10", "border-sky-500/30", "text-sky-200");
+      }
+
+      textEl.textContent = message;
+    }
+
+    function hideBanner() {
+      document.getElementById("statusBanner").classList.add("hidden");
+    }
+
+    // =========================================================================
+    // 5. CSV Parsing & Column Type Inference
+    // =========================================================================
+    function parseCSVText(csvText) {
+      const lines = csvText
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+
+      if (lines.length < 2) {
+        throw new Error("CSV must include a header row and at least one data row.");
+      }
+
+      const splitLine = (line) => {
+        const result = [];
+        let current = "";
+        let inQuotes = false;
+        for (let i = 0; i < line.length; i++) {
+          const ch = line[i];
+          if (ch === '"') {
+            inQuotes = !inQuotes;
+          } else if (ch === "," && !inQuotes) {
+            result.push(current.trim());
+            current = "";
+          } else {
+            current += ch;
+          }
+        }
+        result.push(current.trim());
+        return result;
+      };
+
+      const headers = splitLine(lines[0]).map((h, idx) => h || `col_${idx}`);
+      const rows = [];
+      for (let r = 1; r < lines.length; r++) {
+        const cols = splitLine(lines[r]);
+        if (cols.length === headers.length) {
+          rows.push(cols);
+        }
+      }
+
+      if (rows.length < 10) {
+        throw new Error("CSV has too few valid rows to train and test models.");
+      }
+
+      return { headers, rows };
+    }
+
+    function detectColumnHint(colIndex, rows, totalCols) {
+      const values = rows
+        .map((r) => r[colIndex])
+        .filter((v) => v !== undefined && v !== null && String(v).trim() !== "");
+
+      if (!values.length) {
+        return { hint: "empty", suggestedSpec: "drop" };
+      }
+
+      const numericCount = values.filter((v) => !Number.isNaN(Number(v)) && Number.isFinite(Number(v))).length;
+      const numericRatio = numericCount / values.length;
+      const uniqueValues = new Set(values.map((v) => String(v).trim()));
+
+      if (colIndex === totalCols - 1) {
+        if (numericRatio >= 0.9 && uniqueValues.size > 10) {
+          return { hint: "numeric continuous", suggestedSpec: "target_reg" };
+        }
+        return { hint: uniqueValues.size <= 10 ? "categorical / discrete" : "target", suggestedSpec: "target" };
+      }
+
+      if (numericRatio >= 0.9) {
+        return { hint: `numeric (${uniqueValues.size} unique)`, suggestedSpec: "num" };
+      }
+      return { hint: `categorical (${uniqueValues.size} unique)`, suggestedSpec: "cat" };
+    }
+
+    function applyAutoDetectedSpecs() {
+      const specs = {};
+      for (let i = 0; i < state.headers.length; i++) {
+        specs[i] = detectColumnHint(i, state.rows, state.headers.length).suggestedSpec;
+      }
+      state.columnSpecs = specs;
+      renderColumnSchemaTable();
+      syncPresetWithTarget();
+    }
+
+    function getActiveTaskType() {
+      const targetIdx = Object.keys(state.columnSpecs)
+        .map(Number)
+        .find((idx) => String(state.columnSpecs[idx]).startsWith("target"));
+
+      if (targetIdx === undefined) {
+        return state.results.task_type || "classification";
+      }
+
+      const spec = state.columnSpecs[targetIdx];
+      if (spec === "target_reg") return "regression";
+      if (spec === "target_clf") return "classification";
+
+      const values = state.rows
+        .map((r) => r[targetIdx])
+        .filter((v) => v !== undefined && String(v).trim() !== "");
+      const numericCount = values.filter((v) => !Number.isNaN(Number(v))).length;
+      const uniqueCount = new Set(values.map((v) => String(v).trim())).size;
+
+      if (numericCount / Math.max(values.length, 1) >= 0.9 && uniqueCount > 10) {
+        return "regression";
+      }
+      return "classification";
+    }
+
+    function syncPresetWithTarget() {
+      const task = getActiveTaskType();
+      document.getElementById("modeBadge").textContent =
+        `Mode: ${task === "regression" ? "Regression" : "Classification"}`;
+    }
+
+    // =========================================================================
+    // 6. Render Column Schema Table & Algorithm Checkboxes
+    // =========================================================================
+    function renderColumnSchemaTable() {
+      const tbody = document.getElementById("columnSchemaBody");
+      tbody.innerHTML = "";
+
+      document.getElementById("datasetMeta").textContent =
+        `Active Source: ${state.csvName} (${state.rows.length} rows, ${state.headers.length} columns)`;
+
+      state.headers.forEach((header, idx) => {
+        const samples = state.rows
+          .slice(0, 3)
+          .map((r) => r[idx] ?? "")
+          .join(" | ");
+        const hintInfo = detectColumnHint(idx, state.rows, state.headers.length);
+        const currentSpec = state.columnSpecs[idx] || hintInfo.suggestedSpec;
+
+        const tr = document.createElement("tr");
+        tr.className = "hover:bg-slate-800/40 transition";
+
+        const optionsHtml = COLUMN_SPECS_OPTIONS.map(
+          (opt) => `<option value="${opt.value}" ${opt.value === currentSpec ? "selected" : ""}>${opt.label}</option>`
+        ).join("");
+
+        tr.innerHTML = `
+          <td class="py-3 px-4 font-mono text-xs text-slate-400">[${idx}]</td>
+          <td class="py-3 px-4 font-semibold text-white">${escapeHtml(header)}</td>
+          <td class="py-3 px-4 font-mono text-xs text-slate-300 max-w-xs truncate" title="${escapeHtml(samples)}">${escapeHtml(samples)}</td>
+          <td class="py-3 px-4 text-xs text-slate-400">${escapeHtml(hintInfo.hint)}</td>
+          <td class="py-3 px-4">
+            <select data-col-idx="${idx}" class="col-spec-select bg-slate-950 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-semibold text-sky-300 focus:outline-none focus:border-sky-500">
+              ${optionsHtml}
+            </select>
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+
+      tbody.querySelectorAll(".col-spec-select").forEach((sel) => {
+        sel.addEventListener("change", (e) => {
+          const idx = Number(e.target.dataset.colIndex || e.target.getAttribute("data-col-idx"));
+          state.columnSpecs[idx] = e.target.value;
+          syncPresetWithTarget();
+        });
+      });
+    }
+
+    function renderAlgorithmGrid() {
+      const grid = document.getElementById("algorithmGrid");
+      grid.innerHTML = "";
+
+      ALGORITHMS.forEach((algo) => {
+        const checked = state.selectedAlgorithms.has(algo.id);
+        const badgeStyle =
+          algo.task === "classification"
+            ? "bg-sky-500/15 text-sky-300 border-sky-500/30"
+            : "bg-purple-500/15 text-purple-300 border-purple-500/30";
+
+        const label = document.createElement("label");
+        label.className = `cursor-pointer flex items-start gap-2.5 p-3 rounded-xl border transition select-none ${
+          checked
+            ? "bg-slate-800/90 border-sky-500/50 text-white"
+            : "bg-slate-950/60 border-slate-800 text-slate-400 hover:border-slate-700"
+        }`;
+
+        label.innerHTML = `
+          <input type="checkbox" value="${algo.id}" ${checked ? "checked" : ""} class="algo-checkbox mt-0.5 rounded border-slate-600 text-sky-500 focus:ring-sky-500" />
+          <div class="min-w-0 flex-1">
+            <div class="text-xs font-bold leading-snug">${escapeHtml(algo.name)}</div>
+            <div class="mt-1.5 flex items-center gap-1.5">
+              <span class="inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badgeStyle}">
+                ${algo.task === "classification" ? "Clf" : "Reg"}
+              </span>
+              <span class="text-[10px] text-slate-500">${escapeHtml(algo.tag)}</span>
+            </div>
+          </div>
+        `;
+
+        const checkbox = label.querySelector(".algo-checkbox");
+        checkbox.addEventListener("change", (e) => {
+          if (e.target.checked) {
+            state.selectedAlgorithms.add(algo.id);
+          } else {
+            state.selectedAlgorithms.delete(algo.id);
+          }
+          updateSelectedCountBadge();
+          renderAlgorithmGrid();
+        });
+
+        grid.appendChild(label);
+      });
+
+      updateSelectedCountBadge();
+    }
+
+    function updateSelectedCountBadge() {
+      const count = state.selectedAlgorithms.size;
+      document.getElementById("selectedCountBadge").textContent =
+        `${count} algorithm${count === 1 ? "" : "s"} selected`;
+    }
+
+    // =========================================================================
+    // 7. In-Browser Dataset Preparation & ML Algorithms Engine
+    // =========================================================================
+    function prepareMatricesFromState() {
+      const targetIndices = Object.keys(state.columnSpecs)
+        .map(Number)
+        .filter((idx) => String(state.columnSpecs[idx]).startsWith("target"));
+
+      if (targetIndices.length !== 1) {
+        throw new Error("Please assign exactly one column as target, target_clf, or target_reg.");
+      }
+
+      const targetIdx = targetIndices[0];
+      const targetSpec = state.columnSpecs[targetIdx];
+
+      const featureIndices = Object.keys(state.columnSpecs)
+        .map(Number)
+        .filter((idx) => idx !== targetIdx && state.columnSpecs[idx] !== "drop");
+
+      if (featureIndices.length === 0) {
+        throw new Error("Please keep at least one feature column (num or cat) and do not drop all columns.");
+      }
+
+      // Build encoders for categorical features
+      const catEncoders = {};
+      featureIndices.forEach((idx) => {
+        if (state.columnSpecs[idx] === "cat") {
+          const uniq = Array.from(
+            new Set(state.rows.map((r) => String(r[idx] ?? "").trim()).filter((v) => v !== ""))
+          );
+          const map = new Map();
+          uniq.forEach((val, i) => map.set(val, i));
+          catEncoders[idx] = map;
+        }
+      });
+
+      // Determine task type
+      let taskType = "classification";
+      if (targetSpec === "target_reg") {
+        taskType = "regression";
+      } else if (targetSpec === "target_clf") {
+        taskType = "classification";
+      } else {
+        const rawTargets = state.rows.map((r) => String(r[targetIdx] ?? "").trim()).filter((v) => v !== "");
+        const numCount = rawTargets.filter((v) => !Number.isNaN(Number(v))).length;
+        const uniqCount = new Set(rawTargets).size;
+        taskType = numCount / Math.max(rawTargets.length, 1) >= 0.9 && uniqCount > 10
+          ? "regression"
+          : "classification";
+      }
+
+      const classMap = new Map();
+      const classNames = [];
+
+      if (taskType === "classification") {
+        state.rows.forEach((r) => {
+          const val = String(r[targetIdx] ?? "").trim();
+          if (val !== "" && !classMap.has(val)) {
+            classMap.set(val, classNames.length);
+            classNames.push(val);
+          }
+        });
+        if (classNames.length < 2) {
+          throw new Error("Classification target requires at least 2 distinct classes.");
+        }
+      }
+
+      const X = [];
+      const y = [];
+
+      for (let r = 0; r < state.rows.length; r++) {
+        const row = state.rows[r];
+        const featVec = [];
+        let valid = true;
+
+        for (let f = 0; f < featureIndices.length; f++) {
+          const colIdx = featureIndices[f];
+          const spec = state.columnSpecs[colIdx];
+          const rawVal = String(row[colIdx] ?? "").trim();
+
+          if (rawVal === "") {
+            valid = false;
+            break;
+          }
+
+          if (spec === "num") {
+            const numVal = Number(rawVal);
+            if (!Number.isFinite(numVal)) {
+              valid = false;
+              break;
+            }
+            featVec.push(numVal);
+          } else {
+            const map = catEncoders[colIdx];
+            if (!map || !map.has(rawVal)) {
+              valid = false;
+              break;
+            }
+            featVec.push(map.get(rawVal));
+          }
+        }
+
+        if (!valid) continue;
+
+        const rawTarget = String(row[targetIdx] ?? "").trim();
+        if (rawTarget === "") continue;
+
+        if (taskType === "classification") {
+          y.push(classMap.get(rawTarget));
+        } else {
+          const numTarget = Number(rawTarget);
+          if (!Number.isFinite(numTarget)) continue;
+          y.push(numTarget);
+        }
+
+        X.push(featVec);
+      }
+
+      if (X.length < 10) {
+        throw new Error("Not enough complete rows after filtering missing or invalid values.");
+      }
+
+      return { X, y, taskType, classNames };
+    }
+
+    function deterministicTrainTestSplit(X, y, testRatio = 0.3) {
+      const indices = X.map((_, i) => i);
+      // Deterministic pseudo-shuffle for reproducible runs
+      for (let i = indices.length - 1; i > 0; i--) {
+        const j = (i * 2654435761 + 17) % (i + 1);
+        const tmp = indices[i];
+        indices[i] = indices[j];
+        indices[j] = tmp;
+      }
+
+      const testCount = Math.max(1, Math.min(X.length - 2, Math.round(X.length * testRatio)));
+      const testIdx = new Set(indices.slice(0, testCount));
+
+      const X_train = [];
+      const y_train = [];
+      const X_test = [];
+      const y_test = [];
+
+      for (let i = 0; i < X.length; i++) {
+        if (testIdx.has(i)) {
+          X_test.push(X[i]);
+          y_test.push(y[i]);
+        } else {
+          X_train.push(X[i]);
+          y_train.push(y[i]);
+        }
+      }
+
+      return { X_train, y_train, X_test, y_test };
+    }
+
+    function fitStandardScaler(X_train) {
+      const cols = X_train[0].length;
+      const means = new Array(cols).fill(0);
+      const stds = new Array(cols).fill(1);
+
+      for (let c = 0; c < cols; c++) {
+        let sum = 0;
+        for (let r = 0; r < X_train.length; r++) sum += X_train[r][c];
+        means[c] = sum / X_train.length;
+
+        let sq = 0;
+        for (let r = 0; r < X_train.length; r++) {
+          const diff = X_train[r][c] - means[c];
+          sq += diff * diff;
+        }
+        const sd = Math.sqrt(sq / Math.max(X_train.length, 1));
+        stds[c] = sd > 1e-8 ? sd : 1;
+      }
+
+      const transform = (X) =>
+        X.map((row) => row.map((val, c) => (val - means[c]) / stds[c]));
+
+      return { transform };
+    }
+
+    // --- Classification Algorithms ---
+    function trainPredictLogisticRegression(X_train, y_train, X_test, numClasses) {
+      const scaler = fitStandardScaler(X_train);
+      const Xtr = scaler.transform(X_train);
+      const Xte = scaler.transform(X_test);
+      const d = Xtr[0].length;
+      const lr = 0.1;
+      const epochs = 250;
+
+      const softmax = (logits) => {
+        const maxL = Math.max(...logits);
+        const exps = logits.map((v) => Math.exp(v - maxL));
+        const sumE = exps.reduce((a, b) => a + b, 0);
+        return exps.map((v) => v / sumE);
+      };
+
+      const W = Array.from({ length: numClasses }, () => new Array(d).fill(0));
+      const b = new Array(numClasses).fill(0);
+
+      for (let ep = 0; ep < epochs; ep++) {
+        for (let i = 0; i < Xtr.length; i++) {
+          const x = Xtr[i];
+          const logits = W.map((wRow, c) => {
+            let s = b[c];
+            for (let j = 0; j < d; j++) s += wRow[j] * x[j];
+            return s;
+          });
+          const probs = softmax(logits);
+          for (let c = 0; c < numClasses; c++) {
+            const target = y_train[i] === c ? 1 : 0;
+            const err = probs[c] - target;
+            for (let j = 0; j < d; j++) {
+              W[c][j] -= lr * (err * x[j] + 0.001 * W[c][j]);
+            }
+            b[c] -= lr * err;
+          }
+        }
+      }
+
+      return Xte.map((x) => {
+        const logits = W.map((wRow, c) => {
+          let s = b[c];
+          for (let j = 0; j < d; j++) s += wRow[j] * x[j];
+          return s;
+        });
+        const probs = softmax(logits);
+        let bestC = 0;
+        for (let c = 1; c < probs.length; c++) {
+          if (probs[c] > probs[bestC]) bestC = c;
+        }
+        return bestC;
+      });
+    }
+
+    function trainPredictKNN(X_train, y_train, X_test, k = 5) {
+      const scaler = fitStandardScaler(X_train);
+      const Xtr = scaler.transform(X_train);
+      const Xte = scaler.transform(X_test);
+
+      return Xte.map((x) => {
+        const dists = Xtr.map((tr, idx) => {
+          let sumSq = 0;
+          for (let j = 0; j < x.length; j++) {
+            const diff = x[j] - tr[j];
+            sumSq += diff * diff;
+          }
+          return { dist: Math.sqrt(sumSq), label: y_train[idx] };
+        });
+        dists.sort((a, b) => a.dist - b.dist);
+        const topK = dists.slice(0, Math.min(k, dists.length));
+        const votes = new Map();
+        topK.forEach((item) => votes.set(item.label, (votes.get(item.label) || 0) + 1));
+        let bestLabel = topK[0].label;
+        let bestCount = -1;
+        for (const [lbl, cnt] of votes.entries()) {
+          if (cnt > bestCount) {
+            bestCount = cnt;
+            bestLabel = lbl;
+          }
+        }
+        return bestLabel;
+      });
+    }
+
+    function trainPredictSVMRBF(X_train, y_train, X_test, numClasses) {
+      const scaler = fitStandardScaler(X_train);
+      const Xtr = scaler.transform(X_train);
+      const Xte = scaler.transform(X_test);
+      const gamma = 1 / Math.max(Xtr[0].length, 1);
+
+      const rbf = (a, b) => {
+        let sq = 0;
+        for (let j = 0; j < a.length; j++) {
+          const d = a[j] - b[j];
+          sq += d * d;
+        }
+        return Math.exp(-gamma * sq);
+      };
+
+      // One-vs-rest kernel perceptron / dual margin approximation
+      const alphas = Array.from({ length: numClasses }, () => new Array(Xtr.length).fill(0));
+      for (let c = 0; c < numClasses; c++) {
+        for (let ep = 0; ep < 25; ep++) {
+          for (let i = 0; i < Xtr.length; i++) {
+            const yi = y_train[i] === c ? 1 : -1;
+            let score = 0;
+            for (let m = 0; m < Xtr.length; m++) {
+              if (alphas[c][m] !== 0) {
+                score += alphas[c][m] * rbf(Xtr[m], Xtr[i]);
+              }
+            }
+            if (yi * score < 1) {
+              alphas[c][i] += 0.15 * yi;
+            }
+          }
+        }
+      }
+
+      return Xte.map((x) => {
+        let bestC = 0;
+        let bestScore = -Infinity;
+        for (let c = 0; c < numClasses; c++) {
+          let score = 0;
+          for (let m = 0; m < Xtr.length; m++) {
+            if (alphas[c][m] !== 0) {
+              score += alphas[c][m] * rbf(Xtr[m], x);
+            }
+          }
+          if (score > bestScore) {
+            bestScore = score;
+            bestC = c;
+          }
+        }
+        return bestC;
+      });
+    }
+
+    function trainPredictNaiveBayes(X_train, y_train, X_test, numClasses) {
+      const d = X_train[0].length;
+      const prior = new Array(numClasses).fill(0);
+      const means = Array.from({ length: numClasses }, () => new Array(d).fill(0));
+      const vars = Array.from({ length: numClasses }, () => new Array(d).fill(1e-2));
+      const counts = new Array(numClasses).fill(0);
+
+      for (let i = 0; i < X_train.length; i++) {
+        const c = y_train[i];
+        counts[c] += 1;
+        for (let j = 0; j < d; j++) means[c][j] += X_train[i][j];
+      }
+
+      for (let c = 0; c < numClasses; c++) {
+        prior[c] = Math.log(Math.max(counts[c], 1) / X_train.length);
+        for (let j = 0; j < d; j++) {
+          means[c][j] /= Math.max(counts[c], 1);
+        }
+      }
+
+      for (let i = 0; i < X_train.length; i++) {
+        const c = y_train[i];
+        for (let j = 0; j < d; j++) {
+          const diff = X_train[i][j] - means[c][j];
+          vars[c][j] += diff * diff;
+        }
+      }
+
+      for (let c = 0; c < numClasses; c++) {
+        for (let j = 0; j < d; j++) {
+          vars[c][j] = vars[c][j] / Math.max(counts[c], 1) + 1e-3;
+        }
+      }
+
+      return X_test.map((x) => {
+        let bestC = 0;
+        let bestLogProb = -Infinity;
+        for (let c = 0; c < numClasses; c++) {
+          let logP = prior[c];
+          for (let j = 0; j < d; j++) {
+            const v = vars[c][j];
+            const diff = x[j] - means[c][j];
+            logP += -0.5 * Math.log(2 * Math.PI * v) - (diff * diff) / (2 * v);
+          }
+          if (logP > bestLogProb) {
+            bestLogProb = logP;
+            bestC = c;
+          }
+        }
+        return bestC;
+      });
+    }
+
+    function impurityScore(labels, numClasses, criterion = "gini") {
+      const n = labels.length;
+      if (n === 0) return 0;
+      const counts = new Array(numClasses).fill(0);
+      for (const lbl of labels) counts[lbl] += 1;
+
+      if (criterion === "entropy") {
+        let ent = 0;
+        for (const cnt of counts) {
+          if (cnt > 0) {
+            const p = cnt / n;
+            ent -= p * Math.log2(p);
+          }
+        }
+        return ent;
+      }
+
+      let gini = 1;
+      for (const cnt of counts) {
+        const p = cnt / n;
+        gini -= p * p;
+      }
+      return gini;
+    }
+
+    function buildDecisionTreeClf(X, y, numClasses, criterion = "gini", depth = 0, maxDepth = 6) {
+      const counts = new Array(numClasses).fill(0);
+      for (const lbl of y) counts[lbl] += 1;
+      let majority = 0;
+      for (let c = 1; c < numClasses; c++) {
+        if (counts[c] > counts[majority]) majority = c;
+      }
+
+      const uniqueCount = counts.filter((c) => c > 0).length;
+      if (uniqueCount <= 1 || depth >= maxDepth || X.length < 4) {
+        return { leaf: true, pred: majority };
+      }
+
+      const baseImp = impurityScore(y, numClasses, criterion);
+      let bestGain = 0;
+      let bestFeature = -1;
+      let bestThreshold = 0;
+      let bestLeftX = null;
+      let bestLeftY = null;
+      let bestRightX = null;
+      let bestRightY = null;
+
+      const numFeatures = X[0].length;
+      for (let f = 0; f < numFeatures; f++) {
+        const vals = Array.from(new Set(X.map((row) => row[f]))).sort((a, b) => a - b);
+        const step = Math.max(1, Math.floor(vals.length / 10));
+        for (let i = 0; i < vals.length - 1; i += step) {
+          const thresh = (vals[i] + vals[i + 1]) / 2;
+          const lX = [], lY = [], rX = [], rY = [];
+          for (let r = 0; r < X.length; r++) {
+            if (X[r][f] <= thresh) {
+              lX.push(X[r]);
+              lY.push(y[r]);
+            } else {
+              rX.push(X[r]);
+              rY.push(y[r]);
+            }
+          }
+          if (lY.length === 0 || rY.length === 0) continue;
+          const weightedImp =
+            (lY.length / y.length) * impurityScore(lY, numClasses, criterion) +
+            (rY.length / y.length) * impurityScore(rY, numClasses, criterion);
+          const gain = baseImp - weightedImp;
+          if (gain > bestGain) {
+            bestGain = gain;
+            bestFeature = f;
+            bestThreshold = thresh;
+            bestLeftX = lX;
+            bestLeftY = lY;
+            bestRightX = rX;
+            bestRightY = rY;
+          }
+        }
+      }
+
+      if (bestFeature === -1 || bestGain <= 1e-6) {
+        return { leaf: true, pred: majority };
+      }
+
+      return {
+        leaf: false,
+        feature: bestFeature,
+        threshold: bestThreshold,
+        left: buildDecisionTreeClf(bestLeftX, bestLeftY, numClasses, criterion, depth + 1, maxDepth),
+        right: buildDecisionTreeClf(bestRightX, bestRightY, numClasses, criterion, depth + 1, maxDepth)
+      };
+    }
+
+    function predictDecisionTreeClf(node, x) {
+      if (node.leaf) return node.pred;
+      return x[node.feature] <= node.threshold
+        ? predictDecisionTreeClf(node.left, x)
+        : predictDecisionTreeClf(node.right, x);
+    }
+
+    function trainPredictRandomForestClf(X_train, y_train, X_test, numClasses, treesCount = 15) {
+      const trees = [];
+      const n = X_train.length;
+      for (let t = 0; t < treesCount; t++) {
+        const bootX = [];
+        const bootY = [];
+        for (let i = 0; i < n; i++) {
+          const idx = (i * 13 + t * 37 + 7) % n;
+          bootX.push(X_train[idx]);
+          bootY.push(y_train[idx]);
+        }
+        trees.push(buildDecisionTreeClf(bootX, bootY, numClasses, "gini", 0, 6));
+      }
+
+      return X_test.map((x) => {
+        const votes = new Array(numClasses).fill(0);
+        trees.forEach((tr) => {
+          votes[predictDecisionTreeClf(tr, x)] += 1;
+        });
+        let bestC = 0;
+        for (let c = 1; c < numClasses; c++) {
+          if (votes[c] > votes[bestC]) bestC = c;
+        }
+        return bestC;
+      });
+    }
+
+    // --- Regression Algorithms ---
+    function trainPredictRidgeRegression(X_train, y_train, X_test, alpha = 1.0) {
+      const scaler = fitStandardScaler(X_train);
+      const Xtr = scaler.transform(X_train);
+      const Xte = scaler.transform(X_test);
+      const d = Xtr[0].length;
+      const w = new Array(d).fill(0);
+      let b = y_train.reduce((acc, v) => acc + v, 0) / Math.max(y_train.length, 1);
+
+      const lr = 0.05;
+      const epochs = 350;
+
+      for (let ep = 0; ep < epochs; ep++) {
+        const gradW = new Array(d).fill(0);
+        let gradB = 0;
+
+        for (let i = 0; i < Xtr.length; i++) {
+          let pred = b;
+          for (let j = 0; j < d; j++) pred += w[j] * Xtr[i][j];
+          const err = pred - y_train[i];
+          gradB += err;
+          for (let j = 0; j < d; j++) {
+            gradW[j] += err * Xtr[i][j];
+          }
+        }
+
+        const n = Math.max(Xtr.length, 1);
+        b -= lr * (gradB / n);
+        for (let j = 0; j < d; j++) {
+          w[j] -= lr * ((gradW[j] / n) + (alpha / n) * w[j]);
+        }
+      }
+
+      return Xte.map((x) => {
+        let pred = b;
+        for (let j = 0; j < d; j++) pred += w[j] * x[j];
+        return pred;
+      });
+    }
+
+    function mseArray(arr) {
+      if (!arr.length) return 0;
+      const mean = arr.reduce((a, b) => a + b, 0) / arr.length;
+      return arr.reduce((acc, v) => acc + (v - mean) * (v - mean), 0) / arr.length;
+    }
+
+    function buildDecisionTreeReg(X, y, depth = 0, maxDepth = 6) {
+      const meanVal = y.reduce((a, b) => a + b, 0) / Math.max(y.length, 1);
+      if (depth >= maxDepth || y.length < 4 || mseArray(y) < 1e-6) {
+        return { leaf: true, pred: meanVal };
+      }
+
+      const baseMse = mseArray(y);
+      let bestReduction = 0;
+      let bestFeature = -1;
+      let bestThreshold = 0;
+      let bestLX = null, bestLY = null, bestRX = null, bestRY = null;
+
+      const d = X[0].length;
+      for (let f = 0; f < d; f++) {
+        const vals = Array.from(new Set(X.map((row) => row[f]))).sort((a, b) => a - b);
+        const step = Math.max(1, Math.floor(vals.length / 10));
+        for (let i = 0; i < vals.length - 1; i += step) {
+          const thresh = (vals[i] + vals[i + 1]) / 2;
+          const lX = [], lY = [], rX = [], rY = [];
+          for (let r = 0; r < X.length; r++) {
+            if (X[r][f] <= thresh) {
+              lX.push(X[r]);
+              lY.push(y[r]);
+            } else {
+              rX.push(X[r]);
+              rY.push(y[r]);
+            }
+          }
+          if (!lY.length || !rY.length) continue;
+          const weightedMse = (lY.length / y.length) * mseArray(lY) + (rY.length / y.length) * mseArray(rY);
+          const red = baseMse - weightedMse;
+          if (red > bestReduction) {
+            bestReduction = red;
+            bestFeature = f;
+            bestThreshold = thresh;
+            bestLX = lX;
+            bestLY = lY;
+            bestRX = rX;
+            bestRY = rY;
+          }
+        }
+      }
+
+      if (bestFeature === -1 || bestReduction <= 1e-6) {
+        return { leaf: true, pred: meanVal };
+      }
+
+      return {
+        leaf: false,
+        feature: bestFeature,
+        threshold: bestThreshold,
+        left: buildDecisionTreeReg(bestLX, bestLY, depth + 1, maxDepth),
+        right: buildDecisionTreeReg(bestRX, bestRY, depth + 1, maxDepth)
+      };
+    }
+
+    function predictDecisionTreeReg(node, x) {
+      if (node.leaf) return node.pred;
+      return x[node.feature] <= node.threshold
+        ? predictDecisionTreeReg(node.left, x)
+        : predictDecisionTreeReg(node.right, x);
+    }
+
+    // =========================================================================
+    // 8. Metrics Calculation
+    // =========================================================================
+    function computeClassificationMetrics(yTrue, yPred, numClasses) {
+      const cm = Array.from({ length: numClasses }, () => new Array(numClasses).fill(0));
+      let correct = 0;
+      for (let i = 0; i < yTrue.length; i++) {
+        const t = yTrue[i];
+        const p = yPred[i];
+        if (t === p) correct += 1;
+        if (cm[t] && cm[t][p] !== undefined) cm[t][p] += 1;
+      }
+
+      const accuracy = correct / Math.max(yTrue.length, 1);
+
+      let precSum = 0;
+      let recSum = 0;
+      let f1Sum = 0;
+      let validClasses = 0;
+
+      for (let c = 0; c < numClasses; c++) {
+        const tp = cm[c][c];
+        let fp = 0;
+        let fn = 0;
+        for (let r = 0; r < numClasses; r++) {
+          if (r !== c) fn += cm[c][r];
+        }
+        for (let r = 0; r < numClasses; r++) {
+          if (r !== c) fp += cm[r][c];
+        }
+        const support = tp + fn;
+        if (support > 0) {
+          const precision = tp + fp > 0 ? tp / (tp + fp) : 0;
+          const recall = tp + fn > 0 ? tp / (tp + fn) : 0;
+          const f1 = precision + recall > 0 ? (2 * precision * recall) / (precision + recall) : 0;
+          precSum += precision;
+          recSum += recall;
+          f1Sum += f1;
+          validClasses += 1;
+        }
+      }
+
+      const precision = validClasses > 0 ? precSum / validClasses : 0;
+      const recall = validClasses > 0 ? recSum / validClasses : 0;
+      const f1Score = validClasses > 0 ? f1Sum / validClasses : 0;
+
+      return {
+        metrics: {
+          accuracy: Number(accuracy.toFixed(4)),
+          precision: Number(precision.toFixed(4)),
+          recall: Number(recall.toFixed(4)),
+          f1_score: Number(f1Score.toFixed(4))
+        },
+        confusion_matrix: cm
+      };
+    }
+
+    function computeRegressionMetrics(yTrue, yPred) {
+      const n = Math.max(yTrue.length, 1);
+      const meanTrue = yTrue.reduce((a, b) => a + b, 0) / n;
+
+      let ssRes = 0;
+      let ssTot = 0;
+      let absSum = 0;
+
+      for (let i = 0; i < yTrue.length; i++) {
+        const err = yTrue[i] - yPred[i];
+        ssRes += err * err;
+        absSum += Math.abs(err);
+        const totDiff = yTrue[i] - meanTrue;
+        ssTot += totDiff * totDiff;
+      }
+
+      const mse = ssRes / n;
+      const rmse = Math.sqrt(mse);
+      const mae = absSum / n;
+      const r2 = ssTot > 1e-9 ? 1 - ssRes / ssTot : 0;
+
+      return {
+        metrics: {
+          r2: Number(r2.toFixed(4)),
+          mse: Number(mse.toFixed(4)),
+          rmse: Number(rmse.toFixed(4)),
+          mae: Number(mae.toFixed(4))
+        },
+        sample_predictions: {
+          actual: yTrue.slice(0, 25).map((v) => Number(Number(v).toFixed(2))),
+          predicted: yPred.slice(0, 25).map((v) => Number(Number(v).toFixed(2)))
+        }
+      };
+    }
+
+    function runBenchmarkInBrowser() {
+      try {
+        hideBanner();
+        if (state.selectedAlgorithms.size === 0) {
+          showBanner("Select at least one algorithm before running the benchmark.", "warn");
+          return;
+        }
+
+        const { X, y, taskType, classNames } = prepareMatricesFromState();
+        const testRatio = Number(document.getElementById("testSplitSelect").value || 0.3);
+        const { X_train, y_train, X_test, y_test } = deterministicTrainTestSplit(X, y, testRatio);
+
+        const compatibleAlgos = ALGORITHMS.filter(
+          (a) => state.selectedAlgorithms.has(a.id) && a.task === taskType
+        );
+
+        if (compatibleAlgos.length === 0) {
+          showBanner(
+            `None of the selected algorithms match the detected "${taskType}" task. Switch preset or select ${taskType} algorithms.`,
+            "warn"
+          );
+          return;
+        }
+
+        const models = [];
+
+        for (const algo of compatibleAlgos) {
+          if (taskType === "classification") {
+            const numClasses = classNames.length;
+            let yPred = [];
+            if (algo.id === "logistic_regression") {
+              yPred = trainPredictLogisticRegression(X_train, y_train, X_test, numClasses);
+            } else if (algo.id === "knn_5") {
+              yPred = trainPredictKNN(X_train, y_train, X_test, 5);
+            } else if (algo.id === "svm_rbf") {
+              yPred = trainPredictSVMRBF(X_train, y_train, X_test, numClasses);
+            } else if (algo.id === "naive_bayes") {
+              yPred = trainPredictNaiveBayes(X_train, y_train, X_test, numClasses);
+            } else if (algo.id === "decision_tree_cart") {
+              const tree = buildDecisionTreeClf(X_train, y_train, numClasses, "gini", 0, 6);
+              yPred = X_test.map((row) => predictDecisionTreeClf(tree, row));
+            } else if (algo.id === "decision_tree_id3") {
+              const tree = buildDecisionTreeClf(X_train, y_train, numClasses, "entropy", 0, 6);
+              yPred = X_test.map((row) => predictDecisionTreeClf(tree, row));
+            } else if (algo.id === "random_forest") {
+              yPred = trainPredictRandomForestClf(X_train, y_train, X_test, numClasses, 15);
+            }
+
+            const evalRes = computeClassificationMetrics(y_test, yPred, numClasses);
+            models.push({
+              name: algo.name,
+              type: "classification",
+              ...evalRes
+            });
+          } else {
+            let yPred = [];
+            if (algo.id === "linear_regression") {
+              yPred = trainPredictRidgeRegression(X_train, y_train, X_test, 0.0);
+            } else if (algo.id === "ridge_regression") {
+              yPred = trainPredictRidgeRegression(X_train, y_train, X_test, 1.0);
+            } else if (algo.id === "decision_tree_reg") {
+              const tree = buildDecisionTreeReg(X_train, y_train, 0, 6);
+              yPred = X_test.map((row) => predictDecisionTreeReg(tree, row));
+            }
+
+            const evalRes = computeRegressionMetrics(y_test, yPred);
+            models.push({
+              name: algo.name,
+              type: "regression",
+              ...evalRes
+            });
+          }
+        }
+
+        if (taskType === "classification") {
+          models.sort((a, b) => b.metrics.f1_score - a.metrics.f1_score || b.metrics.accuracy - a.metrics.accuracy);
+        } else {
+          models.sort((a, b) => b.metrics.r2 - a.metrics.r2 || a.metrics.rmse - b.metrics.rmse);
+        }
+
+        state.results = {
+          task_type: taskType,
+          class_names: classNames,
+          models
+        };
+
+        renderResultsDashboard();
+        showBanner(
+          `Completed ${models.length} ${taskType} algorithm${models.length === 1 ? "" : "s"} on ${X.length} valid rows.`,
+          "success"
+        );
+      } catch (err) {
+        showBanner(err.message || "Benchmark execution error.", "error");
+      }
+    }
+
+    // =========================================================================
+    // 9. Results Rendering (Table, Bar Chart, Inspector)
+    // =========================================================================
+    function renderResultsDashboard() {
+      const { task_type: taskType, models } = state.results;
+      const isClf = taskType === "classification";
+
+      document.getElementById("modeBadge").textContent =
+        `Mode: ${isClf ? "Classification" : "Regression"}`;
+
+      const winnerEl = document.getElementById("winnerBadge");
+      winnerEl.textContent = models.length ? `Best Model: ${models[0].name}` : "Best Model: -";
+
+      renderComparisonTable(isClf, models);
+      renderMetricsBarChart(isClf, models);
+      populateDetailSelector(models);
+      renderAlgorithmDetail();
+    }
+
+    function renderComparisonTable(isClf, models) {
+      const container = document.getElementById("comparisonTableContainer");
+      if (!models || models.length === 0) {
+        container.innerHTML = `<div class="p-6 text-center text-sm text-slate-400">No benchmark results yet. Select algorithms and click Run Selected Algorithms, or upload results.json.</div>`;
+        return;
+      }
+
+      if (isClf) {
+        document.getElementById("rankingNote").textContent =
+          "Ranked by F1-Score (tie-breaker: Accuracy).";
+
+        const rowsHtml = models
+          .map((m, idx) => {
+            const bestClass = idx === 0 ? "bg-emerald-500/10" : "hover:bg-slate-800/40";
+            return `
+              <tr class="${bestClass} transition">
+                <td class="py-3 px-4 font-mono text-xs text-slate-400">#${idx + 1}</td>
+                <td class="py-3 px-4 font-semibold text-white">${escapeHtml(m.name)} ${idx === 0 ? '<span class="ml-1.5 text-xs text-amber-300">TOP</span>' : ""}</td>
+                <td class="py-3 px-4 font-mono text-sky-300">${(Number(m.metrics.accuracy) * 100).toFixed(2)}%</td>
+                <td class="py-3 px-4 font-mono text-slate-200">${(Number(m.metrics.precision) * 100).toFixed(2)}%</td>
+                <td class="py-3 px-4 font-mono text-slate-200">${(Number(m.metrics.recall) * 100).toFixed(2)}%</td>
+                <td class="py-3 px-4 font-mono font-bold text-emerald-300">${(Number(m.metrics.f1_score) * 100).toFixed(2)}%</td>
+              </tr>
+            `;
+          })
+          .join("");
+
+        container.innerHTML = `
+          <table class="w-full text-left border-collapse text-sm">
+            <thead class="bg-slate-950/80 text-slate-300 text-xs uppercase tracking-wider border-b border-slate-800">
+              <tr>
+                <th class="py-3 px-4">Rank</th>
+                <th class="py-3 px-4">Algorithm</th>
+                <th class="py-3 px-4">Accuracy</th>
+                <th class="py-3 px-4">Precision</th>
+                <th class="py-3 px-4">Recall</th>
+                <th class="py-3 px-4">F1-Score</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80">${rowsHtml}</tbody>
+          </table>
+        `;
+      } else {
+        document.getElementById("rankingNote").textContent =
+          "Ranked by R2 Score (higher is better; tie-breaker: lower RMSE).";
+
+        const rowsHtml = models
+          .map((m, idx) => {
+            const bestClass = idx === 0 ? "bg-emerald-500/10" : "hover:bg-slate-800/40";
+            return `
+              <tr class="${bestClass} transition">
+                <td class="py-3 px-4 font-mono text-xs text-slate-400">#${idx + 1}</td>
+                <td class="py-3 px-4 font-semibold text-white">${escapeHtml(m.name)} ${idx === 0 ? '<span class="ml-1.5 text-xs text-amber-300">TOP</span>' : ""}</td>
+                <td class="py-3 px-4 font-mono font-bold text-purple-300">${Number(m.metrics.r2).toFixed(4)}</td>
+                <td class="py-3 px-4 font-mono text-slate-200">${Number(m.metrics.rmse).toFixed(4)}</td>
+                <td class="py-3 px-4 font-mono text-slate-200">${Number(m.metrics.mae).toFixed(4)}</td>
+                <td class="py-3 px-4 font-mono text-slate-300">${Number(m.metrics.mse).toFixed(4)}</td>
+              </tr>
+            `;
+          })
+          .join("");
+
+        container.innerHTML = `
+          <table class="w-full text-left border-collapse text-sm">
+            <thead class="bg-slate-950/80 text-slate-300 text-xs uppercase tracking-wider border-b border-slate-800">
+              <tr>
+                <th class="py-3 px-4">Rank</th>
+                <th class="py-3 px-4">Algorithm</th>
+                <th class="py-3 px-4">R2 Score</th>
+                <th class="py-3 px-4">RMSE</th>
+                <th class="py-3 px-4">MAE</th>
+                <th class="py-3 px-4">MSE</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-800/80">${rowsHtml}</tbody>
+          </table>
+        `;
+      }
+    }
+
+    function renderMetricsBarChart(isClf, models) {
+      const ctx = document.getElementById("metricsBarChart").getContext("2d");
+      if (metricsChartInstance) {
+        metricsChartInstance.destroy();
+        metricsChartInstance = null;
+      }
+
+      if (!models || models.length === 0) return;
+
+      const labels = models.map((m) => m.name);
+
+      if (isClf) {
+        document.getElementById("barChartTitle").textContent = "Accuracy & F1-Score Comparison";
+        document.getElementById("barChartSubtitle").textContent =
+          "Percentage comparison across classification models.";
+
+        metricsChartInstance = new Chart(ctx, {
+          type: "bar",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "Accuracy (%)",
+                data: models.map((m) => Number((Number(m.metrics.accuracy) * 100).toFixed(2))),
+                backgroundColor: "rgba(56, 189, 248, 0.8)",
+                borderRadius: 6
+              },
+              {
+                label: "F1-Score (%)",
+                data: models.map((m) => Number((Number(m.metrics.f1_score) * 100).toFixed(2))),
+                backgroundColor: "rgba(52, 211, 153, 0.8)",
+                borderRadius: 6
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { labels: { color: "#cbd5e1" } }
+            },
+            scales: {
+              x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } },
+              y: { min: 0, max: 100, ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } }
+            }
+          }
+        });
+      } else {
+        document.getElementById("barChartTitle").textContent = "R2 Score Comparison";
+        document.getElementById("barChartSubtitle").textContent =
+          "Coefficient of determination (R2) across regression models.";
+
+        metricsChartInstance = new Chart(ctx, {
+          type: "bar",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "R2 Score",
+                data: models.map((m) => Number(Number(m.metrics.r2).toFixed(4))),
+                backgroundColor: "rgba(192, 132, 252, 0.85)",
+                borderRadius: 6
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { labels: { color: "#cbd5e1" } }
+            },
+            scales: {
+              x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } },
+              y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } }
+            }
+          }
+        });
+      }
+    }
+
+    function populateDetailSelector(models) {
+      const sel = document.getElementById("detailAlgoSelect");
+      sel.innerHTML = "";
+      if (!models || models.length === 0) {
+        sel.innerHTML = `<option value="">No models</option>`;
+        return;
+      }
+      models.forEach((m, idx) => {
+        const opt = document.createElement("option");
+        opt.value = String(idx);
+        opt.textContent = m.name;
+        sel.appendChild(opt);
+      });
+    }
+
+    function renderAlgorithmDetail() {
+      const body = document.getElementById("detailPanelBody");
+      if (detailChartInstance) {
+        detailChartInstance.destroy();
+        detailChartInstance = null;
+      }
+
+      const models = state.results.models || [];
+      const idx = Number(document.getElementById("detailAlgoSelect").value || 0);
+      const model = models[idx];
+
+      if (!model) {
+        body.innerHTML = `<div class="text-center text-sm text-slate-400">No model selected.</div>`;
+        return;
+      }
+
+      if (model.type === "classification") {
+        const cm = model.confusion_matrix || [];
+        const size = cm.length || 2;
+        const labels = state.results.class_names && state.results.class_names.length === size
+          ? state.results.class_names
+          : Array.from({ length: size }, (_, i) => `Class ${i}`);
+
+        document.getElementById("detailTitle").textContent = `Confusion Matrix — ${model.name}`;
+        document.getElementById("detailSubtitle").textContent = "Rows = Actual classes, Columns = Predicted classes.";
+
+        let cellsHtml = "";
+        for (let r = 0; r < size; r++) {
+          for (let c = 0; c < size; c++) {
+            const val = cm[r] && cm[r][c] !== undefined ? cm[r][c] : 0;
+            const diagStyle = r === c
+              ? "bg-emerald-500/15 border-emerald-500/40 text-emerald-300"
+              : "bg-slate-950 border-slate-800 text-slate-200";
+            cellsHtml += `
+              <div class="p-3.5 rounded-xl border ${diagStyle} text-center">
+                <div class="text-[11px] text-slate-400 truncate">${escapeHtml(labels[r])} -> ${escapeHtml(labels[c])}</div>
+                <div class="text-lg font-extrabold font-mono mt-1">${val}</div>
+              </div>
+            `;
+          }
+        }
+
+        body.innerHTML = `
+          <div class="grid gap-2.5" style="grid-template-columns: repeat(${size}, minmax(0, 1fr));">
+            ${cellsHtml}
+          </div>
+        `;
+      } else {
+        document.getElementById("detailTitle").textContent = `Actual vs Predicted — ${model.name}`;
+        document.getElementById("detailSubtitle").textContent = "Sample test predictions compared against ground truth.";
+
+        body.innerHTML = `<div class="relative h-[260px] w-full"><canvas id="actualPredCanvas"></canvas></div>`;
+        const ctx = document.getElementById("actualPredCanvas").getContext("2d");
+        const actual = (model.sample_predictions && model.sample_predictions.actual) || [];
+        const predicted = (model.sample_predictions && model.sample_predictions.predicted) || [];
+
+        detailChartInstance = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: actual.map((_, i) => `#${i + 1}`),
+            datasets: [
+              {
+                label: "Actual",
+                data: actual,
+                borderColor: "#38bdf8",
+                backgroundColor: "rgba(56, 189, 248, 0.15)",
+                tension: 0.25,
+                fill: false
+              },
+              {
+                label: "Predicted",
+                data: predicted,
+                borderColor: "#fb923c",
+                backgroundColor: "rgba(251, 146, 60, 0.15)",
+                tension: 0.25,
+                fill: false
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: { labels: { color: "#cbd5e1" } }
+            },
+            scales: {
+              x: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } },
+              y: { ticks: { color: "#94a3b8" }, grid: { color: "rgba(51,65,85,0.4)" } }
+            }
+          }
+        });
+      }
+    }
+
+    // =========================================================================
+    // 10. JSON Import / Export Helpers
+    // =========================================================================
+    function downloadJSON(filename, obj) {
+      const blob = new Blob([JSON.stringify(obj, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+    }
+
+    function exportResultsJSON() {
+      if (!state.results.models || state.results.models.length === 0) {
+        showBanner("No results available to export yet.", "warn");
+        return;
+      }
+      downloadJSON("results.json", state.results);
+      showBanner("Exported results.json.", "success");
+    }
+
+    function exportConfigJSON() {
+      const configPayload = {
+        csv_path: state.csvName,
+        test_size: Number(document.getElementById("testSplitSelect").value || 0.3),
+        column_specs: state.columnSpecs,
+        selected_algorithms: Array.from(state.selectedAlgorithms)
+      };
+      downloadJSON("config.json", configPayload);
+      showBanner("Exported config.json.", "success");
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    // =========================================================================
+    // 11. Event Listeners & Initialization
+    // =========================================================================
+    function loadCSVString(csvName, csvText) {
+      try {
+        const parsed = parseCSVText(csvText);
+        state.csvName = csvName;
+        state.headers = parsed.headers;
+        state.rows = parsed.rows;
+        applyAutoDetectedSpecs();
+        showBanner(`Loaded "${csvName}" (${state.rows.length} rows, ${state.headers.length} columns).`, "info");
+      } catch (err) {
+        showBanner(err.message || "Failed to parse CSV file.", "error");
+      }
+    }
+
+    document.getElementById("csvInput").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        loadCSVString(file.name, String(evt.target.result || ""));
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    document.getElementById("jsonInput").addEventListener("change", (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (evt) => {
+        try {
+          const parsed = JSON.parse(String(evt.target.result || "{}"));
+          if (!parsed || !Array.isArray(parsed.models)) {
+            throw new Error("JSON must contain a 'models' array.");
+          }
+          state.results = {
+            task_type: parsed.task_type || (parsed.models[0] && parsed.models[0].type) || "classification",
+            class_names: Array.isArray(parsed.class_names) ? parsed.class_names : [],
+            models: parsed.models
+          };
+          renderResultsDashboard();
+          showBanner(`Imported "${file.name}" with ${state.results.models.length} models.`, "success");
+        } catch (err) {
+          showBanner(err.message || "Invalid JSON file.", "error");
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = "";
+    });
+
+    document.getElementById("loadClfSampleBtn").addEventListener("click", () => {
+      state.selectedAlgorithms = new Set(
+        ALGORITHMS.filter((a) => a.task === "classification").map((a) => a.id)
+      );
+      renderAlgorithmGrid();
+      loadCSVString("sample_classification.csv", generateClassificationSampleCSV());
+      runBenchmarkInBrowser();
+    });
+
+    document.getElementById("loadRegSampleBtn").addEventListener("click", () => {
+      state.selectedAlgorithms = new Set(
+        ALGORITHMS.filter((a) => a.task === "regression").map((a) => a.id)
+      );
+      renderAlgorithmGrid();
+      loadCSVString("sample_regression.csv", generateRegressionSampleCSV());
+      runBenchmarkInBrowser();
+    });
+
+    document.getElementById("autoDetectSchemaBtn").addEventListener("click", () => {
+      applyAutoDetectedSpecs();
+      showBanner("Auto-detected column types from sample values.", "info");
+    });
+
+    document.getElementById("selectAllBtn").addEventListener("click", () => {
+      state.selectedAlgorithms = new Set(ALGORITHMS.map((a) => a.id));
+      renderAlgorithmGrid();
+    });
+
+    document.getElementById("clearAllBtn").addEventListener("click", () => {
+      state.selectedAlgorithms.clear();
+      renderAlgorithmGrid();
+    });
+
+    document.getElementById("presetClfBtn").addEventListener("click", () => {
+      state.selectedAlgorithms = new Set(
+        ALGORITHMS.filter((a) => a.task === "classification").map((a) => a.id)
+      );
+      renderAlgorithmGrid();
+    });
+
+    document.getElementById("presetRegBtn").addEventListener("click", () => {
+      state.selectedAlgorithms = new Set(
+        ALGORITHMS.filter((a) => a.task === "regression").map((a) => a.id)
+      );
+      renderAlgorithmGrid();
+    });
+
+    document.getElementById("runBenchmarkBtn").addEventListener("click", runBenchmarkInBrowser);
+    document.getElementById("exportResultsBtn").addEventListener("click", exportResultsJSON);
+    document.getElementById("exportConfigBtn").addEventListener("click", exportConfigJSON);
+    document.getElementById("dismissBannerBtn").addEventListener("click", hideBanner);
+    document.getElementById("detailAlgoSelect").addEventListener("change", renderAlgorithmDetail);
+
+    // Initial boot
+    renderAlgorithmGrid();
+    loadCSVString("sample_classification.csv", generateClassificationSampleCSV());
+    runBenchmarkInBrowser();
+  </script>
+</body>
+</html>

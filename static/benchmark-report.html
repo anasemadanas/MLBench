@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Benchmark Report - ML Benchmark Studio</title>
+  <link rel="stylesheet" href="/css/benchmark-report.css" />
+</head>
+<body>
+  <header class="report-toolbar screen-only">
+    <div>
+      <p class="eyebrow">ML Benchmark Studio</p>
+      <h1>Benchmark Report Preview</h1>
+      <p class="muted">Print-ready HTML report. Download PDF opens your browser's print dialog; select Save as PDF.</p>
+    </div>
+    <div class="toolbar-actions">
+      <button id="downloadPdf" type="button" class="primary-button">Download PDF</button>
+      <button id="printReport" type="button" class="secondary-button">Print Report</button>
+    </div>
+    <p id="reportStatus" class="report-status" role="status" aria-live="polite">Preparing report...</p>
+  </header>
+  <main id="reportContent" class="report-content" aria-live="polite">
+    <p class="loading-state">Loading the selected benchmark results...</p>
+  </main>
+  <script type="module" src="/js/benchmark-report-page.js"></script>
+</body>
+</html>

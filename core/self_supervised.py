@@ -1,0 +1,151 @@
+import time
+
+import numpy as np
+import pandas as pd
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import accuracy_score
+from sklearn.model_selection import train_test_split
+
+from core.common.preprocessing import numeric_feature_matrix
+from core.common.random_state import read_random_state
+from core.discovery import load_algorithm
+from core.result_schema import common_result, failed_result, run_result
+from core.parameter_validation import validate_algorithm_parameters
+
+
+def run_self_supervised(frame, config, evaluation_frame=None):
+    if not isinstance(config, dict):
+        raise ValueError("Self-supervised configuration must be a JSON object.")
+    algorithm_ids = config.get("algorithms")
+    if not isinstance(algorithm_ids, list) or not algorithm_ids:
+        raise ValueError("Select at least one self-supervised algorithm.")
+    feature_columns = config.get("feature_columns")
+    if not isinstance(feature_columns, list) or not feature_columns:
+        raise ValueError("Select at least one numeric pretraining feature column.")
+    if len(set(feature_columns)) != len(feature_columns):
+        raise ValueError("Pretraining feature columns must be unique.")
+
+    matrix, preprocessor = numeric_feature_matrix(frame, feature_columns)
+    if len(matrix) < 2:
+        raise ValueError("Self-supervised pretraining requires at least two rows.")
+
+    eval_target = config.get("evaluation_target")
+    eval_features = config.get("evaluation_feature_columns") or feature_columns
+    evaluation_matrix = None
+    evaluation_labels = None
+    if evaluation_frame is not None:
+        if not eval_target or eval_target not in evaluation_frame.columns:
+            raise ValueError("The downstream evaluation dataset must include its configured target column.")
+        if len(evaluation_frame) < 4:
+            raise ValueError("Downstream evaluation requires at least four labeled samples.")
+        if list(eval_features) != list(feature_columns):
+            raise ValueError("Downstream evaluation features must match the pretraining feature columns in the same order.")
+        evaluation_matrix, _ = numeric_feature_matrix(
+            evaluation_frame, feature_columns, preprocessor
+        )
+        evaluation_labels = evaluation_frame[eval_target]
+        valid = evaluation_labels.notna().to_numpy()
+        evaluation_matrix = evaluation_matrix[valid]
+        evaluation_labels = evaluation_labels.loc[valid]
+        if len(evaluation_labels) < 4 or evaluation_labels.nunique() < 2:
+            raise ValueError("Downstream evaluation requires at least four labeled samples across two classes.")
+
+    seed = read_random_state(config)
+    params_by_id = config.get("algorithm_params") or {}
+    models = []
+    for algorithm_id in algorithm_ids:
+        started = time.perf_counter()
+        params = dict(params_by_id.get(algorithm_id) or {})
+        try:
+            metadata, module = load_algorithm(algorithm_id)
+            if metadata["learning_paradigm"] != "self_supervised":
+                raise ValueError("Selected module is not a self-supervised algorithm.")
+            if not hasattr(module, "create_algorithm"):
+                raise ValueError("Self-supervised algorithm must define create_algorithm(parameters).")
+            params = validate_algorithm_parameters(
+                metadata,
+                params,
+                {"samples": len(matrix), "features": matrix.shape[1]},
+            )
+            params.setdefault("random_state", seed)
+            algorithm = module.create_algorithm(params)
+            if not hasattr(algorithm, "fit") or not hasattr(algorithm, "transform"):
+                raise ValueError("Self-supervised algorithm instance must implement fit(X) and transform(X).")
+
+            # Only unlabeled pretraining features enter this call.
+            algorithm.fit(matrix)
+            embeddings = np.asarray(algorithm.transform(matrix), dtype=float)
+            if embeddings.ndim != 2 or embeddings.shape[0] != len(matrix) or not np.isfinite(embeddings).all():
+                raise ValueError("Self-supervised transform must return a finite 2D embedding for each input row.")
+            pretraining_metrics = {}
+            loss_history = getattr(algorithm, "training_loss_", None)
+            if loss_history is not None:
+                loss_history = np.asarray(loss_history, dtype=float)
+                if loss_history.ndim != 1 or not np.isfinite(loss_history).all():
+                    raise ValueError("training_loss_ must contain finite scalar loss values.")
+                if len(loss_history):
+                    pretraining_metrics["initial_training_loss"] = float(loss_history[0])
+                    pretraining_metrics["final_training_loss"] = float(loss_history[-1])
+                    pretraining_metrics["training_loss"] = loss_history.tolist()
+            reconstruction_loss = getattr(algorithm, "reconstruction_loss_", None)
+            if reconstruction_loss is not None:
+                pretraining_metrics["reconstruction_loss"] = float(reconstruction_loss)
+            if "contrastive" in metadata["task_type"]:
+                if loss_history is not None and len(loss_history):
+                    pretraining_metrics["contrastive_loss"] = float(loss_history[-1])
+            pretraining_metrics["embedding_dimensions"] = int(embeddings.shape[1])
+            pretraining_metrics["pretraining_samples"] = int(len(matrix))
+
+            downstream = None
+            if evaluation_matrix is not None:
+                eval_embeddings = np.asarray(algorithm.transform(evaluation_matrix), dtype=float)
+                labels = evaluation_labels.to_numpy()
+                stratify = labels if pd.Series(labels).value_counts().min() >= 2 else None
+                train_rows, test_rows = train_test_split(
+                    np.arange(len(labels)), test_size=float(config.get("downstream_test_size", 0.25)),
+                    random_state=seed, stratify=stratify,
+                )
+                probe = LogisticRegression(max_iter=2000, random_state=seed)
+                probe.fit(eval_embeddings[train_rows], labels[train_rows])
+                predictions = probe.predict(eval_embeddings[test_rows])
+                downstream = {
+                    "metrics": {
+                        "accuracy": float(accuracy_score(labels[test_rows], predictions)),
+                        "training_samples": int(len(train_rows)),
+                        "evaluation_samples": int(len(test_rows)),
+                    },
+                    "details": {
+                        "actual": labels[test_rows].tolist(),
+                        "predictions": predictions.tolist(),
+                        "target": eval_target,
+                        "evaluation_dataset": "separate_labeled_dataset",
+                    },
+                }
+
+            details = {
+                "pretraining": {
+                    "loss_history": pretraining_metrics.get("training_loss", []),
+                    "embeddings": embeddings.tolist(),
+                    "feature_columns": list(feature_columns),
+                },
+                "downstream_evaluation": downstream,
+            }
+            models.append(common_result(
+                "self_supervised", metadata["task_type"], algorithm_id, metadata["name"],
+                "success", time.perf_counter() - started,
+                {"algorithm_params": params, "random_state": seed},
+                {"pretraining": pretraining_metrics,
+                 "downstream": downstream["metrics"] if downstream else None},
+                details,
+            ))
+        except Exception as exc:
+            models.append(failed_result(
+                "self_supervised", "representation_learning", algorithm_id,
+                time.perf_counter() - started,
+                {"algorithm_params": params, "random_state": seed}, exc,
+            ))
+    return run_result(
+        "self_supervised", "representation_learning", config, models,
+        pretraining_samples=int(len(matrix)),
+        downstream_evaluation=evaluation_frame is not None,
+    )

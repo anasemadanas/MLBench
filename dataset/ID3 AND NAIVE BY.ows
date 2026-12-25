@@ -1,0 +1,188 @@
+<?xml version='1.0' encoding='utf-8'?>
+<scheme version="2.0" title="" description="">
+	<nodes>
+		<node id="0" name="File" qualified_name="Orange.widgets.data.owfile.OWFile" project_name="Orange3" version="" title="File" position="(47.0, 107.0)" />
+		<node id="1" name="Naive Bayes" qualified_name="Orange.widgets.model.ownaivebayes.OWNaiveBayes" project_name="Orange3" version="" title="Naive Bayes" position="(373.0, 373.0)" />
+		<node id="2" name="Tree" qualified_name="Orange.widgets.model.owtree.OWTreeLearner" project_name="Orange3" version="" title="Tree" position="(52.0, 335.0)" />
+		<node id="3" name="Test and Score" qualified_name="Orange.widgets.evaluate.owtestandscore.OWTestAndScore" project_name="Orange3" version="" title="Test and Score" position="(524.0, 306.0)" />
+		<node id="4" name="Confusion Matrix" qualified_name="Orange.widgets.evaluate.owconfusionmatrix.OWConfusionMatrix" project_name="Orange3" version="" title="Confusion Matrix" position="(762.0, 310.0)" />
+		<node id="5" name="Tree Viewer" qualified_name="Orange.widgets.visualize.owtreeviewer.OWTreeGraph" project_name="Orange3" version="" title="Tree Viewer" position="(173.0, 406.0)" />
+		<node id="6" name="Python Script" qualified_name="Orange.widgets.data.owpythonscript.OWPythonScript" project_name="Orange3" version="" title="Python Script" position="(447.0, 8.0)" />
+		<node id="7" name="Data Table" qualified_name="Orange.widgets.data.owtable.OWTable" project_name="Orange3" version="" title="Data Table" position="(288.0, -27.0)" />
+		<node id="8" name="Test and Score" qualified_name="Orange.widgets.evaluate.owtestandscore.OWTestAndScore" project_name="Orange3" version="" title="Test and Score (1)" position="(523.0, 164.0)" />
+		<node id="9" name="Naive Bayes" qualified_name="Orange.widgets.model.ownaivebayes.OWNaiveBayes" project_name="Orange3" version="" title="Naive Bayes (1)" position="(357.0, 87.0)" />
+		<node id="10" name="Confusion Matrix" qualified_name="Orange.widgets.evaluate.owconfusionmatrix.OWConfusionMatrix" project_name="Orange3" version="" title="Confusion Matrix (1)" position="(686.0, 168.0)" />
+		<node id="11" name="Test and Score" qualified_name="Orange.widgets.evaluate.owtestandscore.OWTestAndScore" project_name="Orange3" version="" title="Test and Score (2)" position="(602.0, 9.0)" />
+	</nodes>
+	<links>
+		<link id="0" source_node_id="0" sink_node_id="3" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="train_data" />
+		<link id="1" source_node_id="2" sink_node_id="3" source_channel="Learner" sink_channel="Learner" enabled="true" source_channel_id="learner" sink_channel_id="learner" />
+		<link id="2" source_node_id="1" sink_node_id="3" source_channel="Learner" sink_channel="Learner" enabled="true" source_channel_id="learner" sink_channel_id="learner" />
+		<link id="3" source_node_id="3" sink_node_id="4" source_channel="Evaluation Results" sink_channel="Evaluation Results" enabled="true" source_channel_id="evaluations_results" sink_channel_id="evaluation_results" />
+		<link id="4" source_node_id="0" sink_node_id="2" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="5" source_node_id="2" sink_node_id="5" source_channel="Model" sink_channel="Tree" enabled="true" source_channel_id="model" sink_channel_id="tree" />
+		<link id="6" source_node_id="0" sink_node_id="7" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="7" source_node_id="0" sink_node_id="6" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="8" source_node_id="0" sink_node_id="9" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="9" source_node_id="0" sink_node_id="8" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="train_data" />
+		<link id="10" source_node_id="9" sink_node_id="8" source_channel="Learner" sink_channel="Learner" enabled="true" source_channel_id="learner" sink_channel_id="learner" />
+		<link id="11" source_node_id="8" sink_node_id="10" source_channel="Evaluation Results" sink_channel="Evaluation Results" enabled="true" source_channel_id="evaluations_results" sink_channel_id="evaluation_results" />
+		<link id="12" source_node_id="6" sink_node_id="11" source_channel="Learner" sink_channel="Learner" enabled="true" source_channel_id="learner" sink_channel_id="learner" />
+	</links>
+	<annotations />
+	<thumbnail />
+	<node_properties>
+		<properties node_id="0" format="pickle">gASVjgcAAAAAAAB9lCiMEmNvbnRyb2xBcmVhVmlzaWJsZZSIjAxyZWNlbnRfcGF0aHOUXZQojB5v
+cmFuZ2V3aWRnZXQudXRpbHMuZmlsZWRpYWxvZ3OUjApSZWNlbnRQYXRolJOUKYGUfZQojAdhYnNw
+YXRolIwvQzovVXNlcnMvRDRSSy9Eb2N1bWVudHMvR2l0L1N1cGVydmlzZWQvZGF0YS5jc3aUjAZw
+cmVmaXiUjAdiYXNlZGlylIwHcmVscGF0aJSMCGRhdGEuY3N2lIwFdGl0bGWUjACUjAVzaGVldJRo
+EIwLZmlsZV9mb3JtYXSUTnViaAYpgZR9lChoCYwwQzovVXNlcnMvRDRSSy9Eb2N1bWVudHMvR2l0
+L1N1cGVydmlzZWQvZGF0YS54bHN4lGgLaAxoDYwJZGF0YS54bHN4lGgPaBBoEWgQaBJOdWJoBimB
+lH2UKGgJjCBDOi9Vc2Vycy9ENFJLL0Rvd25sb2Fkcy90ZXN0LmNzdpRoC4wHYmFzZWRpcpRoDYwI
+dGVzdC5jc3aUaA9oEGgRaBBoEk51YmgGKYGUfZQoaAmMVkM6L1VzZXJzL0Q0UksvRG9jdW1lbnRz
+L0dpdC9PcmFuZ2UvTGliL3NpdGUtcGFja2FnZXMvT3JhbmdlL2RhdGFzZXRzL2hlYXJ0X2Rpc2Vh
+c2UudGFilGgLjA9zYW1wbGUtZGF0YXNldHOUaA2MEWhlYXJ0X2Rpc2Vhc2UudGFilGgPaBBoEWgQ
+aBJOdWJoBimBlH2UKGgJjE1DOi9Vc2Vycy9ENFJLL0RvY3VtZW50cy9HaXQvT3JhbmdlL0xpYi9z
+aXRlLXBhY2thZ2VzL09yYW5nZS9kYXRhc2V0cy9pcmlzLnRhYpRoC2gfaA2MCGlyaXMudGFilGgP
+aBBoEWgQaBJOdWJoBimBlH2UKGgJjFBDOi9Vc2Vycy9ENFJLL0RvY3VtZW50cy9HaXQvT3Jhbmdl
+L0xpYi9zaXRlLXBhY2thZ2VzL09yYW5nZS9kYXRhc2V0cy90aXRhbmljLnRhYpRoC2gfaA2MC3Rp
+dGFuaWMudGFilGgPaBBoEWgQaBJOdWJoBimBlH2UKGgJjFBDOi9Vc2Vycy9ENFJLL0RvY3VtZW50
+cy9HaXQvT3JhbmdlL0xpYi9zaXRlLXBhY2thZ2VzL09yYW5nZS9kYXRhc2V0cy9ob3VzaW5nLnRh
+YpRoC2gfaA2MC2hvdXNpbmcudGFilGgPaBBoEWgQaBJOdWJoBimBlH2UKGgJjFdDOi9Vc2Vycy9E
+NFJLL0RvY3VtZW50cy9HaXQvT3JhbmdlL0xpYi9zaXRlLXBhY2thZ2VzL09yYW5nZS9kYXRhc2V0
+cy9icm93bi1zZWxlY3RlZC50YWKUaAtoH2gNjBJicm93bi1zZWxlY3RlZC50YWKUaA9oEGgRaBBo
+Ek51YmgGKYGUfZQoaAmMTEM6L1VzZXJzL0Q0UksvRG9jdW1lbnRzL0dpdC9PcmFuZ2UvTGliL3Np
+dGUtcGFja2FnZXMvT3JhbmdlL2RhdGFzZXRzL3pvby50YWKUaAtoH2gNjAd6b28udGFilGgPaBBo
+EWgQaBJOdWJljAtyZWNlbnRfdXJsc5RdlIwTc2F2ZWRXaWRnZXRHZW9tZXRyeZRDQgHZ0MsAAwAA
+AAAAkgAAATwAAALpAAADqwAAAJIAAAFbAAAC6QAAA6sAAAAAAAAAAAeAAAAAkgAAAVsAAALpAAAD
+q5SMC3NoZWV0X25hbWVzlH2UjAZzb3VyY2WUSwCMA3VybJRoEIwNZG9tYWluX2VkaXRvcpR9lIwL
+X192ZXJzaW9uX1+USwGMEGNvbnRleHRfc2V0dGluZ3OUXZSMFW9yYW5nZXdpZGdldC5zZXR0aW5n
+c5SMB0NvbnRleHSUk5QpgZR9lCiMBnZhbHVlc5R9lCiMCXZhcmlhYmxlc5RdlGg9fZRoSV2UKF2U
+KIwDRGF5lIwUT3JhbmdlLmRhdGEudmFyaWFibGWUjBJDb250aW51b3VzVmFyaWFibGWUk5RLA2gQ
+iGVdlCiMB091dGxvb2uUaE+MEERpc2NyZXRlVmFyaWFibGWUk5RLAIwVT3ZlcmNhc3QsIFJhaW4s
+IFN1bm55lIllXZQojAVUZW1wLpRoVUsAjA9Db29sLCBIb3QsIE1pbGSUiWVdlCiMCEh1bWlkaXR5
+lGhVSwCMDEhpZ2gsIE5vcm1hbJSJZV2UKIwEV2luZJRoVUsAjAxTdHJvbmcsIFdlYWuUiWVdlCiM
+CERlY2lzaW9ulGhVSwGMB05vLCBZZXOUiWVlc2g/SwF1jAphdHRyaWJ1dGVzlChoTksChpRoU12U
+KIwIT3ZlcmNhc3SUjARSYWlulIwFU3VubnmUZYaUaFhdlCiMBENvb2yUjANIb3SUjARNaWxklGWG
+lGhbXZQojARIaWdolIwGTm9ybWFslGWGlGheXZQojAZTdHJvbmeUjARXZWFrlGWGlGhhXZQojAJO
+b5SMA1llc5RlhpR0lIwFbWV0YXOUKYwKY2xhc3NfdmFyc5QpjBJtb2RpZmllZF92YXJpYWJsZXOU
+XZR1YmF1Lg==
+</properties>
+		<properties node_id="1" format="literal">{'auto_apply': True, 'controlAreaVisible': True, 'learner_name': '', 'savedWidgetGeometry': None, '__version__': 1}</properties>
+		<properties node_id="2" format="literal">{'auto_apply': True, 'binary_trees': True, 'controlAreaVisible': True, 'learner_name': 'ID3', 'limit_depth': True, 'limit_majority': True, 'limit_min_internal': True, 'limit_min_leaf': True, 'max_depth': 100, 'min_internal': 5, 'min_leaf': 2, 'savedWidgetGeometry': b'\x01\xd9\xd0\xcb\x00\x03\x00\x00\x00\x00\x02\x10\x00\x00\x01\x82\x00\x00\x03R\x00\x00\x02\xfc\x00\x00\x02\x10\x00\x00\x01\xa1\x00\x00\x03R\x00\x00\x02\xfc\x00\x00\x00\x00\x00\x00\x00\x00\x07\x80\x00\x00\x02\x10\x00\x00\x01\xa1\x00\x00\x03R\x00\x00\x02\xfc', 'sufficient_majority': 95, '__version__': 1}</properties>
+		<properties node_id="3" format="pickle">gASVkgMAAAAAAAB9lCiMFGNvbXBhcmlzb25fY3JpdGVyaW9ulEsAjBJjb250cm9sQXJlYVZpc2li
+bGWUiIwNY3Zfc3RyYXRpZmllZJSIjAduX2ZvbGRzlEsCjAluX3JlcGVhdHOUSwCMCnJlc2FtcGxp
+bmeUSwCMBHJvcGWURz+5mZmZmZmajAtzYW1wbGVfc2l6ZZRLBIwTc2F2ZWRXaWRnZXRHZW9tZXRy
+eZRDQgHZ0MsAAwAAAAAAPQAAAZ4AAANIAAADsAAAAD0AAAG9AAADSAAAA7AAAAAAAAAAAAeAAAAA
+PQAAAb0AAANIAAADsJSMEnNodWZmbGVfc3RyYXRpZmllZJSIjAh1c2Vfcm9wZZSJjAtzY29yZV90
+YWJsZZR9lIwQc2hvd19zY29yZV9oaW50c5R9lCiMBk1vZGVsX5SIjAZUcmFpbl+UiYwFVGVzdF+U
+iYwCQ0GUiIwXUHJlY2lzaW9uUmVjYWxsRlN1cHBvcnSUiIwLVGFyZ2V0U2NvcmWUiIwJUHJlY2lz
+aW9ulIiMBlJlY2FsbJSIjAJGMZSIjANBVUOUiIwHTG9nTG9zc5SJjAtTcGVjaWZpY2l0eZSJjBdN
+YXR0aGV3c0NvcnJDb2VmZmljaWVudJSIjANNU0WUiIwEUk1TRZSIjANNQUWUiIwETUFQRZSIjAVT
+TUFQRZSIjAJSMpSIjAZDVlJNU0WUiYwPQ2x1c3RlcmluZ1Njb3JllIiMClNpbGhvdWV0dGWUiIwX
+QWRqdXN0ZWRNdXR1YWxJbmZvU2NvcmWUiHVzjAtfX3ZlcnNpb25fX5RLBIwQY29udGV4dF9zZXR0
+aW5nc5RdlIwVb3Jhbmdld2lkZ2V0LnNldHRpbmdzlIwHQ29udGV4dJSTlCmBlH2UKIwGdmFsdWVz
+lH2UKIwPY2xhc3Nfc2VsZWN0aW9ulIwhKE5vbmUsIHNob3cgYXZlcmFnZSBvdmVyIGNsYXNzZXMp
+lEr/////hpSMDGZvbGRfZmVhdHVyZZROSv7///+GlIwVZm9sZF9mZWF0dXJlX3NlbGVjdGVklIlK
+/v///4aUaA19lGgoSwR1jAphdHRyaWJ1dGVzlCiMB091dGxvb2uUSwGGlIwFVGVtcC6USwGGlIwI
+SHVtaWRpdHmUSwGGlIwEV2luZJRLAYaUdJSMBW1ldGFzlCmMCmNsYXNzX3ZhcnOUjAhEZWNpc2lv
+bpRLAYaUhZR1YmF1Lg==
+</properties>
+		<properties node_id="4" format="pickle">gASVngEAAAAAAAB9lCiMEmFwcGVuZF9wcmVkaWN0aW9uc5SIjBRhcHBlbmRfcHJvYmFiaWxpdGll
+c5SIjAphdXRvY29tbWl0lIiMEmNvbnRyb2xBcmVhVmlzaWJsZZSIjBNzYXZlZFdpZGdldEdlb21l
+dHJ5lENCAdnQywADAAAAAAEfAAABuwAABAwAAAMtAAABHwAAAdoAAAQMAAADLQAAAAAAAAAAB4AA
+AAEfAAAB2gAABAwAAAMtlIwQc2VsZWN0ZWRfbGVhcm5lcpSMB2NvcHlyZWeUjA5fcmVjb25zdHJ1
+Y3RvcpSTlIwIYnVpbHRpbnOUjARsaXN0lJOUaA0ph5RSlEsBYYwRc2VsZWN0ZWRfcXVhbnRpdHmU
+SwOMC19fdmVyc2lvbl9flEsBjBBjb250ZXh0X3NldHRpbmdzlF2UjBVvcmFuZ2V3aWRnZXQuc2V0
+dGluZ3OUjAdDb250ZXh0lJOUKYGUfZQojAZ2YWx1ZXOUfZQojAlzZWxlY3Rpb26Uj5RoEUsBdYwH
+Y2xhc3Nlc5SMAk5vlIwDWWVzlIaUdWJhdS4=
+</properties>
+		<properties node_id="5" format="pickle">gASVpAsAAAAAAAB9lCiMEmNvbnRyb2xBcmVhVmlzaWJsZZSIjBFsaW5lX3dpZHRoX21ldGhvZJRL
+AowObWF4X25vZGVfd2lkdGiUS5aMDm1heF90cmVlX2RlcHRolEsAjBFyZWdyZXNzaW9uX2NvbG9y
+c5RLAIwTc2F2ZWRXaWRnZXRHZW9tZXRyeZRDQgHZ0MsAAwAAAAACsAAAAVYAAAa6AAADcAAAArAA
+AAF1AAAGugAAA3AAAAAAAAAAAAeAAAACsAAAAXUAAAa6AAADcJSMEXNob3dfaW50ZXJtZWRpYXRl
+lIiMBHpvb22USwSMC19fdmVyc2lvbl9flEsBjBBjb250ZXh0X3NldHRpbmdzlF2UKIwVb3Jhbmdl
+d2lkZ2V0LnNldHRpbmdzlIwHQ29udGV4dJSTlCmBlH2UKIwGdmFsdWVzlH2UKIwQbm9kZV9sYWJl
+bHNfaGludJSMAJSMEnRhcmdldF9jbGFzc19pbmRleJRLAGgKSwF1jAdjbGFzc2VzlIwST3Jhbmdl
+LmRhdGEuZG9tYWlulIwGRG9tYWlulJOUKYGUfZQojAphdHRyaWJ1dGVzlCiMFE9yYW5nZS5kYXRh
+LnZhcmlhYmxllIwNbWFrZV92YXJpYWJsZZSTlChoHowQRGlzY3JldGVWYXJpYWJsZZSTlE6MB091
+dGxvb2uUjAhPdmVyY2FzdJSMBFJhaW6UjAVTdW5ueZSHlHSUUpR9lCiMBV9uYW1llGgjjA5fY29t
+cHV0ZV92YWx1ZZROjAt1bmtub3duX3N0cpSPlChoFU5Hf/gAAAAAAACMAk5BlIwBLpSMAX6UjAE/
+lIwDbmFulJCMD3NvdXJjZV92YXJpYWJsZZROjAZzcGFyc2WUiWgdfZSMDF92YWx1ZV9pbmRleJR9
+lChoJEsAaCVLAWgmSwJ1dWJoIChoIk6MBVRlbXAulIwEQ29vbJSMA0hvdJSMBE1pbGSUh5R0lFKU
+fZQoaCtoOWgsTmgtaC5oNE5oNYloHX2UaDd9lChoOksAaDtLAWg8SwJ1dWJoIChoIk6MCEh1bWlk
+aXR5lIwESGlnaJSMBk5vcm1hbJSGlHSUUpR9lChoK2hDaCxOaC1oLmg0Tmg1iWgdfZRoN32UKGhE
+SwBoRUsBdXViaCAoaCJOjARXaW5klIwGU3Ryb25nlIwEV2Vha5SGlHSUUpR9lChoK2hMaCxOaC1o
+Lmg0Tmg1iWgdfZRoN32UKGhNSwBoTksBdXVidJSMCmNsYXNzX3ZhcnOUaCAoaCJOjAhEZWNpc2lv
+bpSMAk5vlIwDWWVzlIaUdJRSlH2UKGgraFdoLE5oLWguaDROaDWJaB19lGg3fZQoaFhLAGhZSwF1
+jAdfY29sb3JzlIwWbnVtcHkuX2NvcmUubXVsdGlhcnJheZSMDF9yZWNvbnN0cnVjdJSTlIwFbnVt
+cHmUjAduZGFycmF5lJOUSwCFlEMBYpSHlFKUKEsBSwJLA4aUaGSMBWR0eXBllJOUjAJ1MZSJiIeU
+UpQoSwOMAXyUTk5OSv////9K/////0sAdJRiiUMGRr767UYvlHSUYowIX3BhbGV0dGWUjCJPcmFu
+Z2Uud2lkZ2V0cy51dGlscy5jb2xvcnBhbGV0dGVzlIwPRGlzY3JldGVQYWxldHRllJOUKYGUfZQo
+jARuYW1llIwGQ3VzdG9tlIwNZnJpZW5kbHlfbmFtZZSMBkN1c3RvbZSMCGNhdGVnb3J5lIwGQ3Vz
+dG9tlIwHcGFsZXR0ZZRoY2hmSwCFlGhoh5RSlChLAUsCSwOGlGhwiUMGRr767UYvlHSUYowJbmFu
+X2NvbG9ylEuAS4BLgIeUjAVmbGFnc5RodowNUGFsZXR0ZS5GbGFnc5STlEsEhZRSlHVidWKFlIwG
+X21ldGFzlCmMCWNsYXNzX3ZhcpRoXIwJYW5vbnltb3VzlIl1YnViaA8pgZR9lChoEn2UKGgUaBVo
+FksAaApLAXVoF2gbdWJoDymBlH2UKGgSfZQoaBRoFWgWSwBoCksBdWgXaBt1YmgPKYGUfZQoaBJ9
+lChoFGgVaBZLAGgKSwF1aBdoG3ViaA8pgZR9lChoEn2UKGgUaBVoFksAaApLAXVoF2gbdWJoDymB
+lH2UKGgSfZQoaBRoFWgWSwBoCksBdWgXaBopgZR9lChoHShoIChoIk6MB091dGxvb2uUjAhPdmVy
+Y2FzdJSMBFJhaW6UjAVTdW5ueZSHlHSUUpR9lChoK2ikaCxOaC1oLmg0Tmg1iWgdfZRoN32UKGil
+SwBopksBaKdLAnV1YmggKGgiTowFVGVtcC6UjARDb29slIwDSG90lIwETWlsZJSHlHSUUpR9lCho
+K2iuaCxOaC1oLmg0Tmg1iWgdfZRoN32UKGivSwBosEsBaLFLAnV1YmggKGgiTowISHVtaWRpdHmU
+jARIaWdolIwGTm9ybWFslIaUdJRSlH2UKGgraLhoLE5oLWguaDROaDWJaB19lGg3fZQoaLlLAGi6
+SwF1dWJoIChoIk6MBFdpbmSUjAZTdHJvbmeUjARXZWFrlIaUdJRSlH2UKGgraMFoLE5oLWguaDRO
+aDWJaB19lGg3fZQoaMJLAGjDSwF1dWJ0lGhWaCAoaCJOjAhEZWNpc2lvbpSMAk5vlIwDWWVzlIaU
+dJRSlH2UKGgraMtoLE5oLWguaDROaDWJaB19lGg3fZQoaMxLAGjNSwF1aHVodowWTGltaXRlZERp
+c2NyZXRlUGFsZXR0ZZSTlCmBlH2UKGh7jAZjdXN0b22UaH1o2Gh/jAZDdXN0b22UaIFoY2hmSwCF
+lGhoh5RSlChLAUsCSwOGlGhwiUMGRr767UYvlHSUYmiIaIloimiOdWJoYGhjaGZLAIWUaGiHlFKU
+KEsBSwJLA4aUaHCJQwZGvvrtRi+UdJRidWKFlGiQKWiRaNBokol1YnViaA8pgZR9lChoEn2UKIwQ
+bm9kZV9sYWJlbHNfaGludJROjBJ0YXJnZXRfY2xhc3NfaW5kZXiUSwBoCksBdWgXaBopgZR9lCiM
+CmF0dHJpYnV0ZXOUKGggKGgiTowHT3V0bG9va5SMCE92ZXJjYXN0lIwEUmFpbpSMBVN1bm55lIeU
+dJRSlH2UKGgraO9oLE5oLY+UKGgVTkd/+AAAAAAAAIwCTkGUaDFoMGgyjANuYW6UkGg0Tmg1iWgd
+fZRoN32UKGjwSwBo8UsBaPJLAnV1YmggKGgiTowFVGVtcC6UjARDb29slIwDSG90lIwETWlsZJSH
+lHSUUpR9lChoK2j8aCxOaC1o92g0Tmg1iWgdfZRoN32UKGj9SwBo/ksBaP9LAnV1YmggKGgiTowI
+SHVtaWRpdHmUjARIaWdolIwGTm9ybWFslIaUdJRSlH2UKGgragYBAABoLE5oLWj3aDROaDWJaB19
+lGg3fZQoagcBAABLAGoIAQAASwF1dWJoIChoIk6MBFdpbmSUjAZTdHJvbmeUjARXZWFrlIaUdJRS
+lH2UKGgrag8BAABoLE5oLWj3aDROaDWJaB19lGg3fZQoahABAABLAGoRAQAASwF1dWJ0lIwKY2xh
+c3NfdmFyc5RoIChoIk6MCERlY2lzaW9ulIwCTm+UjANZZXOUhpR0lFKUfZQoaCtqGgEAAGgsTmgt
+aPdoNE5oNYloHX2UaDd9lChqGwEAAEsAahwBAABLAXVodWjVKYGUfZQoaHuMBmN1c3RvbZRofWol
+AQAAaH+MBkN1c3RvbZRogWhjaGZLAIWUaGiHlFKUKEsBSwJLA4aUaG2MAnUxlImIh5RSlChLA2hx
+Tk5OSv////9K/////0sAdJRiiUMGRr767UYvlHSUYmiIS4BLgEuAh5RoimiOdWJoYGhjaGZLAIWU
+aGiHlFKUKEsBSwJLA4aUai0BAACJQwZGvvrtRi+UdJRidWKFlIwGX21ldGFzlCmMCWNsYXNzX3Zh
+cpRqHwEAAIwJYW5vbnltb3VzlIl1YnViZXUu
+</properties>
+		<properties node_id="6" format="literal">{'controlAreaVisible': True, 'currentScriptIndex': 0, 'savedWidgetGeometry': b'\x01\xd9\xd0\xcb\x00\x03\x00\x00\x00\x00\x03\xd7\x00\x00\x00=\x00\x00\x06\xfa\x00\x00\x03\xf0\x00\x00\x03\xd7\x00\x00\x00\\\x00\x00\x06\xfa\x00\x00\x03\xf0\x00\x00\x00\x00\x00\x00\x00\x00\x07\x80\x00\x00\x03\xd7\x00\x00\x00\\\x00\x00\x06\xfa\x00\x00\x03\xf0', 'scriptLibrary': [{'name': 'Table from numpy', 'script': '\nimport numpy as np\nimport pandas as pd\n\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.naive_bayes import GaussianNB\nfrom sklearn.metrics import (\n    accuracy_score,\n    precision_score,\n    recall_score,\n    f1_score,\n    confusion_matrix,\n    classification_report\n)\n\n# 1. Read Orange dataset\nif in_data is None:\n    raise ValueError("Connect a File widget first.")\n\n# 2. Convert Orange features into a DataFrame\ndata = {}\n\nfor i, var in enumerate(in_data.domain.attributes):\n    values = in_data.X[:, i]\n\n    if var.is_discrete:\n        data[var.name] = [\n            var.values[int(v)] if np.isfinite(v) else np.nan\n            for v in values\n        ]\n    else:\n        data[var.name] = values\n\nX = pd.DataFrame(data)\n\n# 3. Read target\ntarget_var = in_data.domain.class_var\n\nif target_var is None:\n    raise ValueError("Dataset must have a target column.")\n\ny_raw = in_data.Y.reshape(-1)\n\nif target_var.is_discrete:\n    y = pd.Series([\n        target_var.values[int(v)] if np.isfinite(v) else np.nan\n        for v in y_raw\n    ])\nelse:\n    raise ValueError("This example is for classification with a categorical target.")\n\n# Remove rows with missing target\nvalid = y.notna()\nX = X.loc[valid].reset_index(drop=True)\ny = y.loc[valid].reset_index(drop=True)\n\n# 4. Identify feature types\ncategorical = X.select_dtypes(\n    include=["object", "category"]\n).columns.tolist()\n\nnumeric = X.select_dtypes(\n    include=["number"]\n).columns.tolist()\n\n# 5. Preprocessing\ntry:\n    encoder = OneHotEncoder(\n        handle_unknown="ignore",\n        sparse_output=False\n    )\nexcept TypeError:\n    encoder = OneHotEncoder(\n        handle_unknown="ignore",\n        sparse=False\n    )\n\npreprocessor = ColumnTransformer([\n    ("numeric", SimpleImputer(strategy="median"), numeric),\n    ("categorical", Pipeline([\n        ("imputer", SimpleImputer(strategy="most_frequent")),\n        ("encoder", encoder)\n    ]), categorical)\n])\n\nmodel = Pipeline([\n    ("preprocessing", preprocessor),\n    ("classifier", GaussianNB())\n])\n\n# 6. Same split settings as your project\nX_train, X_test, y_train, y_test = train_test_split(\n    X,\n    y,\n    test_size=0.25,\n    random_state=42,\n    stratify=y\n)\n\n# 7. Train and predict\nmodel.fit(X_train, y_train)\n\npredictions = model.predict(X_test)\n\n# 8. Calculate metrics\nlabels = sorted(y.unique().tolist())\n\nprint("Estimator: sklearn GaussianNB")\nprint("Training rows:", len(X_train))\nprint("Testing rows:", len(X_test))\nprint("Features:", list(X.columns))\nprint("Classes:", labels)\n\nprint("\\nPredictions:")\nprint(predictions.tolist())\n\nprint("\\nActual values:")\nprint(y_test.tolist())\n\nprint("\\nConfusion Matrix:")\nprint(confusion_matrix(y_test, predictions, labels=labels))\n\nprint("\\nAccuracy:", accuracy_score(y_test, predictions))\nprint("Precision:", precision_score(\n    y_test, predictions, average="weighted", zero_division=0\n))\nprint("Recall:", recall_score(\n    y_test, predictions, average="weighted", zero_division=0\n))\nprint("F1 Score:", f1_score(\n    y_test, predictions, average="weighted", zero_division=0\n))\n\nprint("\\nClassification Report:")\nprint(classification_report(\n    y_test, predictions, zero_division=0\n))\n', 'filename': None}], 'scriptText': '\nimport numpy as np\nimport pandas as pd\n\nfrom sklearn.model_selection import train_test_split\nfrom sklearn.compose import ColumnTransformer\nfrom sklearn.preprocessing import OneHotEncoder\nfrom sklearn.impute import SimpleImputer\nfrom sklearn.pipeline import Pipeline\nfrom sklearn.naive_bayes import GaussianNB\nfrom sklearn.metrics import (\n    accuracy_score,\n    precision_score,\n    recall_score,\n    f1_score,\n    confusion_matrix,\n    classification_report\n)\n\n# 1. Read Orange dataset\nif in_data is None:\n    raise ValueError("Connect a File widget first.")\n\n# 2. Convert Orange features into a DataFrame\ndata = {}\n\nfor i, var in enumerate(in_data.domain.attributes):\n    values = in_data.X[:, i]\n\n    if var.is_discrete:\n        data[var.name] = [\n            var.values[int(v)] if np.isfinite(v) else np.nan\n            for v in values\n        ]\n    else:\n        data[var.name] = values\n\nX = pd.DataFrame(data)\n\n# 3. Read target\ntarget_var = in_data.domain.class_var\n\nif target_var is None:\n    raise ValueError("Dataset must have a target column.")\n\ny_raw = in_data.Y.reshape(-1)\n\nif target_var.is_discrete:\n    y = pd.Series([\n        target_var.values[int(v)] if np.isfinite(v) else np.nan\n        for v in y_raw\n    ])\nelse:\n    raise ValueError("This example is for classification with a categorical target.")\n\n# Remove rows with missing target\nvalid = y.notna()\nX = X.loc[valid].reset_index(drop=True)\ny = y.loc[valid].reset_index(drop=True)\n\n# 4. Identify feature types\ncategorical = X.select_dtypes(\n    include=["object", "category"]\n).columns.tolist()\n\nnumeric = X.select_dtypes(\n    include=["number"]\n).columns.tolist()\n\n# 5. Preprocessing\ntry:\n    encoder = OneHotEncoder(\n        handle_unknown="ignore",\n        sparse_output=False\n    )\nexcept TypeError:\n    encoder = OneHotEncoder(\n        handle_unknown="ignore",\n        sparse=False\n    )\n\npreprocessor = ColumnTransformer([\n    ("numeric", SimpleImputer(strategy="median"), numeric),\n    ("categorical", Pipeline([\n        ("imputer", SimpleImputer(strategy="most_frequent")),\n        ("encoder", encoder)\n    ]), categorical)\n])\n\nmodel = Pipeline([\n    ("preprocessing", preprocessor),\n    ("classifier", GaussianNB())\n])\n\n# 6. Same split settings as your project\nX_train, X_test, y_train, y_test = train_test_split(\n    X,\n    y,\n    test_size=0.25,\n    random_state=42,\n    stratify=y\n)\n\n# 7. Train and predict\nmodel.fit(X_train, y_train)\n\npredictions = model.predict(X_test)\n\n# 8. Calculate metrics\nlabels = sorted(y.unique().tolist())\n\nprint("Estimator: sklearn GaussianNB")\nprint("Training rows:", len(X_train))\nprint("Testing rows:", len(X_test))\nprint("Features:", list(X.columns))\nprint("Classes:", labels)\n\nprint("\\nPredictions:")\nprint(predictions.tolist())\n\nprint("\\nActual values:")\nprint(y_test.tolist())\n\nprint("\\nConfusion Matrix:")\nprint(confusion_matrix(y_test, predictions, labels=labels))\n\nprint("\\nAccuracy:", accuracy_score(y_test, predictions))\nprint("Precision:", precision_score(\n    y_test, predictions, average="weighted", zero_division=0\n))\nprint("Recall:", recall_score(\n    y_test, predictions, average="weighted", zero_division=0\n))\nprint("F1 Score:", f1_score(\n    y_test, predictions, average="weighted", zero_division=0\n))\n\nprint("\\nClassification Report:")\nprint(classification_report(\n    y_test, predictions, zero_division=0\n))\n', 'splitterState': b'\x00\x00\x00\xff\x00\x00\x00\x01\x00\x00\x00\x02\x00\x00\x01\x0e\x00\x00\x01\x01\x01\xff\xff\xff\xff\x01\x00\x00\x00\x02\x00', 'vimModeEnabled': False, '__version__': 2}</properties>
+		<properties node_id="7" format="literal">{'auto_commit': True, 'color_by_class': True, 'controlAreaVisible': True, 'savedWidgetGeometry': b'\x01\xd9\xd0\xcb\x00\x03\x00\x00\x00\x00\x01\x89\x00\x00\x01\r\x00\x00\x04\xa8\x00\x00\x03\x1f\x00\x00\x01\x89\x00\x00\x01,\x00\x00\x04\xa8\x00\x00\x03\x1f\x00\x00\x00\x00\x00\x00\x00\x00\x07\x80\x00\x00\x01\x89\x00\x00\x01,\x00\x00\x04\xa8\x00\x00\x03\x1f', 'select_rows': True, 'show_attribute_labels': True, 'show_distributions': False, 'stored_selection': {'rows': [], 'columns': []}, 'stored_sort': [], '__version__': 1}</properties>
+		<properties node_id="8" format="pickle">gASVdAMAAAAAAAB9lCiMFGNvbXBhcmlzb25fY3JpdGVyaW9ulEsAjBJjb250cm9sQXJlYVZpc2li
+bGWUiIwNY3Zfc3RyYXRpZmllZJSIjAduX2ZvbGRzlEsCjAluX3JlcGVhdHOUSwOMCnJlc2FtcGxp
+bmeUSwCMBHJvcGWURz+5mZmZmZmajAtzYW1wbGVfc2l6ZZRLCYwTc2F2ZWRXaWRnZXRHZW9tZXRy
+eZRDQgHZ0MsAAwAAAAAB4wAAAFcAAATuAAACbwAAAeMAAAB2AAAE7gAAAm8AAAAAAAAAAAeAAAAB
+4wAAAHYAAATuAAACb5SMEnNodWZmbGVfc3RyYXRpZmllZJSIjAh1c2Vfcm9wZZSJjAtzY29yZV90
+YWJsZZR9lIwQc2hvd19zY29yZV9oaW50c5R9lCiMBk1vZGVsX5SIjAZUcmFpbl+UiYwFVGVzdF+U
+iYwCQ0GUiIwXUHJlY2lzaW9uUmVjYWxsRlN1cHBvcnSUiIwLVGFyZ2V0U2NvcmWUiIwJUHJlY2lz
+aW9ulIiMBlJlY2FsbJSIjAJGMZSIjANBVUOUiIwHTG9nTG9zc5SJjAtTcGVjaWZpY2l0eZSJjBdN
+YXR0aGV3c0NvcnJDb2VmZmljaWVudJSIjANNU0WUiIwEUk1TRZSIjANNQUWUiIwETUFQRZSIjAVT
+TUFQRZSIjAJSMpSIjAZDVlJNU0WUiYwPQ2x1c3RlcmluZ1Njb3JllIiMClNpbGhvdWV0dGWUiIwX
+QWRqdXN0ZWRNdXR1YWxJbmZvU2NvcmWUiHVzjAtfX3ZlcnNpb25fX5RLBIwQY29udGV4dF9zZXR0
+aW5nc5RdlIwVb3Jhbmdld2lkZ2V0LnNldHRpbmdzlIwHQ29udGV4dJSTlCmBlH2UKIwGdmFsdWVz
+lH2UKIwPY2xhc3Nfc2VsZWN0aW9ulIwDWWVzlEr/////hpSMDGZvbGRfZmVhdHVyZZROSv7///+G
+lIwVZm9sZF9mZWF0dXJlX3NlbGVjdGVklIlK/v///4aUaA19lGgoSwR1jAphdHRyaWJ1dGVzlCiM
+B091dGxvb2uUSwGGlIwFVGVtcC6USwGGlIwISHVtaWRpdHmUSwGGlIwEV2luZJRLAYaUdJSMBW1l
+dGFzlCmMCmNsYXNzX3ZhcnOUjAhEZWNpc2lvbpRLAYaUhZR1YmF1Lg==
+</properties>
+		<properties node_id="9" format="literal">{'auto_apply': True, 'controlAreaVisible': True, 'learner_name': '', 'savedWidgetGeometry': None, '__version__': 1}</properties>
+		<properties node_id="10" format="pickle">gASVngEAAAAAAAB9lCiMEmFwcGVuZF9wcmVkaWN0aW9uc5SIjBRhcHBlbmRfcHJvYmFiaWxpdGll
+c5SJjAphdXRvY29tbWl0lIiMEmNvbnRyb2xBcmVhVmlzaWJsZZSIjBNzYXZlZFdpZGdldEdlb21l
+dHJ5lENCAdnQywADAAAAAAI/AAABMgAABSwAAAKkAAACPwAAAVEAAAUsAAACpAAAAAAAAAAAB4AA
+AAI/AAABUQAABSwAAAKklIwQc2VsZWN0ZWRfbGVhcm5lcpSMB2NvcHlyZWeUjA5fcmVjb25zdHJ1
+Y3RvcpSTlIwIYnVpbHRpbnOUjARsaXN0lJOUaA0ph5RSlEsAYYwRc2VsZWN0ZWRfcXVhbnRpdHmU
+SwCMC19fdmVyc2lvbl9flEsBjBBjb250ZXh0X3NldHRpbmdzlF2UjBVvcmFuZ2V3aWRnZXQuc2V0
+dGluZ3OUjAdDb250ZXh0lJOUKYGUfZQojAZ2YWx1ZXOUfZQojAlzZWxlY3Rpb26Uj5RoEUsBdYwH
+Y2xhc3Nlc5SMAk5vlIwDWWVzlIaUdWJhdS4=
+</properties>
+		<properties node_id="11" format="literal">{'comparison_criterion': 0, 'controlAreaVisible': True, 'cv_stratified': True, 'n_folds': 2, 'n_repeats': 3, 'resampling': 0, 'rope': 0.1, 'sample_size': 9, 'savedWidgetGeometry': b'\x01\xd9\xd0\xcb\x00\x03\x00\x00\x00\x00\x020\x00\x00\x00\xe2\x00\x00\x05;\x00\x00\x02\xf4\x00\x00\x020\x00\x00\x01\x01\x00\x00\x05;\x00\x00\x02\xf4\x00\x00\x00\x00\x00\x00\x00\x00\x07\x80\x00\x00\x020\x00\x00\x01\x01\x00\x00\x05;\x00\x00\x02\xf4', 'shuffle_stratified': True, 'use_rope': False, 'score_table': {'show_score_hints': {'Model_': True, 'Train_': False, 'Test_': False, 'CA': True, 'PrecisionRecallFSupport': True, 'TargetScore': True, 'Precision': True, 'Recall': True, 'F1': True, 'AUC': True, 'LogLoss': False, 'Specificity': False, 'MatthewsCorrCoefficient': True, 'MSE': True, 'RMSE': True, 'MAE': True, 'MAPE': True, 'SMAPE': True, 'R2': True, 'CVRMSE': False, 'ClusteringScore': True, 'Silhouette': True, 'AdjustedMutualInfoScore': True}}, '__version__': 4, 'context_settings': []}</properties>
+	</node_properties>
+	<session_state>
+		<window_groups />
+	</session_state>
+</scheme>

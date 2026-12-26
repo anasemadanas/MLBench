@@ -1,0 +1,41 @@
+<?xml version='1.0' encoding='utf-8'?>
+<scheme version="2.0" title="Ridge_Regression" description="MLBench supervised workflow for Orange 3.40.0">
+	<nodes>
+		<node id="0" name="File" qualified_name="Orange.widgets.data.owfile.OWFile" project_name="Orange3" version="" title="Choose dataset" position="(0.0, 150.0)" />
+		<node id="1" name="Data Table" qualified_name="Orange.widgets.data.owtable.OWTable" project_name="Orange3" version="" title="Inspect rows" position="(170.0, 10.0)" />
+		<node id="2" name="Data Info" qualified_name="Orange.widgets.data.owdatainfo.OWDataInfo" project_name="Orange3" version="" title="Dataset summary" position="(170.0, 130.0)" />
+		<node id="3" name="Select Columns" qualified_name="Orange.widgets.data.owselectcolumns.OWSelectAttributes" project_name="Orange3" version="" title="Set target and features" position="(350.0, 130.0)" />
+		<node id="4" name="Feature Statistics" qualified_name="Orange.widgets.data.owfeaturestatistics.OWFeatureStatistics" project_name="Orange3" version="" title="Feature summary" position="(170.0, 260.0)" />
+		<node id="5" name="Preprocess" qualified_name="Orange.widgets.data.owpreprocess.OWPreprocess" project_name="Orange3" version="" title="Fold-safe preprocessing" position="(540.0, 280.0)" />
+		<node id="6" name="Linear Regression" qualified_name="Orange.widgets.model.owlinearregression.OWLinearRegression" project_name="Orange3" version="" title="Ridge Regression" position="(740.0, 100.0)" />
+		<node id="7" name="Test and Score" qualified_name="Orange.widgets.evaluate.owtestandscore.OWTestAndScore" project_name="Orange3" version="" title="5-fold cross-validation" position="(1000.0, 200.0)" />
+		<node id="8" name="Predictions" qualified_name="Orange.widgets.evaluate.owpredictions.OWPredictions" project_name="Orange3" version="" title="Row-level predictions" position="(1000.0, 510.0)" />
+		<node id="9" name="Scatter Plot" qualified_name="Orange.widgets.visualize.owscatterplot.OWScatterPlot" project_name="Orange3" version="" title="Explore feature relationships" position="(1210.0, 510.0)" />
+	</nodes>
+	<links>
+		<link id="0" source_node_id="0" sink_node_id="1" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="1" source_node_id="0" sink_node_id="2" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="2" source_node_id="0" sink_node_id="4" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="3" source_node_id="0" sink_node_id="3" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="4" source_node_id="3" sink_node_id="6" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="5" source_node_id="6" sink_node_id="7" source_channel="Learner" sink_channel="Learner" enabled="true" source_channel_id="learner" sink_channel_id="learner" />
+		<link id="6" source_node_id="3" sink_node_id="7" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="train_data" />
+		<link id="7" source_node_id="5" sink_node_id="7" source_channel="Preprocessor" sink_channel="Preprocessor" enabled="true" source_channel_id="preprocessor" sink_channel_id="preprocessor" />
+		<link id="8" source_node_id="3" sink_node_id="5" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="9" source_node_id="3" sink_node_id="8" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="10" source_node_id="6" sink_node_id="8" source_channel="Model" sink_channel="Predictors" enabled="true" source_channel_id="model" sink_channel_id="predictors" />
+		<link id="11" source_node_id="3" sink_node_id="9" source_channel="Data" sink_channel="Data" enabled="true" source_channel_id="data" sink_channel_id="data" />
+		<link id="12" source_node_id="3" sink_node_id="9" source_channel="Features" sink_channel="Features" enabled="true" source_channel_id="features" sink_channel_id="features" />
+	</links>
+	<annotations>
+		<text type="text/plain" rect="(0.0, -80.0, 260.0, 40.0)" font-family="Arial" font-size="16">DATA &amp; INSPECTION</text>
+		<text type="text/plain" rect="(350.0, -80.0, 260.0, 40.0)" font-family="Arial" font-size="16">FEATURE DEFINITION</text>
+		<text type="text/plain" rect="(740.0, -80.0, 260.0, 40.0)" font-family="Arial" font-size="16">MODELS</text>
+		<text type="text/plain" rect="(1000.0, -80.0, 260.0, 40.0)" font-family="Arial" font-size="16">EVALUATION &amp; DIAGNOSTICS</text>
+	</annotations>
+	<thumbnail />
+	<node_properties>
+		<properties node_id="5" format="pickle">gASVlgAAAAAAAAB9lIwOc3RvcmVkc2V0dGluZ3OUfZQojARuYW1llIwiTUxCZW5jaC1zdHlsZSBpbXB1dGUgYW5kIG5vcm1hbGl6ZZSMDXByZXByb2Nlc3NvcnOUXZQojBhvcmFuZ2UucHJlcHJvY2Vzcy5pbXB1dGWUfZSGlIwXb3JhbmdlLnByZXByb2Nlc3Muc2NhbGWUfZSGlGV1cy4=</properties>
+		<properties node_id="7" format="pickle">gASVMQAAAAAAAAB9lCiMCnJlc2FtcGxpbmeUSwCMB25fZm9sZHOUSwKMDWN2X3N0cmF0aWZpZWSUiXUu</properties>
+	</node_properties>
+</scheme>

@@ -141,7 +141,7 @@ class RepeatedEvaluationTests(unittest.TestCase):
             def transform(self, X):
                 return self.wrapped.transform(X)
 
-        with patch("benchmark.make_preprocessor", side_effect=lambda *args: SpyPreprocessor(real_preprocessor(*args))):
+        with patch("benchmark.make_preprocessor", side_effect=lambda *args, **kwargs: SpyPreprocessor(real_preprocessor(*args, **kwargs))):
             result = run_classification(frame, "repeated_random_split", repeats=3)
         self.assertEqual(result["models"][0]["successful_repeats"], 3)
         self.assertEqual(len(fitted_sizes), 3)

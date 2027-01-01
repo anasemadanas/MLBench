@@ -1,10 +1,15 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script>
+  <link rel="stylesheet" href="/css/top-navigation.css">
+  <script type="module" src="/js/top-navigation.mjs"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>ML Benchmark Studio</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="/css/variables.css" />
+  <link rel="stylesheet" href="/css/components.css" />
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
   <style>
     body {
@@ -15,20 +20,13 @@
     ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
     ::-webkit-scrollbar-thumb:hover { background: #475569; }
   </style>
+  <link rel="stylesheet" href="/css/theme.css">
 </head>
 <body class="bg-slate-950 text-slate-100 min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
-  <nav id="paradigmNav" class="sticky top-0 z-40 border-b border-slate-800 bg-slate-950/95 backdrop-blur">
-    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex gap-2 overflow-x-auto">
-      <button type="button" data-paradigm-page="supervised" class="paradigm-nav px-4 py-2 rounded-xl text-sm font-semibold bg-sky-500 text-slate-950">Supervised</button>
-      <button type="button" data-paradigm-page="unsupervised" class="paradigm-nav px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-slate-300 border border-slate-700">Unsupervised</button>
-      <button type="button" data-paradigm-page="semi-supervised" class="paradigm-nav px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-slate-300 border border-slate-700">Semi-Supervised</button>
-      <button type="button" data-paradigm-page="self-supervised" class="paradigm-nav px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-slate-300 border border-slate-700">Self-Supervised</button>
-      <button type="button" data-paradigm-page="reinforcement" class="paradigm-nav px-4 py-2 rounded-xl text-sm font-semibold bg-slate-900 text-slate-300 border border-slate-700">Reinforcement</button>
-    </div>
-  </nav>
   <div id="supervisedPage" class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
     <!-- Top Header -->
     <header class="bg-slate-900/90 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script>
       <div>
         <div class="flex flex-wrap items-center gap-2.5">
           <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-sky-500/15 text-sky-300 border border-sky-500/30">
@@ -50,6 +48,7 @@
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5">
+        <a href="/advisor.html" class="inline-flex items-center rounded-xl border border-violet-500/40 bg-violet-500/10 px-3.5 py-2.5 text-sm font-semibold text-violet-200 hover:bg-violet-500/20">Analyze &amp; Recommend</a>
         <label for="csvFile" class="cursor-pointer inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition shadow-lg shadow-sky-500/20">
           <span>Upload Dataset</span>
           <input id="csvFile" type="file" accept=".csv,.json,.txt,.xlsx,text/csv,application/json,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="hidden" />
@@ -76,6 +75,7 @@
         <button id="exportConfig" type="button" class="px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition">
           Export config.json
         </button>
+        <button type="button" data-generate-python="supervised" data-code-source="config" data-filename="mlbench_supervised_experiment" class="px-3.5 py-2.5 rounded-xl text-sm font-semibold bg-violet-500/15 text-violet-300 border border-violet-500/30">Generate Python Code</button>
       </div>
     </header>
 
@@ -88,7 +88,7 @@
     </div>
 
     <!-- 1. Dataset & Column Schema -->
-    <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg space-y-5">
+    <section id="datasetSection" class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg space-y-5">
       <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3 border-b border-slate-800 pb-4">
         <div>
           <h2 class="text-lg font-bold text-white">1. Dataset &amp; Column Schema</h2>
@@ -113,8 +113,35 @@
       </div>
 
       <div id="datasetSummary" class="hidden flex flex-wrap items-center gap-2.5"></div>
+      <section id="datasetPreviewTableSection" class="hidden rounded-xl border border-slate-800 bg-slate-950/50 p-3" aria-label="Dataset preview table">
+        <h3 id="datasetPreviewTableTitle" class="mb-2 text-sm font-semibold text-slate-200"></h3>
+        <div id="datasetPreviewTable"></div>
+      </section>
       <div id="datasetStats" class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-2"></div>
 
+      <details id="dataExplorer" class="hidden rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+        <summary class="cursor-pointer font-semibold text-slate-100">Data Explorer · preview summaries and bounded numeric sample</summary>
+        <div class="mt-4 space-y-3">
+          <div class="flex flex-wrap items-center gap-2 text-xs">
+            <label>Column <select id="explorerColumn" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"></select></label>
+            <label>View <select id="explorerMode" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"><option value="distribution">Distribution</option><option value="classes">Class distribution</option><option value="box">Box plot</option><option value="scatter">Scatter</option><option value="correlation">Correlation matrix</option></select></label>
+            <label id="explorerXControl" class="hidden">X <select id="explorerX" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"></select></label>
+            <label id="explorerYControl" class="hidden">Y <select id="explorerY" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"></select></label>
+            <label>Filter columns <input id="explorerFilter" type="search" class="bg-slate-900 border border-slate-700 rounded px-2 py-1" /></label>
+            <label>Sort <select id="explorerSortBy" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"><option value="name">Name</option><option value="missing">Missing values</option><option value="unique">Unique values</option></select></label>
+            <button id="explorerSortDirection" type="button" class="secondary-button" aria-label="Toggle sort direction">Ascending</button>
+            <button id="explorerExportJson" type="button" class="secondary-button">Summary JSON</button>
+            <button id="explorerExportCsv" type="button" class="secondary-button">Summary CSV</button>
+            <button id="explorerExportSvg" type="button" class="secondary-button">Chart SVG</button>
+            <button id="explorerExportPng" type="button" class="secondary-button">Chart PNG</button>
+          </div>
+          <div id="dataExplorerView" class="overflow-x-auto text-slate-200"></div>
+        </div>
+      </details>
+
+      <div id="supervisedDatasetWorkspace"></div>
+
+      <p id="targetRoleMessage" role="alert" class="hidden text-sm text-amber-300"></p>
       <div id="columnArea" class="rounded-xl border border-slate-800 bg-slate-950/50 p-6 text-center text-sm text-slate-400">
         Upload a dataset to inspect sample values and assign each column's role.
       </div>
@@ -146,9 +173,18 @@
         </div>
       </div>
 
-      <div id="algorithmArea" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5"></div>
+      <div id="algorithmSelectionArea" class="space-y-4">
+        <div id="algorithmArea" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
+        <section id="highCostSection" class="hidden rounded-xl border border-slate-800 bg-slate-950/30 p-3" aria-labelledby="highCostTitle">
+          <div class="mb-2">
+            <h3 id="highCostTitle" class="text-sm font-bold text-slate-100">High Computational Cost</h3>
+            <p class="mt-1 text-xs text-slate-400">Select these estimators explicitly. Workload confirmation and hard resource limits apply.</p>
+          </div>
+          <div id="highCostAlgorithmArea" class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3"></div>
+        </section>
+      </div>
 
-      <h3 class="pt-3 border-t border-slate-800 text-sm font-bold text-slate-200">Evaluation Settings</h3>
+      <h3 class="pt-3 border-t border-slate-800 text-sm font-bold text-slate-200">Evaluation Settings <a class="ml-2 text-xs font-medium text-sky-400 hover:underline" href="/knowledge-center.html#topic/evaluation">Learn more</a></h3>
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pt-3 border-t border-slate-800">
         <div class="flex flex-wrap items-center gap-5 text-sm text-slate-300">
           <label class="flex items-center gap-2">
@@ -158,16 +194,47 @@
               <option value="kfold">K-Fold Cross Validation</option>
               <option value="repeated_random_split">Repeated Random Split</option>
               <option value="repeated_kfold">Repeated K-Fold</option>
+              <option value="group_kfold">Group K-Fold</option>
+              <option value="stratified_group_kfold">Stratified Group K-Fold</option>
+              <option value="shuffle_split">Shuffle Split</option>
+              <option value="stratified_shuffle_split">Stratified Shuffle Split</option>
+              <option value="group_shuffle_split">Group Shuffle Split</option>
+              <option value="leave_one_group_out">Leave-One-Group-Out</option>
+              <option value="leave_p_groups_out">Leave-P-Groups-Out</option>
+              <option value="time_series_split">Time Series Split</option>
+              <option value="leave_one_out">Leave-One-Out</option>
+              <option value="leave_p_out">Leave-P-Out</option>
+              <option value="predefined_split">Predefined Split</option>
+              <option value="external_test">External Test Dataset</option>
               <option value="holdout">Holdout</option>
             </select>
           </label>
           <label id="foldCountControl" class="hidden flex items-center gap-2">
             <span>Folds:</span>
-            <select id="foldCount" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500"><option value="5" selected>5</option><option value="10">10</option></select>
+            <select id="foldCount" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500"><option value="2">2</option><option value="3">3</option><option value="5" selected>5</option><option value="10">10</option><option value="custom">Custom</option></select>
+            <input id="customFoldCount" type="number" min="2" max="20" step="1" value="5" aria-label="Custom fold count" class="hidden w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm font-mono text-white" />
           </label>
           <label id="repeatCountControl" class="hidden flex items-center gap-2">
             <span>Repeats:</span>
             <input id="repeatCount" type="number" value="10" min="2" max="100" step="1" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm font-mono text-white focus:outline-none focus:border-sky-500" />
+          </label>
+          <label id="leavePControl" class="hidden flex items-center gap-2">
+            <span>Test rows (p):</span>
+            <input id="leaveP" type="number" value="1" min="1" step="1" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm font-mono text-white" />
+          </label>
+          <label id="leaveGroupsPControl" class="hidden flex items-center gap-2">
+            <span>Groups (p):</span>
+            <input id="leaveGroupsP" type="number" value="1" min="1" step="1" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm font-mono text-white" />
+          </label>
+          <label id="timeSeriesControl" class="hidden flex items-center gap-2">
+            <span>Time gap:</span>
+            <input id="timeGap" type="number" value="0" min="0" step="1" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm font-mono text-white" />
+            <span>Test rows:</span>
+            <input id="timeTestSize" type="number" value="" min="1" step="1" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm font-mono text-white" />
+          </label>
+          <label id="externalTestControl" class="hidden flex items-center gap-2 rounded-lg border border-slate-700 px-3 py-2">
+            <span>External test file:</span>
+            <input id="externalTestDataset" type="file" accept=".csv,.json,.txt,.xlsx" class="max-w-48 text-xs" />
           </label>
           <label id="trainingSizeControl" class="hidden flex items-center gap-2">
             <span>Training Size:</span>
@@ -186,18 +253,102 @@
             <span>AUC aggregation:</span>
             <select id="aucAggregation" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500"><option value="pooled_oof" selected>Pooled OOF (Orange Test &amp; Score)</option><option value="mean_valid_folds">Mean valid fold AUC</option></select>
           </label>
+          <label id="metricAverageControl" class="flex items-center gap-2">
+            <span>P/R/F1 averaging:</span>
+            <select id="metricAverage" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white"><option value="weighted" selected>Weighted</option><option value="macro">Macro</option><option value="micro">Micro</option><option value="binary">Binary</option></select>
+          </label>
+          <label id="positiveClassControl" class="flex items-center gap-2">
+            <span>Positive class:</span><input id="positiveClass" type="text" placeholder="Default: sklearn positive label" class="w-44 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white" />
+          </label>
+          <div id="preprocessingConfiguration" class="basis-full flex flex-wrap items-center gap-3 rounded-xl border border-slate-800 bg-slate-950/50 p-3 text-xs text-slate-300">
+            <strong class="text-slate-100">Preprocessing <a class="ml-1 font-medium text-sky-400 hover:underline" href="/knowledge-center.html#topic/preprocessing">Learn more</a></strong>
+            <label class="flex items-center gap-2">Numeric imputation
+              <select id="numericImputation" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="median">Median</option><option value="mean">Mean</option><option value="most_frequent">Most frequent</option><option value="constant">Constant zero</option><option value="knn">KNN</option><option value="iterative">Iterative</option></select>
+            </label>
+            <label id="imputationNeighborsControl" class="hidden flex items-center gap-2">KNN neighbors
+              <input id="imputationNeighbors" type="number" min="1" max="20" value="5" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label id="imputationMaxIterControl" class="hidden flex items-center gap-2">Iterative passes
+              <input id="imputationMaxIter" type="number" min="1" max="5" value="5" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label class="flex items-center gap-2">Categorical imputation
+              <select id="categoricalImputation" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="most_frequent">Most frequent</option><option value="constant">Constant “missing”</option></select>
+            </label>
+            <label class="flex items-center gap-2">Scaling
+              <select id="featureScaling" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="auto">Per estimator</option><option value="standard">Standard</option><option value="none">None</option><option value="minmax">Min-max</option><option value="robust">Robust</option><option value="maxabs">Max-abs</option></select>
+            </label>
+            <label class="flex items-center gap-2">Categorical encoding
+              <select id="categoricalEncoding" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="onehot">One-hot</option><option value="ordinal">Ordinal</option><option value="target">Target (cross-fit)</option></select>
+            </label>
+            <label id="targetEncoderCvControl" class="hidden flex items-center gap-2">Target encoder CV
+              <input id="targetEncoderCv" type="number" min="2" max="10" value="5" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label id="maxCategoriesControl" class="flex items-center gap-2">Max categories / feature
+              <input id="maxCategories" type="number" min="2" max="1000" value="1000" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label class="flex items-center gap-2">Numeric discretization
+              <select id="discretization" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="none">None</option><option value="uniform">Uniform</option><option value="quantile">Quantile</option><option value="kmeans">K-means</option></select>
+            </label>
+            <label id="discretizationBinsControl" class="hidden flex items-center gap-2">Bins
+              <input id="discretizationBins" type="number" min="2" max="64" value="5" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label class="flex items-center gap-2">Feature selection
+              <select id="featureSelection" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="none">None</option><option value="variance">Variance threshold</option><option value="k_best">Select K best</option><option value="percentile">Select percentile</option><option value="select_from_model">Select from model (opt-in)</option><option value="rfe">RFE (opt-in)</option></select>
+            </label>
+            <label id="featureSelectionKControl" class="hidden flex items-center gap-2">k
+              <input id="featureSelectionK" type="number" min="1" max="500" value="10" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label id="featureSelectionThresholdControl" class="hidden flex items-center gap-2">Variance threshold
+              <input id="featureSelectionThreshold" type="number" min="0" step="0.001" value="0" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label id="featureSelectionPercentileControl" class="hidden flex items-center gap-2">Percentile
+              <input id="featureSelectionPercentile" type="number" min="1" max="100" value="20" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label id="featureSelectionMaxControl" class="hidden flex items-center gap-2">Selected features
+              <input id="featureSelectionMax" type="number" min="1" max="200" value="10" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label id="featureSelectionStepControl" class="hidden flex items-center gap-2">RFE step fraction
+              <input id="featureSelectionStep" type="number" min="0.05" max="0.5" step="0.05" value="0.2" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label id="featureSelectionScoreControl" class="hidden flex items-center gap-2">Score
+              <select id="featureSelectionScore" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="f">F statistic</option><option value="mutual_info">Mutual information</option></select>
+            </label>
+          </div>
+          <div class="basis-full rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-3">
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="flex items-center gap-2"><span>Hyperparameter search:</span>
+                <select id="optimizationMethod" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white">
+                  <option value="none" selected>None</option><option value="grid_search">Grid Search</option><option value="random_search">Random Search</option><option value="successive_halving_grid">Successive Halving · Grid</option><option value="successive_halving_random">Successive Halving · Random</option>
+                </select>
+              </label>
+              <label id="optimizationSettings" class="hidden flex flex-wrap items-center gap-3">
+                <span>Inner CV:</span><input id="optimizationCv" type="number" min="2" max="10" value="3" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm text-white" />
+                <span>Scoring:</span><select id="optimizationScoring" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white"><option value="">Task default</option><option value="accuracy">accuracy</option><option value="balanced_accuracy">balanced_accuracy</option><option value="f1_weighted">f1_weighted</option><option value="roc_auc">roc_auc</option><option value="neg_mean_absolute_error">neg_mean_absolute_error</option><option value="neg_root_mean_squared_error">neg_root_mean_squared_error</option><option value="r2">r2</option></select>
+                <span>Random iterations:</span><input id="optimizationNIter" type="number" min="1" max="100" value="10" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-sm text-white" />
+              </label>
+            </div>
+            <label id="optimizationSpacesControl" class="hidden block text-xs text-slate-400">Parameter spaces as JSON keyed by selected algorithm ID or configuration instance ID
+              <textarea id="optimizationSpaces" rows="3" class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 p-2 font-mono text-xs text-white" placeholder='{"logistic_regression":{"C":[0.1,1,10]}}'>{}</textarea>
+            </label>
+            <p id="optimizationHelp" class="hidden text-xs text-slate-500">Search runs only on each outer training fold. Outer cross-validation plus this inner search is nested CV. Aggregate estimator-fit work is capped.</p>
+            <p id="workloadEstimate" class="basis-full text-xs text-slate-400" aria-live="polite">Select algorithms and a dataset to estimate evaluation workload locally.</p>
+          </div>
           <label class="flex items-center gap-2 cursor-pointer">
             <input id="debugDetails" type="checkbox" class="accent-sky-500" />
             <span>Include Debug Details</span>
+          </label>
+          <label class="flex items-center gap-2 cursor-pointer" title="Runs bounded permutation importance on held-out fold rows.">
+            <input id="permutationImportance" type="checkbox" class="accent-sky-500" />
+            <span>Permutation Importance (bounded)</span>
           </label>
           <label class="flex items-center gap-2">
             <span>Row Limit:</span>
             <select id="maxRows" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-white focus:outline-none focus:border-sky-500">
               <option value="All rows" selected>All Rows</option>
-              <option value="100">First 100 Rows</option>
-              <option value="200">First 200 Rows</option>
-              <option value="500">First 500 Rows</option>
-              <option value="1000">First 1,000 Rows</option>
+              <option value="100">Sample up to 100 rows (stratified for classification)</option>
+              <option value="200">Sample up to 200 rows (stratified for classification)</option>
+              <option value="500">Sample up to 500 rows (stratified for classification)</option>
+              <option value="1000">Sample up to 1,000 rows (stratified for classification)</option>
               <option value="Custom">Custom</option>
             </select>
           </label>
@@ -217,14 +368,39 @@
         <button id="runBenchmark" type="button" class="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl text-sm font-bold bg-emerald-500 hover:bg-emerald-400 text-slate-950 transition shadow-lg shadow-emerald-500/20 disabled:opacity-50 disabled:cursor-not-allowed">
           <span>Run Selected Algorithms</span>
         </button>
+        <button id="advisorRestore" type="button" class="hidden rounded-xl border border-violet-500/40 px-3 py-2 text-xs text-violet-200">Restore previous configuration</button>
+        <button id="resetBenchmarkDefaults" type="button" class="ml-2 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Reset configuration defaults</button>
+        <button id="restoreBenchmarkPreset" type="button" class="hidden ml-3 rounded-lg border border-slate-700 px-3 py-2 text-xs text-slate-300">Restore original configuration</button>
       </div>
     </section>
+
+    <dialog id="benchmarkDecisionDialog" class="w-[min(42rem,calc(100vw-2rem))] rounded-2xl border border-slate-700 bg-slate-900 p-0 text-slate-100 shadow-2xl backdrop:bg-slate-950/75">
+      <div class="space-y-4 p-5">
+        <h2 id="benchmarkDecisionTitle" class="text-lg font-bold"></h2>
+        <pre id="benchmarkDecisionDetail" class="max-h-[55vh] overflow-auto whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-300"></pre>
+        <div id="benchmarkDecisionActions" class="flex flex-wrap justify-end gap-2"></div>
+      </div>
+    </dialog>
+
+    <dialog id="pythonCodeDialog" class="w-[min(64rem,calc(100vw-2rem))] max-h-[90vh] overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 p-0 text-slate-100 shadow-2xl backdrop:bg-slate-950/75" aria-labelledby="pythonCodeTitle">
+      <div class="flex max-h-[90vh] flex-col gap-4 p-5">
+        <div class="flex items-start justify-between gap-3"><div><h2 id="pythonCodeTitle" class="text-lg font-bold">Reproducible Python Export</h2><p class="mt-1 text-xs text-slate-400">Generated locally from the selected configuration and MLBench discovery metadata. Exports do not run code or include dataset contents. <a class="text-sky-400 hover:underline" href="/knowledge-center.html#topic/evaluation">Learn about reproducibility</a></p></div><button type="button" data-action="close-code" class="secondary-button">Close</button></div>
+        <div class="flex flex-wrap items-center gap-4 text-xs">
+          <label>Algorithms <select data-role="code-algorithm" class="rounded border border-slate-700 bg-slate-950 px-2 py-1"><option value="">All selected algorithms</option></select></label>
+          <label class="inline-flex items-center gap-2"><input data-role="code-comments" type="checkbox" checked> Include provenance and reproducibility comments</label>
+          <label class="inline-flex items-center gap-2"><input data-role="code-visualizations" type="checkbox"> Include metrics comparison visualization</label>
+        </div>
+        <p data-role="code-status" class="text-xs text-amber-300" role="status" aria-live="polite"></p>
+        <pre class="max-h-[52vh] min-h-48 overflow-auto rounded-xl border border-slate-800 bg-slate-950 p-4 text-xs leading-relaxed"><code data-role="code-preview" class="language-python whitespace-pre"></code></pre>
+        <div class="flex flex-wrap justify-end gap-2"><button type="button" data-action="copy-code" class="secondary-button">Copy Code</button><button type="button" data-action="download-python" class="secondary-button">Download Python</button><button type="button" data-action="download-notebook" class="secondary-button">Download Jupyter Notebook</button><button type="button" data-action="download-requirements" class="secondary-button">Download Requirements</button></div>
+      </div>
+    </dialog>
 
     <!-- 3. Ranked Comparison Table -->
     <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-lg space-y-4">
       <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
         <div>
-          <h2 class="text-lg font-bold text-white">3. Ranked Comparison Table</h2>
+          <h2 class="text-lg font-bold text-white">3. Ranked Comparison Table <a class="ml-2 text-xs font-medium text-sky-400 hover:underline" href="/knowledge-center.html#topic/metrics">Learn about metrics</a></h2>
           <p id="rankingNote" class="text-xs sm:text-sm text-slate-400">
             Sorted from best to lowest performer.
           </p>
@@ -232,6 +408,7 @@
         <span id="winnerBadge" class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
           Best Model: -
         </span>
+        <div class="flex flex-wrap gap-2"><button type="button" data-save-experiment="supervised" class="rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-semibold text-emerald-300">Save Experiment</button><a href="/dashboard.html" class="rounded-lg border border-sky-500/30 px-3 py-2 text-xs font-semibold text-sky-300">Open Dashboard</a><button id="openModelManager" type="button" class="rounded-lg border border-cyan-500/30 px-3 py-2 text-xs font-semibold text-cyan-300">Train Final Model</button><button type="button" data-generate-python="supervised" data-code-source="result" data-filename="mlbench_supervised_results" class="rounded-lg border border-violet-500/30 bg-violet-500/10 px-3 py-2 text-xs font-semibold text-violet-300">Generate Python from Results</button></div>
       </div>
 
       <div id="resultsSummary" class="hidden flex flex-wrap items-center gap-2"></div>

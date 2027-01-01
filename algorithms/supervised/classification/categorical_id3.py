@@ -10,12 +10,12 @@ from core.common.categories import categorical_key
 
 ALGORITHM = {
     "id": "categorical_id3",
-    "name": "Categorical ID3 (entropy, multiway)",
+    "name": "Categorical ID3 Classifier (multiway)",
     "family_id": "decision_tree",
     "family_name": "Decision Tree",
     "variant_id": "categorical_id3",
     "variant_name": "Categorical ID3 (multiway)",
-    "description": "Multiway ID3 decision tree for categorical feature values.",
+    "description": "Custom multiway ID3 using entropy and information gain for categorical features.",
     "learning_paradigm": "supervised",
     "task_type": "classification",
     "default_parameters": {},
@@ -35,7 +35,11 @@ class CategoricalID3Classifier(ClassifierMixin, BaseEstimator):
     """ID3 using entropy and information gain with multiway categorical splits."""
 
     input_mode = "categorical_frame"
-    display_name = "Categorical ID3 (entropy, multiway)"
+    display_name = "Categorical ID3 Classifier (multiway)"
+
+    def __init__(self, max_depth=0, min_gain=0.0):
+        self.max_depth = max_depth
+        self.min_gain = min_gain
 
     def fit(self, X, y):
         frame = self._frame(X)
@@ -63,11 +67,11 @@ class CategoricalID3Classifier(ClassifierMixin, BaseEstimator):
             raise ValueError("Categorical ID3 expects a two-dimensional feature table.")
         return pd.DataFrame(values, columns=[f"feature_{i}" for i in range(values.shape[1])])
 
-    def _build(self, rows, labels, features):
+    def _build(self, rows, labels, features, depth=0):
         counts = Counter(labels.tolist())
         majority = self.classes_[max(range(len(self.classes_)), key=lambda i: counts[self.classes_[i]])]
         node = {"prediction": majority, "counts": counts, "feature": None, "branches": {}}
-        if len(counts) == 1 or not features:
+        if len(counts) == 1 or not features or (self.max_depth > 0 and depth >= self.max_depth):
             return node
 
         base_entropy = _entropy(labels.tolist())
@@ -80,7 +84,7 @@ class CategoricalID3Classifier(ClassifierMixin, BaseEstimator):
             gain = base_entropy - weighted_entropy
             if gain > best_gain + 1e-12:
                 best_feature, best_gain = feature, gain
-        if best_feature is None:
+        if best_feature is None or best_gain < self.min_gain:
             return node
 
         node["feature"] = best_feature
@@ -91,7 +95,7 @@ class CategoricalID3Classifier(ClassifierMixin, BaseEstimator):
             groups[row[best_feature]][1].append(label)
         remaining = [feature for feature in features if feature != best_feature]
         node["branches"] = {
-            value: self._build(group_rows, np.asarray(group_labels, dtype=object), remaining)
+            value: self._build(group_rows, np.asarray(group_labels, dtype=object), remaining, depth + 1)
             for value, (group_rows, group_labels) in groups.items()
         }
         return node
@@ -122,5 +126,5 @@ class CategoricalID3Classifier(ClassifierMixin, BaseEstimator):
         return np.asarray(probabilities, dtype=float)
 
 
-def create_model():
-    return CategoricalID3Classifier(), False
+def create_model(max_depth=0, min_gain=0.0):
+    return CategoricalID3Classifier(max_depth=int(max_depth), min_gain=float(min_gain)), False

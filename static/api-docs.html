@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>API Documentation — MLBench</title>
+  <style>
+    :root{color-scheme:dark;font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;background:#020617;color:#e2e8f0}*{box-sizing:border-box}body{margin:0}.nav{position:sticky;top:0;z-index:2;display:flex;gap:.65rem;overflow:auto;padding:.8rem max(1rem,calc((100vw - 1240px)/2));background:#020617ed;border-bottom:1px solid #1e293b}.nav a{white-space:nowrap;color:#cbd5e1;text-decoration:none;padding:.45rem .7rem;border:1px solid #334155;border-radius:.7rem}.nav a.active{color:#67e8f9;border-color:#0e7490}.wrap{max-width:1240px;margin:auto;padding:1.3rem}.head{display:flex;align-items:flex-start;justify-content:space-between;gap:1rem;flex-wrap:wrap}.muted{color:#94a3b8}.toolbar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap;margin:1rem 0}input,textarea,select,button{font:inherit;color:inherit;background:#0f172a;border:1px solid #334155;border-radius:.55rem;padding:.55rem .7rem}input,textarea{width:100%}button,a.button{cursor:pointer;background:#164e63;border-color:#0e7490;color:#cffafe;text-decoration:none}button:hover,a.button:hover{background:#155e75}.toolbar input{max-width:30rem}.grid{display:grid;grid-template-columns:minmax(15rem,22rem) minmax(0,1fr);gap:1rem}.panel,.endpoint{background:#0b1220;border:1px solid #243247;border-radius:.8rem;padding:1rem}.group{margin-bottom:.8rem}.group h2{font-size:1rem;color:#a5f3fc;margin:.2rem 0}.ep{display:block;text-align:left;width:100%;margin:.35rem 0;background:#111c2f}.verb{display:inline-block;min-width:3.4rem;font-size:.75rem;font-weight:700;color:#67e8f9}.endpoint{margin:.8rem 0}.endpoint h2{margin:.2rem 0 .3rem;overflow-wrap:anywhere}.endpoint summary{cursor:pointer}.endpoint pre,pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#020617;border:1px solid #1e293b;border-radius:.5rem;padding:.8rem;max-height:32rem;overflow:auto}.endpoint code{color:#bae6fd}.field{margin:.7rem 0}.field label{display:block;color:#cbd5e1;margin-bottom:.25rem}.request-actions{display:flex;gap:.55rem;flex-wrap:wrap;margin-top:.7rem}.status{min-height:1.5rem;color:#fbbf24}.small{font-size:.88rem}.copy{float:right}.badge{font-size:.75rem;border:1px solid #475569;border-radius:1rem;padding:.1rem .5rem;color:#cbd5e1}.notice{border-left:3px solid #22d3ee;padding:.55rem .8rem;background:#0c1c2a}.hidden{display:none}@media(max-width:850px){.grid{grid-template-columns:1fr}.nav{position:static}}
+  </style>
+  <link rel="stylesheet" href="/css/top-navigation.css">
+  <script type="module" src="/js/top-navigation.mjs"></script>
+  <link rel="stylesheet" href="/css/theme.css">
+</head>
+<body>
+  <nav class="nav" aria-label="Main navigation">
+    <a href="/index.html">Benchmark</a><a href="/dashboard.html">Dashboard</a>
+    <a href="/statistical-analysis.html">Statistical Analysis</a><a href="/model-manager.html">Model Manager</a>
+    <a href="/api-docs.html" class="active" aria-current="page">API Docs</a><a href="/account.html">Account</a>
+  </nav>
+  <main class="wrap">
+    <header class="head">
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script><div><h1>MLBench REST API</h1><p class="muted">OpenAPI 3.1 · same-origin API · 77 algorithm IDs are supplied by runtime discovery, not duplicated here.</p></div><a class="button" href="/openapi.json" download="mlbench-openapi.json">Download OpenAPI JSON</a></header>
+    <p class="notice">The API uses the existing signed Flask session cookie. Mutating requests require <code>X-CSRF-Token</code>; this page uses MLBench’s existing same-origin CSRF helper. Try It is always manual. POST, PATCH, and DELETE requests show a confirmation first. Ownership, roles, quotas, workload limits, and artifact expiry remain enforced by the server.</p>
+    <div class="toolbar"><label for="search">Search endpoints</label><input id="search" type="search" placeholder="Path, operation, or description"><span id="loadState" class="muted">Loading specification…</span></div>
+    <div class="grid"><aside id="catalog" aria-label="Endpoint catalog"></aside><section id="details" aria-live="polite"><div class="panel">Choose an endpoint to inspect its contract, schemas, examples, or manually try a request.</div></section></div>
+    <section class="panel" style="margin-top:1rem"><h2>Example workflows</h2><p class="muted">Examples use placeholders. Start with <code>GET /api/auth/me</code> to establish the session/CSRF cookie; keep the returned cookies in the same session. Never paste real passwords, tokens, or private data into shared examples.</p>
+      <details><summary>Python requests: upload, queue and poll</summary><pre id="pythonExample"></pre><button class="copy" data-copy="pythonExample">Copy Python</button></details>
+      <details><summary>cURL: discovery, upload and job submission</summary><pre id="curlExample"></pre><button class="copy" data-copy="curlExample">Copy cURL</button></details>
+      <p class="small">Jobs are owner-scoped and process-local. Defaults are 8 queued jobs (configurable up to 32), 128 retained records (up to 256), 8 MiB per result, 64 MiB aggregate results, and 7,200 seconds retention (configurable from 300 to 86,400 seconds). <code>GET /api/jobs</code> reports workers, queue size, and retention; runtime limit responses are authoritative. Duplicate active requests may return the existing job with <code>created:false</code>. Retry is explicit for retryable failed/cancelled jobs. Cancellation is cooperative at safe boundaries; it cannot interrupt an estimator call already in progress. Restarting the server clears retained jobs and artifacts. Default account workload policy is 5,000 soft and 15,000 hard fit units; guest/server caps can be lower, and confirmation cannot bypass the effective hard limit.</p>
+    </section>
+  </main>
+  <script type="module" src="/js/api-docs.mjs"></script>
+</body>
+</html>

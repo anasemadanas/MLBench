@@ -1,3 +1,4 @@
+import inspect
 from sklearn.cluster import KMeans
 
 ALGORITHM = {
@@ -7,7 +8,7 @@ ALGORITHM = {
     "learning_paradigm": "unsupervised",
     "task_type": "clustering",
     "built_in": True,
-    "default_parameters": {"n_clusters": 3},
+    "default_parameters": {"n_clusters": 8},
     "parameter_schema": {
         "n_clusters": {"type": "integer", "minimum": 1, "maximum": "samples"},
     },
@@ -17,6 +18,9 @@ ALGORITHM = {
 
 def create_estimator(parameters=None):
     parameters = dict(parameters or {})
-    return KMeans(n_clusters=int(parameters.get("n_clusters", 3)),
-                  random_state=int(parameters.get("random_state", 42)),
-                  n_init=10)
+    parameters["n_clusters"] = int(parameters.get("n_clusters", 8))
+    parameters.setdefault("n_init", "auto")
+    if isinstance(parameters.get("n_init"), str) and parameters["n_init"].isdigit():
+        parameters["n_init"] = int(parameters["n_init"])
+    accepted = inspect.signature(KMeans.__init__).parameters
+    return KMeans(**{key: value for key, value in parameters.items() if key in accepted})

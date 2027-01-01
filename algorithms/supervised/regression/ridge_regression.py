@@ -11,5 +11,5 @@ ALGORITHM = {
 }
 
 
-def create_model():
-    return Ridge(alpha=1.0), True
+def create_model(**parameters):
+    return Ridge(**({"alpha": 1.0, **parameters})), True

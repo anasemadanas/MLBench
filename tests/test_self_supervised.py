@@ -5,6 +5,7 @@ import pandas as pd
 
 from core.discovery import ALGORITHM_ROOT, discover, validate_module
 from core.self_supervised import run_self_supervised
+import tree_visualization
 
 
 class SelfSupervisedTests(unittest.TestCase):
@@ -43,6 +44,9 @@ class SelfSupervisedTests(unittest.TestCase):
         self.assertEqual(model_a["details"]["pretraining"]["embeddings"],
                          model_b["details"]["pretraining"]["embeddings"])
         self.assertIsNone(model_a["metrics"]["downstream"])
+        artifact = tree_visualization.get(output_a["run_id"], "linear_autoencoder", 0, 1)
+        self.assertIsNotNone(artifact)
+        self.assertEqual(artifact["provenance"], "self-supervised fitted representation model")
 
     def test_downstream_evaluation_is_optional_and_separate(self):
         pretraining = pd.DataFrame({

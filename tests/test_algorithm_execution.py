@@ -1,12 +1,17 @@
 import io
 import json
 import unittest
+
+import pandas as pd
+from unittest.mock import patch
 from pathlib import Path
 
 from app import app, validate_paradigm_file
 from benchmark import CLASSIFICATION, REGRESSION
+from core.result_schema import public_error_message
 import dataset_store
 from core.discovery import ALGORITHM_ROOT, discover, load_algorithm
+from core.common.optimization import workload_configuration_digest
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,6 +25,12 @@ SAMPLE_CSV = (
 
 
 class AlgorithmExecutionTests(unittest.TestCase):
+    def test_public_model_error_redacts_absolute_paths_and_keeps_actionable_messages(self):
+        self.assertEqual(public_error_message(ValueError("invalid target classes")), "invalid target classes")
+        safe = public_error_message(RuntimeError(r"Could not load C:\Users\private\models\secret.pkl"))
+        self.assertNotIn("C:\\Users", safe)
+        self.assertIn("protected server logs", safe)
+
     def setUp(self):
         self.client = app.test_client()
         self.dataset_ids = {}
@@ -29,7 +40,11 @@ class AlgorithmExecutionTests(unittest.TestCase):
 
     def tearDown(self):
         for dataset_id in self.dataset_ids.values():
-            dataset_store.remove_dataset(dataset_id)
+            if isinstance(dataset_id, list):
+                for nested_id in dataset_id:
+                    dataset_store.remove_dataset(nested_id)
+            else:
+                dataset_store.remove_dataset(dataset_id)
 
     def _upload(self, paradigm):
         endpoint = "/api/preview" if paradigm == "supervised" else f"/api/paradigms/{paradigm}/datasets"
@@ -46,7 +61,7 @@ class AlgorithmExecutionTests(unittest.TestCase):
         self.dataset_ids[paradigm] = dataset_id
         return dataset_id
 
-    def _run(self, paradigm, algorithms, algorithm_params=None):
+    def _run(self, paradigm, algorithms, algorithm_params=None, confirm_workload=False):
         dataset_id = self.dataset_ids.get(paradigm)
         if paradigm == "supervised":
             config = {
@@ -59,6 +74,9 @@ class AlgorithmExecutionTests(unittest.TestCase):
                 "random_state": 3,
                 **({"algorithm_params": algorithm_params} if algorithm_params is not None else {}),
             }
+            if confirm_workload:
+                config["workload_confirmation"] = {"accepted": True, "estimated_fit_units": 15000}
+                config["workload_confirmation"]["configuration_digest"] = workload_configuration_digest(config)
             response = self.client.post(
                 "/api/benchmark",
                 data={"dataset_id": dataset_id, "config": json.dumps(config)},
@@ -117,6 +135,134 @@ class AlgorithmExecutionTests(unittest.TestCase):
             response = self.client.post("/api/reinforcement", json={"config": config})
         return response
 
+    def test_phase17_new_supervised_estimators_execute_through_benchmark_api(self):
+        cases = [
+            ("ridge_classifier", "classification", {"solver": "auto"}),
+            ("ridge_classifier_cv", "classification", {"cv": 3, "alphas": [0.1, 1.0], "class_weight": "balanced"}),
+            ("pls_regression", "regression", {"n_components": 2}),
+            ("ard_regression", "regression", {"max_iter": 30}),
+            ("orthogonal_matching_pursuit", "regression", {"n_nonzero_coefs": 2}),
+            ("orthogonal_matching_pursuit_cv", "regression", {"max_iter": 2, "cv": 3}),
+            ("isotonic_reg", "regression", {"increasing": "auto"}),
+        ]
+        for algorithm_id, task, parameters in cases:
+            with self.subTest(algorithm=algorithm_id):
+                if task == "classification":
+                    response = self._run("supervised", [algorithm_id], {algorithm_id: parameters})
+                else:
+                    csv = ("x,z,target\n" + "".join(f"{i},{i % 7},{i * 0.7 + 1}\n" for i in range(40))).encode()
+                    uploaded = self.client.post("/api/preview", data={
+                        "dataset": (io.BytesIO(csv), "phase17-regression.csv"), "paradigm": "supervised",
+                    }, content_type="multipart/form-data")
+                    self.assertEqual(uploaded.status_code, 200, uploaded.get_json())
+                    dataset_id = uploaded.get_json()["dataset_id"]
+                    feature_roles = {"x": "num", "target": "target_reg"}
+                    if algorithm_id != "isotonic_reg":
+                        feature_roles["z"] = "num"
+                    config = {
+                        "learning_paradigm": "supervised", "task": "regression",
+                        "roles": feature_roles,
+                        "algorithms": [algorithm_id], "algorithm_params": {algorithm_id: parameters},
+                        "evaluation_method": "holdout", "test_size": 0.25, "random_state": 3,
+                    }
+                    response = self.client.post("/api/benchmark", data={
+                        "dataset_id": dataset_id, "config": json.dumps(config),
+                    }, content_type="multipart/form-data")
+                    self.dataset_ids.setdefault("supervised_extra", []).append(dataset_id)
+                self.assertEqual(response.status_code, 200, response.get_json())
+                model = response.get_json()["models"][0]
+                self.assertEqual(model["algorithm_id"], algorithm_id)
+                self.assertEqual(model["status"], "success", model)
+
+    def test_phase17_new_unsupervised_estimators_fit_and_return_bounded_artifacts(self):
+        cases = {
+            "affinity_propagation": "clustering",
+            "factor_analysis": "dimensionality_reduction",
+            "gaussian_random_projection": "dimensionality_reduction",
+            "sparse_random_projection": "dimensionality_reduction",
+            "isomap": "dimensionality_reduction",
+            "locally_linear_embedding": "dimensionality_reduction",
+            "dictionary_learning": "dimensionality_reduction",
+            "minibatch_dictionary_learning": "dimensionality_reduction",
+            "elliptic_envelope": "anomaly_detection",
+            "sgd_one_class_svm": "anomaly_detection",
+        }
+        for algorithm_id, task in cases.items():
+            with self.subTest(algorithm=algorithm_id):
+                params = {
+                    "factor_analysis": {"max_iter": 20},
+                    "dictionary_learning": {"n_components": 2, "max_iter": 5, "transform_max_iter": 10},
+                    "minibatch_dictionary_learning": {"n_components": 2, "max_iter": 5, "transform_max_iter": 10, "batch_size": 8},
+                    "isomap": {"n_neighbors": 5, "n_components": 2},
+                    "locally_linear_embedding": {"n_neighbors": 6, "n_components": 2, "max_iter": 30},
+                    "gaussian_random_projection": {"n_components": 2},
+                    "sparse_random_projection": {"n_components": 2},
+                    "elliptic_envelope": {"contamination": 0.1},
+                    "sgd_one_class_svm": {"max_iter": 30, "tol": 0.01},
+                }.get(algorithm_id, {})
+                config = {
+                    "learning_paradigm": "unsupervised", "task_type": task,
+                    "roles": {"x": "num", "z": "num"}, "algorithms": [algorithm_id],
+                    "algorithm_params": {algorithm_id: params}, "random_state": 3,
+                }
+                response = self.client.post("/api/unsupervised", json={
+                    "dataset_id": self.dataset_ids["unsupervised"], "config": config,
+                })
+                self.assertEqual(response.status_code, 200, response.get_json())
+                model = response.get_json()["models"][0]
+                self.assertEqual(model["algorithm_id"], algorithm_id)
+                self.assertEqual(model["status"], "success", model)
+                if task == "dimensionality_reduction":
+                    self.assertTrue(model["details"]["transformed_values"])
+
+    def test_phase17_resource_guards_reject_before_native_estimator_fitting(self):
+        from core.common.optimization import validate_non_supervised_resource_work, validate_specialized_estimator_work
+        catalog = {item["id"]: item for item in discover()["algorithms"]}
+        with self.assertRaisesRegex(ValueError, "pairwise temporary storage"):
+            validate_non_supervised_resource_work(
+                ["affinity_propagation"], catalog, {}, 10_000, 20, "clustering",
+            )
+        with self.assertRaisesRegex(ValueError, "n_components.*available training limit"):
+            validate_specialized_estimator_work(
+                ["pls_regression"], {"pls_regression": {"n_components": 20}}, 8, 3,
+                metadata_by_id=catalog,
+            )
+        with self.assertRaisesRegex(ValueError, "exactly one numeric feature"):
+            validate_specialized_estimator_work(
+                ["isotonic_reg"], {}, 20, 2, metadata_by_id=catalog,
+            )
+        from core.unsupervised import run_unsupervised
+        large = pd.DataFrame({"x": range(10_000), "z": range(10_000, 20_000)})
+        clustering = {"task_type": "clustering", "roles": {"x": "num", "z": "num"}, "algorithms": ["affinity_propagation"]}
+        with patch("sklearn.cluster.AffinityPropagation.fit", side_effect=AssertionError("fit must not run")) as fit:
+            with self.assertRaisesRegex(ValueError, "pairwise temporary storage"):
+                run_unsupervised(large, clustering)
+            fit.assert_not_called()
+        small = pd.DataFrame({"x": range(40), "z": [i % 7 for i in range(40)]})
+        projection = {"task_type": "dimensionality_reduction", "roles": {"x": "num", "z": "num"}, "algorithms": ["gaussian_random_projection"]}
+        with patch("sklearn.random_projection.GaussianRandomProjection.fit", side_effect=AssertionError("fit must not run")) as fit:
+            with self.assertRaisesRegex(ValueError, "n_components='auto'.*available input features"):
+                run_unsupervised(small, projection)
+            fit.assert_not_called()
+
+    def test_phase17_catalog_expansion_preserves_alias_and_has_zero_diagnostics(self):
+        catalog = discover(refresh=True)
+        self.assertEqual(len(catalog["algorithms"]), 110)
+        selectable = [item for item in catalog["algorithms"] if not item.get("compatibility_alias_of")]
+        self.assertEqual(len(selectable), 109)
+        self.assertEqual(catalog["diagnostics"], [])
+        self.assertEqual([item["id"] for item in catalog["algorithms"] if item.get("compatibility_alias_of")], ["decision_tree_id3"])
+        for item in selectable:
+            if item["id"] in {
+                "ridge_classifier", "ridge_classifier_cv", "pls_regression", "ard_regression",
+                "orthogonal_matching_pursuit", "orthogonal_matching_pursuit_cv", "isotonic_reg",
+                "affinity_propagation", "factor_analysis", "gaussian_random_projection",
+                "sparse_random_projection", "isomap", "locally_linear_embedding",
+                "dictionary_learning", "minibatch_dictionary_learning", "elliptic_envelope", "sgd_one_class_svm",
+            }:
+                self.assertEqual(item["implementation_metadata"]["library"], "scikit-learn")
+                self.assertEqual(item["implementation_metadata"]["installed_versions"]["scikit-learn"], "1.10.0")
+
     def test_api_runs_single_and_multiple_selected_algorithms_for_each_paradigm(self):
         selections = {
             "supervised": (["knn"], ["knn", "logistic_regression"]),
@@ -154,7 +300,11 @@ class AlgorithmExecutionTests(unittest.TestCase):
             algorithm_id: metadata[algorithm_id]["parameters"]
             for algorithm_id in CLASSIFICATION
         }
-        response = self._run("supervised", CLASSIFICATION, parameters)
+        # This fixture's one-hot expansion is rank-deficient for native QDA defaults.
+        # Use QDA's explicitly supported regularized configuration for the all-algorithm smoke test.
+        parameters["qda"] = {**parameters["qda"], "solver": "eigen", "shrinkage": "auto"}
+        parameters["radius_neighbors_clf"] = {**parameters["radius_neighbors_clf"], "radius": 1000.0}
+        response = self._run("supervised", CLASSIFICATION, parameters, confirm_workload=True)
         self.assertEqual(response.status_code, 200, response.get_json())
         models = response.get_json()["models"]
         self.assertEqual(
@@ -162,6 +312,89 @@ class AlgorithmExecutionTests(unittest.TestCase):
             set(CLASSIFICATION),
         )
         self.assertTrue(all(model["status"] == "success" for model in models), models)
+
+    def test_histogram_boosting_coerces_frontend_integral_number_to_float(self):
+        features = [[float(index), float(index % 5)] for index in range(40)]
+        for algorithm_id, target in (
+            ("hist_gradient_boosting_clf", ["positive" if index % 2 else "negative" for index in range(40)]),
+            ("hist_gradient_boosting_reg", [float(index + 1) for index in range(40)]),
+        ):
+            with self.subTest(algorithm=algorithm_id):
+                _metadata, module = load_algorithm(algorithm_id)
+                estimator, _scale = module.create_model(max_iter=5, max_features=1, random_state=42)
+                self.assertIs(type(estimator.get_params()["max_features"]), float)
+                estimator.fit(features, target)
+                self.assertEqual(len(estimator.predict(features)), len(target))
+
+    def test_histogram_boosting_integer_search_candidate_is_normalized_through_api(self):
+        config = {
+            "task": "classification",
+            "roles": {"x": "num", "z": "num", "category": "cat", "target": "target_clf"},
+            "algorithms": ["hist_gradient_boosting_clf"],
+            "algorithm_params": {"hist_gradient_boosting_clf": {"max_features": 1, "max_iter": 5}},
+            "evaluation_method": "holdout",
+            "test_size": 0.25,
+            "random_state": 42,
+            "optimization": {
+                "method": "grid_search",
+                "cv": 2,
+                "n_iter": 1,
+                "parameter_spaces": {"hist_gradient_boosting_clf": {"max_features": [1]}},
+            },
+        }
+        response = self.client.post(
+            "/api/benchmark",
+            data={"dataset_id": self.dataset_ids["supervised"], "config": json.dumps(config)},
+        )
+        self.assertEqual(response.status_code, 200, response.get_json())
+        model = response.get_json()["models"][0]
+        self.assertEqual(model["status"], "success", model)
+        best_value = model["fold_results"][0]["optimization"]["best_parameters"]["max_features"]
+        self.assertIs(type(best_value), float)
+        self.assertEqual(best_value, 1.0)
+
+    def test_qda_reports_fold_local_rank_limit_and_accepts_eigen_shrinkage(self):
+        columns = [f"feature_{index}" for index in range(1, 8)]
+        rows = [",".join([*columns, "target"])]
+        for index in range(24):
+            values = [str(float(index + (index * feature % 7))) for feature in range(1, 8)]
+            label = "No" if index < 8 else "Yes"
+            rows.append(",".join([*values, label]))
+        upload = self.client.post(
+            "/api/preview",
+            data={"dataset": (io.BytesIO(("\n".join(rows) + "\n").encode()), "qda_rank.csv"), "paradigm": "supervised"},
+            content_type="multipart/form-data",
+        )
+        self.assertEqual(upload.status_code, 200, upload.get_json())
+        dataset_id = upload.get_json()["dataset_id"]
+        self.dataset_ids["qda_rank_test"] = dataset_id
+
+        def submit(parameters):
+            config = {
+                "task": "classification",
+                "roles": {**{column: "num" for column in columns}, "target": "target_clf"},
+                "algorithms": ["qda"],
+                "algorithm_params": {"qda": parameters},
+                "evaluation_method": "holdout",
+                "test_size": 0.25,
+                "random_state": 42,
+            }
+            return self.client.post(
+                "/api/benchmark",
+                data={"dataset_id": dataset_id, "config": json.dumps(config)},
+            )
+
+        limited = submit({})
+        self.assertEqual(limited.status_code, 200, limited.get_json())
+        limited_model = limited.get_json()["models"][0]
+        self.assertEqual(limited_model["status"], "error")
+        self.assertIn("rank-deficient in fold 1 for class 'Yes': rank 5 of 7 transformed features from 12 training samples", limited_model["error"])
+        self.assertIn("7 transformed features", limited_model["error"])
+
+        regularized = submit({"solver": "eigen", "shrinkage": "auto"})
+        self.assertEqual(regularized.status_code, 200, regularized.get_json())
+        regularized_model = regularized.get_json()["models"][0]
+        self.assertEqual(regularized_model["status"], "success", regularized_model.get("error"))
 
     def test_knn_accepts_valid_k_and_rejects_invalid_or_oversized_values(self):
         for k in (1, 5, 15):
@@ -186,7 +419,7 @@ class AlgorithmExecutionTests(unittest.TestCase):
                 ).get_json()["models"][0]
                 self.assertEqual(result["status"], "error")
                 self.assertIn("positive integer", result["error"])
-                self.assertIn("ValueError", result["traceback"])
+                self.assertNotIn("traceback", result)
 
         response = self._run(
             "supervised",
@@ -217,10 +450,9 @@ class AlgorithmExecutionTests(unittest.TestCase):
                 self.assertEqual(models[0]["status"], "success", models[0])
                 self.assertEqual(models[1]["status"], "error")
                 self.assertTrue(models[1]["error"])
-                self.assertIn(models[1]["error"], models[1]["traceback"])
-                self.assertIn("Traceback (most recent call last)", models[1]["traceback"])
+                self.assertNotIn("traceback", models[1])
 
-    def test_all_failed_run_returns_each_algorithm_error_and_traceback(self):
+    def test_all_failed_run_returns_each_public_error_without_tracebacks(self):
         response = self._run("supervised", ["missing_one", "missing_two"])
         self.assertEqual(response.status_code, 200, response.get_json())
         result = response.get_json()
@@ -230,7 +462,7 @@ class AlgorithmExecutionTests(unittest.TestCase):
             with self.subTest(algorithm=model["algorithm"]):
                 self.assertEqual(model["status"], "error")
                 self.assertIn("Unknown discovered algorithm", model["error"])
-                self.assertIn(model["error"], model["traceback"])
+                self.assertNotIn("traceback", model)
 
     def test_selected_algorithm_from_another_unsupervised_task_is_not_routed_to_clustering(self):
         response = self._run("unsupervised", ["kmeans", "pca"])
@@ -243,7 +475,12 @@ class AlgorithmExecutionTests(unittest.TestCase):
     def test_builtin_algorithms_are_listed_and_implementation_sources_are_in_algorithms(self):
         response = self.client.get("/api/algorithms")
         self.assertEqual(response.status_code, 200)
-        listed = {item["id"] for item in response.get_json()["algorithms"]}
+        payload = response.get_json()
+        listed = {item["id"] for item in payload["algorithms"]}
+        self.assertEqual(len(listed), 110)
+        self.assertIn("scikit-learn", payload["installed_versions"])
+        implementation = next(item["implementation_metadata"] for item in payload["algorithms"] if item["id"] == "decision_tree_clf")
+        self.assertEqual(implementation["implementation_id"], "native:sklearn.tree.DecisionTreeClassifier")
         expected = set(CLASSIFICATION) | set(REGRESSION) | {
             "kmeans", "dbscan", "agglomerative", "pca", "tsne",
             "self_training", "label_propagation", "label_spreading",
@@ -368,11 +605,11 @@ def create_model():
         naive_bayes = families[("supervised", "classification", "naive_bayes")]
         self.assertEqual(
             {variant["id"] for variant in naive_bayes["variants"]},
-            {"naive_bayes", "categorical_naive_bayes"},
+            {"naive_bayes", "categorical_naive_bayes", "multinomial_nb", "bernoulli_nb", "complement_nb", "categorical_nb"},
         )
         self.assertEqual(
             {variant["variant_id"] for variant in naive_bayes["variants"]},
-            {"gaussian", "categorical_laplace"},
+            {"gaussian", "categorical_laplace", "multinomial", "bernoulli", "complement", "categorical_sklearn"},
         )
         decision_tree = families[("supervised", "classification", "decision_tree")]
         self.assertEqual(
@@ -380,6 +617,53 @@ def create_model():
             {"decision_tree_clf", "categorical_id3"},
         )
         self.assertIn("decision_tree_id3", {item["id"] for item in body["algorithms"]})
+
+    def test_all_six_naive_bayes_variants_are_discovered_configurable_and_executable(self):
+        response = self.client.get("/api/algorithms")
+        self.assertEqual(response.status_code, 200)
+        body = response.get_json()
+        ids = {"naive_bayes", "multinomial_nb", "bernoulli_nb", "complement_nb", "categorical_nb", "categorical_naive_bayes"}
+        algorithms = {item["id"]: item for item in body["algorithms"] if item["id"] in ids}
+        self.assertEqual(set(algorithms), ids)
+        self.assertTrue(all(item["availability"] == "available" for item in algorithms.values()))
+        self.assertEqual(algorithms["multinomial_nb"]["preprocessing_mode"], "nonnegative")
+        self.assertEqual(algorithms["complement_nb"]["preprocessing_mode"], "nonnegative")
+        self.assertEqual(algorithms["categorical_nb"]["preprocessing_mode"], "categorical_nb")
+        self.assertIn("var_smoothing", algorithms["naive_bayes"]["parameter_schema"])
+        self.assertIn("priors", algorithms["naive_bayes"]["parameter_schema"])
+        for algorithm_id in ("multinomial_nb", "bernoulli_nb", "complement_nb", "categorical_nb"):
+            self.assertTrue({"alpha", "force_alpha", "fit_prior", "class_prior"}.issubset(
+                algorithms[algorithm_id]["parameter_schema"]
+            ))
+        self.assertIn("binarize", algorithms["bernoulli_nb"]["parameter_schema"])
+        self.assertNotIn("class_prior", algorithms["categorical_naive_bayes"]["parameter_schema"])
+
+        overrides = {
+            "naive_bayes": {"priors": [0.5, 0.5]},
+            "multinomial_nb": {"alpha": 0.5, "force_alpha": True, "fit_prior": False, "class_prior": [0.5, 0.5]},
+            "bernoulli_nb": {"alpha": 0.5, "binarize": 0.25, "force_alpha": True, "fit_prior": False, "class_prior": [0.5, 0.5]},
+            "complement_nb": {"alpha": 0.5, "force_alpha": True, "fit_prior": False, "class_prior": [0.5, 0.5]},
+            "categorical_nb": {"alpha": 0.5, "force_alpha": True, "fit_prior": False, "class_prior": [0.5, 0.5]},
+            "categorical_naive_bayes": {"alpha": 1.0},
+        }
+        negative_csv = "x,z,category,target\n" + "".join(
+            f"{index - 20},{(index % 7) - 3},{'red' if index % 2 else 'blue'},{'yes' if index % 2 else 'no'}\n"
+            for index in range(40)
+        )
+        run = self.client.post("/api/benchmark", data={
+            "dataset": (io.BytesIO(negative_csv.encode()), "naive-bayes-negative.csv"),
+            "config": json.dumps({
+                "task": "classification",
+                "roles": {"x": "num", "z": "num", "category": "cat", "target": "target_clf"},
+                "algorithms": list(ids), "algorithm_params": overrides,
+                "evaluation_method": "holdout", "test_size": 0.25, "random_state": 5,
+            }),
+        })
+        self.assertEqual(run.status_code, 200, run.get_data(as_text=True))
+        models = {model["algorithm"]: model for model in run.get_json()["models"]}
+        self.assertEqual(set(models), ids)
+        self.assertTrue(all(model["status"] == "success" for model in models.values()),
+                        {name: model.get("error") for name, model in models.items()})
         legacy_entropy = next(item for item in body["algorithms"] if item["id"] == "decision_tree_id3")
         self.assertEqual(legacy_entropy["compatibility_alias_of"], "decision_tree_clf")
         for item in body["algorithms"]:
@@ -389,7 +673,7 @@ def create_model():
             self.assertTrue(item["variant_name"])
             self.assertEqual(item["implementation_status"], "implemented")
             self.assertEqual(item["availability"], "available")
-            self.assertEqual(item["parameters"], item["default_parameters"])
+            self.assertTrue(set(item["default_parameters"]).issubset(item["parameters"]))
             self.assertEqual(item["supported_tasks"], item["supported_task_types"])
 
         # Both selected variants preserve the original IDs and real factories.
@@ -407,6 +691,89 @@ def create_model():
             {"categorical_naive_bayes": {"alpha": 2.5}},
         ).get_json()["models"][0]
         self.assertEqual(parameterized["algorithm_configuration"]["parameters"]["alpha"], 2.5)
+
+    def test_direct_variants_execute_as_independent_api_configurations_with_native_estimator_parameters(self):
+        inventory = self.client.get("/api/algorithms")
+        self.assertEqual(inventory.status_code, 200)
+        inventory_ids = [item["id"] for item in inventory.get_json()["algorithms"]]
+        selectable_ids = [item["id"] for item in inventory.get_json()["algorithms"] if not item.get("compatibility_alias_of")]
+        self.assertEqual(len(inventory_ids), 110)
+        self.assertEqual(len(set(inventory_ids)), 110)
+        self.assertEqual(len(selectable_ids), 109)
+        import algorithms.supervised.classification as classification_factory
+        import algorithms.supervised.regression as regression_factory
+
+        constructed = []
+        original_classification = classification_factory.create_builtin_model
+
+        def capture_classification(algorithm_id, task_type, parameters=None):
+            estimator, scale = original_classification(algorithm_id, task_type, parameters)
+            constructed.append((algorithm_id, estimator.get_params(deep=False)))
+            return estimator, scale
+
+        classification_config = {
+            "task": "classification",
+            "roles": {"x": "num", "z": "num", "category": "cat", "target": "target_clf"},
+            "algorithms": ["logistic_regression", "svm", "mlp_clf"],
+            "algorithm_instances": [
+                {"instance_id": "cfg_logistic_saga", "algorithm_id": "logistic_regression", "label": "Logistic Regression — SAGA", "parameters": {"solver": "saga"}},
+                {"instance_id": "cfg_svm_linear", "algorithm_id": "svm", "label": "Support Vector Classifier — Linear", "parameters": {"kernel": "linear"}},
+                {"instance_id": "cfg_mlp_lbfgs", "algorithm_id": "mlp_clf", "label": "Multi-layer Perceptron — LBFGS", "parameters": {"solver": "lbfgs"}},
+            ],
+            "evaluation_method": "holdout", "test_size": 0.25, "random_state": 3,
+        }
+        with patch.object(classification_factory, "create_builtin_model", side_effect=capture_classification):
+            response = self.client.post("/api/benchmark", data={
+                "dataset_id": self.dataset_ids["supervised"], "config": json.dumps(classification_config),
+            }, content_type="multipart/form-data")
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        models = response.get_json()["models"]
+        self.assertEqual(len(models), 6)
+        self.assertTrue(all(model["status"] == "success" for model in models), models)
+        by_label = {model["name"]: model for model in models}
+        for label in ("Logistic Regression — SAGA", "Support Vector Classifier — Linear", "Multi-layer Perceptron — LBFGS"):
+            self.assertIn(label, by_label)
+        self.assertEqual(by_label["Logistic Regression — SAGA"]["algorithm_configuration"]["parameters"]["solver"], "saga")
+        self.assertEqual(by_label["Support Vector Classifier — Linear"]["algorithm_configuration"]["parameters"]["kernel"], "linear")
+        self.assertEqual(by_label["Multi-layer Perceptron — LBFGS"]["algorithm_configuration"]["parameters"]["solver"], "lbfgs")
+        self.assertTrue(any(item[0] == "logistic_regression" and item[1]["solver"] == "saga" for item in constructed))
+        self.assertTrue(any(item[0] == "svm" and item[1]["kernel"] == "linear" for item in constructed))
+        self.assertTrue(any(item[0] == "mlp_clf" and item[1]["solver"] == "lbfgs" for item in constructed))
+
+        regression_csv = "x,z,target\n" + "".join(f"{i},{i % 5},{2 * i - i % 5}\n" for i in range(40))
+        upload = self.client.post("/api/preview", data={
+            "dataset": (io.BytesIO(regression_csv.encode()), "variant-regression.csv"), "paradigm": "supervised",
+        }, content_type="multipart/form-data")
+        self.assertEqual(upload.status_code, 200, upload.get_json())
+        regression_dataset = upload.get_json()["dataset_id"]
+        self.dataset_ids["variant_regression"] = regression_dataset
+        regression_created = []
+        original_regression = regression_factory.create_builtin_model
+
+        def capture_regression(algorithm_id, task_type, parameters=None):
+            estimator, scale = original_regression(algorithm_id, task_type, parameters)
+            regression_created.append((algorithm_id, estimator.get_params(deep=False)))
+            return estimator, scale
+
+        regression_config = {
+            "task": "regression", "roles": {"x": "num", "z": "num", "target": "target_reg"},
+            "algorithms": ["ridge_regression"], "algorithm_params": {"ridge_regression": {"solver": "auto"}},
+            "algorithm_instances": [
+                {"instance_id": "cfg_ridge_svd", "algorithm_id": "ridge_regression", "label": "Ridge — SVD", "parameters": {"solver": "svd"}},
+                {"instance_id": "cfg_ridge_lsqr", "algorithm_id": "ridge_regression", "label": "Ridge — LSQR", "parameters": {"solver": "lsqr"}},
+            ],
+            "evaluation_method": "holdout", "test_size": 0.25, "random_state": 3,
+        }
+        with patch.object(regression_factory, "create_builtin_model", side_effect=capture_regression):
+            response = self.client.post("/api/benchmark", data={
+                "dataset_id": regression_dataset, "config": json.dumps(regression_config),
+            }, content_type="multipart/form-data")
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        regression_models = response.get_json()["models"]
+        self.assertEqual(len(regression_models), 3)
+        self.assertTrue(all(model["status"] == "success" for model in regression_models), regression_models)
+        self.assertTrue(any(item[0] == "ridge_regression" and item[1]["solver"] == "svd" for item in regression_created))
+        self.assertTrue(any(item[0] == "ridge_regression" and item[1]["solver"] == "lsqr" for item in regression_created))
 
     def test_unimplemented_variant_is_listed_unavailable_and_cannot_load(self):
         source = ALGORITHM_ROOT / "supervised" / "classification" / "test_unimplemented_variant.py"

@@ -7,13 +7,13 @@
 		<node id="3" name="Select Columns" qualified_name="Orange.widgets.data.owselectcolumns.OWSelectAttributes" project_name="Orange3" version="" title="Set target and features" position="(350.0, 130.0)" />
 		<node id="4" name="Feature Statistics" qualified_name="Orange.widgets.data.owfeaturestatistics.OWFeatureStatistics" project_name="Orange3" version="" title="Feature summary" position="(170.0, 260.0)" />
 		<node id="5" name="Preprocess" qualified_name="Orange.widgets.data.owpreprocess.OWPreprocess" project_name="Orange3" version="" title="Fold-safe preprocessing" position="(540.0, 280.0)" />
-		<node id="6" name="Tree (Orange; entropy)" qualified_name="Orange.widgets.model.owtree.OWTreeLearner" project_name="Orange3" version="" title="ID3 multiway categorical" position="(740.0, 100.0)" />
-		<node id="7" name="Naive Bayes (Orange)" qualified_name="Orange.widgets.model.ownaivebayes.OWNaiveBayes" project_name="Orange3" version="" title="Categorical Naive Bayes (Laplace)" position="(740.0, 205.0)" />
-		<node id="8" name="Tree" qualified_name="Orange.widgets.model.owtree.OWTreeLearner" project_name="Orange3" version="" title="Decision Tree (Gini)" position="(740.0, 310.0)" />
-		<node id="9" name="Tree (Orange; entropy)" qualified_name="Orange.widgets.model.owtree.OWTreeLearner" project_name="Orange3" version="" title="Decision Tree (Entropy)" position="(740.0, 415.0)" />
+		<node id="6" name="Tree (Orange; entropy)" qualified_name="Orange.widgets.model.owtree.OWTreeLearner" project_name="Orange3" version="" title="Orange Tree (binary; not MLBench categorical ID3)" position="(740.0, 100.0)" />
+		<node id="7" name="Naive Bayes (Orange)" qualified_name="Orange.widgets.model.ownaivebayes.OWNaiveBayes" project_name="Orange3" version="" title="Orange Naive Bayes (not categorical-only; no alpha control)" position="(740.0, 205.0)" />
+		<node id="8" name="Tree" qualified_name="Orange.widgets.model.owtree.OWTreeLearner" project_name="Orange3" version="" title="Orange Tree (native split; not sklearn Gini)" position="(740.0, 310.0)" />
+		<node id="9" name="Tree (Orange; entropy)" qualified_name="Orange.widgets.model.owtree.OWTreeLearner" project_name="Orange3" version="" title="Orange Tree (native split; not sklearn entropy)" position="(740.0, 415.0)" />
 		<node id="10" name="kNN" qualified_name="Orange.widgets.model.owknn.OWKNNLearner" project_name="Orange3" version="" title="K-Nearest Neighbors" position="(740.0, 520.0)" />
 		<node id="11" name="Logistic Regression" qualified_name="Orange.widgets.model.owlogisticregression.OWLogisticRegression" project_name="Orange3" version="" title="Logistic Regression" position="(740.0, 625.0)" />
-		<node id="12" name="Naive Bayes" qualified_name="Orange.widgets.model.ownaivebayes.OWNaiveBayes" project_name="Orange3" version="" title="Gaussian Naive Bayes" position="(740.0, 730.0)" />
+		<node id="12" name="Naive Bayes" qualified_name="Orange.widgets.model.ownaivebayes.OWNaiveBayes" project_name="Orange3" version="" title="Orange Naive Bayes (not GaussianNB)" position="(740.0, 730.0)" />
 		<node id="13" name="Random Forest" qualified_name="Orange.widgets.model.owrandomforest.OWRandomForest" project_name="Orange3" version="" title="Random Forest" position="(740.0, 835.0)" />
 		<node id="14" name="SVM" qualified_name="Orange.widgets.model.owsvm.OWSVM" project_name="Orange3" version="" title="SVM (RBF)" position="(740.0, 940.0)" />
 		<node id="15" name="Test and Score" qualified_name="Orange.widgets.evaluate.owtestandscore.OWTestAndScore" project_name="Orange3" version="" title="5-fold cross-validation" position="(1000.0, 200.0)" />
@@ -65,6 +65,6 @@
 	<thumbnail />
 	<node_properties>
 		<properties node_id="5" format="pickle">gASVlgAAAAAAAAB9lIwOc3RvcmVkc2V0dGluZ3OUfZQojARuYW1llIwiTUxCZW5jaC1zdHlsZSBpbXB1dGUgYW5kIG5vcm1hbGl6ZZSMDXByZXByb2Nlc3NvcnOUXZQojBhvcmFuZ2UucHJlcHJvY2Vzcy5pbXB1dGWUfZSGlIwXb3JhbmdlLnByZXByb2Nlc3Muc2NhbGWUfZSGlGV1cy4=</properties>
-		<properties node_id="15" format="pickle">gASVMQAAAAAAAAB9lCiMCnJlc2FtcGxpbmeUSwCMB25fZm9sZHOUSwKMDWN2X3N0cmF0aWZpZWSUiHUu</properties>
+		<properties node_id="15" format="pickle">gASVMQAAAAAAAAB9lCiMCnJlc2FtcGxpbmeUSwCMB25fZm9sZHOUSwWMDWN2X3N0cmF0aWZpZWSUiHUu</properties>
 	</node_properties>
 </scheme>

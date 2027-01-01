@@ -1,3 +1,4 @@
+import inspect
 from sklearn.decomposition import PCA
 
 ALGORITHM = {
@@ -17,5 +18,8 @@ ALGORITHM = {
 
 def create_estimator(parameters=None):
     parameters = dict(parameters or {})
-    n_components = parameters.get("n_components", 2)
-    return PCA(n_components=int(n_components))
+    parameters["n_components"] = int(parameters.get("n_components", 2))
+    if isinstance(parameters.get("iterated_power"), str) and parameters["iterated_power"].isdigit():
+        parameters["iterated_power"] = int(parameters["iterated_power"])
+    accepted = inspect.signature(PCA.__init__).parameters
+    return PCA(**{key: value for key, value in parameters.items() if key in accepted})

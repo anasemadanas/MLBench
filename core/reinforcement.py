@@ -1,19 +1,28 @@
 import time
+import uuid
 
 import numpy as np
 
 from environments.examples.gridworld import GridWorld
 from core.common.random_state import read_random_state
 from core.result_schema import common_result, failed_result, run_result
+from core.configuration_instances import annotate_configuration, configuration_plan
 from core.discovery import load_algorithm
 from core.parameter_validation import validate_algorithm_parameters
+from core.model_inspection import retain_fitted
+from core.background_jobs import progress as job_progress
+
+MAX_TOTAL_RL_STEPS = 5_000_000
 
 
-def run_reinforcement(config):
+def run_reinforcement(config, artifact_owner=None):
     environment = config.get("environment", {})
     if not isinstance(environment, dict) or environment.get("type", "GridWorld") != "GridWorld":
         raise ValueError("Only the supported GridWorld environment is available.")
     algorithms = config.get("algorithms") or ["q_learning"]
+    if not isinstance(algorithms, list) or any(not isinstance(name, str) or not name for name in algorithms):
+        raise ValueError("Reinforcement algorithms must be a list of non-empty algorithm IDs.")
+    plan = configuration_plan(config, algorithms)
     episodes = config.get("episodes", 500)
     evaluation_episodes = config.get("evaluation_episodes", 100)
     max_steps = config.get("max_steps_per_episode", 100)
@@ -30,6 +39,12 @@ def run_reinforcement(config):
         raise ValueError("Evaluation episodes must be between 1 and 100000.")
     if max_steps < 1 or max_steps > 10000:
         raise ValueError("Maximum steps per episode must be between 1 and 10000.")
+    estimated_steps = len(plan) * (episodes + evaluation_episodes) * max_steps
+    if estimated_steps > MAX_TOTAL_RL_STEPS:
+        raise ValueError(
+            f"The selected agents and episode settings require up to {estimated_steps} agent steps; "
+            f"the per-request limit is {MAX_TOTAL_RL_STEPS}. Reduce agents, episodes, or maximum episode steps."
+        )
     seed = read_random_state(config)
     shared_parameters = {
         "learning_rate": config.get("learning_rate", 0.1),
@@ -44,16 +59,13 @@ def run_reinforcement(config):
     if not 2 <= rows <= 20 or not 2 <= columns <= 20:
         raise ValueError("GridWorld rows and columns must be between 2 and 20.")
 
-    algorithm_parameters = config.get("algorithm_params", {})
-    if not isinstance(algorithm_parameters, dict) or any(
-        not isinstance(parameters, dict)
-        for parameters in algorithm_parameters.values()
-    ):
-        raise ValueError("algorithm_params must map algorithm IDs to parameter objects.")
-
     models = []
-    for algorithm_id in algorithms:
+    run_id = uuid.uuid4().hex
+    for algorithm_index, item in enumerate(plan, 1):
+        algorithm_id = item["algorithm_id"]
+        job_progress(f"Preparing {algorithm_id}", algorithm_index - 1, len(plan))
         started = time.perf_counter()
+        metadata = None
         try:
             metadata, module = load_algorithm(algorithm_id)
             if metadata["learning_paradigm"] != "reinforcement":
@@ -62,10 +74,7 @@ def run_reinforcement(config):
                 raise ValueError(
                     "The GridWorld execution adapter currently supports value-based agents only."
                 )
-            provided_parameters = {
-                **shared_parameters,
-                **algorithm_parameters.get(algorithm_id, {}),
-            }
+            provided_parameters = {**shared_parameters, **item["parameters"]}
             parameters = validate_algorithm_parameters(metadata, provided_parameters)
             env = GridWorld(rows=rows, columns=columns, seed=seed)
             n_states = rows * columns
@@ -94,6 +103,9 @@ def run_reinforcement(config):
                 if callable(getattr(agent, "select_evaluation_action", None))
                 else "agent_action"
             )
+            retain_fitted(run_id, item["instance_id"], agent, owner=artifact_owner,
+                          provenance=metadata.get("implementation_metadata"),
+                          source="reinforcement agent after training; no extra episodes run")
             metrics = {
                 "training": _episode_metrics(training),
                 "evaluation": _episode_metrics(evaluation),
@@ -116,7 +128,7 @@ def run_reinforcement(config):
                 "environment": {"type": "GridWorld", "rows": rows, "columns": columns,
                                 "observation_space": n_states, "action_space": n_actions},
             }
-            models.append(common_result("reinforcement", metadata["task_type"],
+            models.append(annotate_configuration(common_result("reinforcement", metadata["task_type"],
                                         algorithm_id, metadata["name"],
                                         "success", time.perf_counter() - started,
                                         {
@@ -126,13 +138,15 @@ def run_reinforcement(config):
                                             **parameters,
                                             "random_state": seed,
                                         },
-                                        metrics, details))
+                                        metrics, details), item, metadata["name"]))
+            job_progress(f"Completed {algorithm_id}", algorithm_index, len(plan))
         except Exception as exc:
-            models.append(failed_result(
+            models.append(annotate_configuration(failed_result(
                 "reinforcement", "value_based", algorithm_id,
-                time.perf_counter() - started, config, exc,
-            ))
-    return run_result("reinforcement", "value_based", config, models)
+                time.perf_counter() - started, {**config, "algorithm_params": item["parameters"]}, exc,
+            ), item, metadata.get("name", algorithm_id) if metadata else algorithm_id))
+    return run_result("reinforcement", "value_based", config, models, run_id=run_id,
+                      estimated_agent_steps=int(estimated_steps))
 
 
 def _run_episodes(env, agent, episode_count, max_steps, seed, train,
@@ -147,6 +161,7 @@ def _run_episodes(env, agent, episode_count, max_steps, seed, train,
         else agent.select_action
     )
     for episode in range(episode_count):
+        job_progress(f"Reinforcement episode {episode + 1}/{episode_count}", episode, episode_count)
         state, _ = env.reset(seed=seed + episode)
         action = agent.select_action(state) if train else select_action(state)
         total_reward = 0.0

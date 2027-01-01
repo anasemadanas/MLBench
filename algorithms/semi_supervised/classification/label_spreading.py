@@ -29,4 +29,6 @@ def create_estimator(parameters=None):
     return LabelSpreading(kernel=str(parameters.get("kernel", "rbf")),
                           gamma=float(parameters.get("gamma", 20)),
                           alpha=float(parameters.get("alpha", 0.2)),
-                          max_iter=int(parameters.get("max_iter", 30)))
+                          max_iter=int(parameters.get("max_iter", 30)),
+                          n_neighbors=int(parameters.get("n_neighbors", 7)),
+                          tol=float(parameters.get("tol", 1e-3)))

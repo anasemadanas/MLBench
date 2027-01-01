@@ -12,6 +12,13 @@ const LABELS = {
   stratified_kfold: "Stratified K-Fold",
   repeated_random_split: "Repeated Random Split",
   repeated_kfold: "Repeated K-Fold",
+  group_kfold: "Group K-Fold",
+  stratified_group_kfold: "Stratified Group K-Fold",
+  time_series_split: "Time Series Split",
+  leave_one_out: "Leave-One-Out",
+  leave_p_out: "Leave-P-Out",
+  predefined_split: "Predefined Split",
+  external_test: "External Test",
 };
 
 export function escapeHtml(value) {
@@ -38,6 +45,12 @@ function metricLabel(name) {
     recall: "Recall",
     f1_score: "F1-Score",
     auc: "AUC",
+  average_precision: "Average Precision",
+  balanced_accuracy: "Balanced Accuracy",
+  cohen_kappa: "Cohen's Kappa",
+  log_loss: "Log Loss",
+  median_absolute_error: "Median Absolute Error",
+  explained_variance: "Explained Variance",
     mcc: "Matthews Correlation Coefficient",
     r2: "R²",
     mae: "MAE",
@@ -86,6 +99,10 @@ function getModels(result) {
 
 function getAlgorithm(model, index) {
   return String(model?.algorithm || model?.algorithm_id || model?.id || `algorithm-${index + 1}`);
+}
+
+function getArtifactKey(model, index) {
+  return String(model?.configuration_instance_id || getAlgorithm(model, index));
 }
 
 function getTask(result) {
@@ -324,6 +341,12 @@ function debugSamplesFor(model, repeat = null) {
   return [];
 }
 
+function exportableChart(markup) {
+  if (!markup) return "";
+  const styled = markup.replace(/(<svg\b[^>]*>)/, '$1<style>text{fill:#334155;font:11px Arial,sans-serif}.chart-reference{stroke:#94a3b8;stroke-width:1.5;stroke-dasharray:6 5}.chart-grid{stroke:#e2e8f0;stroke-width:1}</style>');
+  return `<details class="chart-export"><summary>View chart and export</summary>${styled}<div class="screen-only chart-export-actions"><button type="button" class="secondary-button" data-chart-export="svg">Download SVG</button><button type="button" class="secondary-button" data-chart-export="png">Download PNG</button></div></details>`;
+}
+
 function rocCurve(samples, labels, className) {
   const rows = samples.map((sample) => ({
     actual: String(sample.actual),
@@ -349,12 +372,14 @@ function rocCurve(samples, labels, className) {
   return points;
 }
 
-function renderRocSvg(samples, labels) {
+function renderRocSvg(samples, labels, positiveClass = labels[1]) {
   const width = 560;
   const height = 330;
   const pad = 42;
   const colors = ["#0284c7", "#16a34a", "#9333ea", "#ea580c", "#db2777"];
-  const curveLabels = labels.length === 2 ? [labels[1]] : labels;
+  const curveLabels = labels.length === 2
+    ? [labels.find((label) => String(label) === String(positiveClass))].filter(Boolean)
+    : labels;
   const curves = curveLabels.map((label, index) => ({
     label,
     points: rocCurve(samples, labels, label),
@@ -379,20 +404,102 @@ function renderRocSvg(samples, labels) {
   </svg>`;
 }
 
+function curveSamples(samples, className) {
+  const bounded = samples.length > 2000
+    ? samples.filter((_, index) => index % Math.ceil(samples.length / 2000) === 0).slice(0, 2000)
+    : samples;
+  return bounded.map((sample) => ({
+    actual: String(sample.actual) === String(className) ? 1 : 0,
+    score: numericValue(sample.probabilities?.[className]),
+  })).filter((row) => row.score !== null && row.score >= 0 && row.score <= 1);
+}
+
+function precisionRecallPoints(rows) {
+  const positives = rows.reduce((sum, row) => sum + row.actual, 0);
+  if (!positives || positives === rows.length) return null;
+  const sorted = [...rows].sort((a, b) => b.score - a.score);
+  const points = [[0, 1]];
+  let truePositive = 0;
+  let predictedPositive = 0;
+  for (let index = 0; index < sorted.length;) {
+    const threshold = sorted[index].score;
+    while (index < sorted.length && sorted[index].score === threshold) {
+      truePositive += sorted[index].actual;
+      predictedPositive += 1;
+      index += 1;
+    }
+    points.push([truePositive / positives, truePositive / predictedPositive]);
+  }
+  return points;
+}
+
+function calibrationPoints(rows, binCount = 10) {
+  if (rows.length < 2 || rows.some((row) => row.actual === 1) === false || rows.every((row) => row.actual === 1)) return null;
+  const bins = Array.from({ length: binCount }, () => ({ count: 0, score: 0, positive: 0 }));
+  for (const row of rows) {
+    const index = Math.min(binCount - 1, Math.floor(row.score * binCount));
+    bins[index].count += 1;
+    bins[index].score += row.score;
+    bins[index].positive += row.actual;
+  }
+  const points = bins.filter((bin) => bin.count).map((bin) => [bin.score / bin.count, bin.positive / bin.count]);
+  return points.length ? points : null;
+}
+
+function renderDiagnosticSvg(points, label, xLabel, yLabel, kind) {
+  if (!points?.length) return "";
+  const width = 560;
+  const height = 330;
+  const pad = 42;
+  const x = (value) => pad + value * (width - 2 * pad);
+  const y = (value) => height - pad - value * (height - 2 * pad);
+  const path = points.map(([xValue, yValue], index) => `${index ? "L" : "M"} ${x(xValue)} ${y(yValue)}`).join(" ");
+  const dots = kind === "calibration"
+    ? points.map(([xValue, yValue]) => `<circle cx="${x(xValue)}" cy="${y(yValue)}" r="4" fill="#16a34a"/>`).join("")
+    : "";
+  return `<svg class="report-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="${escapeHtml(label)}">
+    <line x1="${pad}" y1="${height - pad}" x2="${width - pad}" y2="${pad}" class="chart-reference"/>
+    <path d="${path}" fill="none" stroke="#0284c7" stroke-width="3"/>${dots}
+    <text x="${width / 2}" y="${height - 2}" text-anchor="middle">${escapeHtml(xLabel)}</text>
+    <text x="12" y="${height / 2}" transform="rotate(-90 12 ${height / 2})" text-anchor="middle">${escapeHtml(yLabel)}</text>
+  </svg>`;
+}
+
+function renderScoreDiagnostics(samples, labels, positiveClass = labels[1]) {
+  if (!samples.length || !labels.length) return `<p class="notice">Precision-recall and calibration curves require retained row-level probabilities.</p>`;
+  const classes = labels.length === 2
+    ? [labels.find((label) => String(label) === String(positiveClass))].filter(Boolean)
+    : labels;
+  const sections = classes.map((label) => {
+    const rows = curveSamples(samples, label);
+    const pr = renderDiagnosticSvg(precisionRecallPoints(rows), `Precision-recall curve for ${label}`, "Recall", "Precision", "precision-recall");
+    const calibration = renderDiagnosticSvg(calibrationPoints(rows), `Calibration curve for ${label}`, "Mean predicted probability", "Fraction of positives", "calibration");
+    return `<div class="roc-repeat"><h4>${escapeHtml(label)}${labels.length > 2 ? " vs rest" : ""}</h4>
+      <figure><figcaption>Precision-Recall</figcaption>${pr ? exportableChart(pr) : `<p class="notice">Precision-recall curve unavailable: both positive and negative samples are required.</p>`}</figure>
+      <figure><figcaption>Calibration (10 uniform bins)</figcaption>${calibration ? exportableChart(calibration) : `<p class="notice">Calibration curve unavailable: both positive and negative samples are required.</p>`}</figure></div>`;
+  }).join("");
+  return sections;
+}
+
 function renderRocSection(model, task) {
   if (task !== "classification") return "";
   const repeats = Array.isArray(model.repeat_results) ? model.repeat_results : [];
   if (repeats.length) {
     return `<section class="report-block"><h3>ROC Curve</h3>${repeats.map((repeat) => {
-      const svg = renderRocSvg(debugSamplesFor(model, repeat), repeat.details?.labels || model.details?.labels || []);
+      const labels = repeat.details?.labels || model.details?.labels || [];
+      const positiveClass = repeat.metrics?.positive_class ?? model.metrics?.positive_class;
+      const svg = renderRocSvg(debugSamplesFor(model, repeat), labels, positiveClass);
+      const samples = debugSamplesFor(model, repeat);
       return `<div class="roc-repeat"><h4>Repeat ${escapeHtml(repeat.repeat)} · AUC ${escapeHtml(formatMetric("auc", repeat.metrics?.auc))}</h4>
-        ${svg || `<p class="notice">ROC curve unavailable for this repeat: row-level class scores were not retained.</p>`}</div>`;
+        ${svg ? exportableChart(svg) : `<p class="notice">ROC curve unavailable for this repeat: row-level class scores were not retained.</p>`}
+        ${renderScoreDiagnostics(samples, labels, positiveClass)}</div>`;
     }).join("")}</section>`;
   }
   const labels = model.details?.labels || [];
-  const chart = renderRocSvg(debugSamplesFor(model), labels);
+  const chart = renderRocSvg(debugSamplesFor(model), labels, model.metrics?.positive_class);
   return `<section class="report-block"><h3>ROC Curve</h3>
-    ${chart || `<p class="notice">ROC curve unavailable: row-level class scores were not retained. The benchmark AUC metric above remains the exact reported value when available.</p>`}
+    ${chart ? exportableChart(chart) : `<p class="notice">ROC curve unavailable: row-level class scores were not retained. The benchmark AUC metric above remains the exact reported value when available.</p>`}
+    ${renderScoreDiagnostics(debugSamplesFor(model), labels, model.metrics?.positive_class)}
   </section>`;
 }
 
@@ -445,8 +552,8 @@ function renderRegressionCharts(model, task) {
     return `<section class="report-block"><h3>Prediction Analysis</h3><p class="notice">Actual and predicted row-level values were not retained, so charts and residual analysis are unavailable.</p></section>`;
   }
   return `<section class="report-block chart-pair">
-    <figure><figcaption>Actual vs Predicted</figcaption>${regressionChart(pairs)}</figure>
-    <figure><figcaption>Residual Analysis</figcaption>${regressionChart(pairs, true)}</figure>
+    <figure><figcaption>Actual vs Predicted</figcaption>${exportableChart(regressionChart(pairs))}</figure>
+    <figure><figcaption>Residual Analysis</figcaption>${exportableChart(regressionChart(pairs, true))}</figure>
   </section>`;
 }
 
@@ -478,7 +585,39 @@ function renderFoldResults(folds, task, holdout = false) {
     <th>${holdout ? "Holdout test split" : `Fold ${escapeHtml(fold.fold ?? index + 1)}`}</th>
     ${keys.map((key) => `<td>${escapeHtml(formatMetric(key, fold.metrics?.[key]))}</td>`).join("")}
     </tr>`).join("");
-  return `<div class="table-wrap"><table><thead><tr><th>${holdout ? "Evaluation split" : "Fold"}</th>${keys.map((key) => `<th>${escapeHtml(metricLabel(key))}</th>`).join("")}</tr></thead><tbody>${tableRows}</tbody></table></div>`;
+  const summary = holdout ? "" : `<tr class="fold-summary"><th>Mean ± SD (valid folds)</th>${keys.map((key) => {
+    const values = folds.map((fold) => numericValue(fold.metrics?.[key])).filter((value) => value !== null);
+    if (!values.length) return "<td>Unavailable</td>";
+    const mean = values.reduce((sum, value) => sum + value, 0) / values.length;
+    const deviation = Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
+    return `<td>${escapeHtml(formatMetric(key, mean))} ± ${escapeHtml(formatMetric(key, deviation))}</td>`;
+  }).join("")}</tr>`;
+  return `<div class="table-wrap"><table><thead><tr><th>${holdout ? "Evaluation split" : "Fold"}</th>${keys.map((key) => `<th>${escapeHtml(metricLabel(key))}</th>`).join("")}</tr></thead><tbody>${tableRows}${summary}</tbody></table></div>`;
+}
+
+function renderFoldScoreDistribution(folds, task) {
+  if (!Array.isArray(folds) || folds.length < 2) return "";
+  const key = task === "classification" ? "accuracy" : "r2";
+  const values = folds.map((fold, index) => ({ fold: fold.fold ?? index + 1, score: numericValue(fold.metrics?.[key]) }))
+    .filter((entry) => entry.score !== null);
+  if (values.length < 2) return "";
+  const min = Math.min(...values.map((entry) => entry.score));
+  const max = Math.max(...values.map((entry) => entry.score));
+  const width = 560;
+  const height = 240;
+  const left = 48;
+  const right = width - 24;
+  const top = 24;
+  const bottom = height - 38;
+  const x = (index) => values.length === 1 ? (left + right) / 2 : left + index * (right - left) / (values.length - 1);
+  const y = (score) => max === min ? (top + bottom) / 2 : bottom - (score - min) * (bottom - top) / (max - min);
+  const mean = values.reduce((sum, entry) => sum + entry.score, 0) / values.length;
+  const points = values.map((entry, index) => `<circle cx="${x(index)}" cy="${y(entry.score)}" r="5" fill="#0284c7"><title>Fold ${escapeHtml(entry.fold)}: ${escapeHtml(formatMetric(key, entry.score))}</title></circle>`).join("");
+  const svg = `<svg class="report-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Cross-validation ${escapeHtml(metricLabel(key))} distribution">
+    <line x1="${left}" y1="${y(mean)}" x2="${right}" y2="${y(mean)}" class="chart-reference"/><text x="${right}" y="${y(mean) - 5}" text-anchor="end">Mean ${escapeHtml(formatMetric(key, mean))}</text>
+    ${points}<text x="${width / 2}" y="${height - 6}" text-anchor="middle">Fold</text><text x="12" y="${height / 2}" transform="rotate(-90 12 ${height / 2})" text-anchor="middle">${escapeHtml(metricLabel(key))}</text>
+  </svg>`;
+  return `<section class="report-block"><h3>Cross-Validation Score Distribution</h3>${exportableChart(svg)}</section>`;
 }
 
 function renderRepeatResults(repeats, task) {
@@ -563,18 +702,34 @@ function renderDecisionTrees(algorithmId, visualization, treeSvgBuilder) {
     `${item.context?.repeat ?? 0}:${item.context?.fold}`,
     item,
   ]));
-  return `<section class="report-block tree-block"><h3>Fitted Decision Tree</h3>
+  const current = visualization.current || artifactByContext.get(`${contexts[0].repeat ?? 0}:${contexts[0].fold}`);
+  const selected = current?.context || contexts[0];
+  const options = contexts.map((context) => {
+    const value = `${context.repeat ?? 0}:${context.fold}`;
+    const label = `${context.repeat ? `Repeat ${context.repeat} · ` : ""}Fold ${context.fold}`;
+    const isSelected = Number(context.repeat ?? 0) === Number(selected.repeat ?? 0) && Number(context.fold) === Number(selected.fold);
+    return `<option value="${escapeHtml(value)}"${isSelected ? " selected" : ""}>${escapeHtml(label)}</option>`;
+  }).join("");
+  if (visualization.printAll && artifacts.length) {
+    const allTrees = artifacts.map((item) => {
+      const context = item.context || {};
+      const label = context.repeat ? `Repeat ${context.repeat} · Fold ${context.fold}` : `Fold ${context.fold}`;
+      const content = item.error
+        ? `<p class="notice">${escapeHtml(item.error)}</p>`
+        : treeInfo(item.artifact, treeSvgBuilder);
+      return `<figure class="tree-figure"><figcaption>Fitted tree — ${escapeHtml(label)}</figcaption>${content}</figure>`;
+    }).join("");
+    return `<section class="report-block tree-block" data-tree-algorithm="${escapeHtml(algorithmId)}"><h3>Fitted Decision Trees</h3>${allTrees}</section>`;
+  }
+  const treeContent = current?.error
+    ? `<p class="notice">${escapeHtml(current.error)}</p>`
+    : current?.artifact
+      ? `<figure class="tree-figure"><figcaption>Fitted tree — ${escapeHtml(selected.repeat ? `Repeat ${selected.repeat} · Fold ${selected.fold}` : `Fold ${selected.fold}`)}</figcaption>${treeInfo(current.artifact, treeSvgBuilder)}</figure>`
+      : `<p class="notice">The fitted tree loads when this section is viewed.</p>`;
+  return `<section class="report-block tree-block" data-tree-algorithm="${escapeHtml(algorithmId)}"><h3>Fitted Decision Tree</h3>
     <p class="muted">Each diagram is from the actual fitted estimator for its recorded repeat and fold. No model was retrained.</p>
-    ${contexts.map((context) => {
-      const item = artifactByContext.get(`${context.repeat ?? 0}:${context.fold}`);
-      if (item?.error || !item?.artifact) {
-        return `<div class="tree-context"><h4>${escapeHtml(context.repeat ? `Repeat ${context.repeat} · Fold ${context.fold}` : `Fold ${context.fold}`)}</h4>
-          <p class="notice">${escapeHtml(item?.error || "The saved fitted tree is unavailable or has expired.")}</p></div>`;
-      }
-      const contextLabel = context.repeat ? `Repeat ${context.repeat} · Fold ${context.fold}` : `Fold ${context.fold}`;
-      return `<div class="tree-context"><figure class="tree-figure"><figcaption>Fitted tree — ${escapeHtml(contextLabel)}</figcaption>
-        ${treeInfo(item.artifact, treeSvgBuilder)}</figure></div>`;
-    }).join("")}
+    <label class="screen-only">Fitted tree context<select data-tree-context="${escapeHtml(algorithmId)}"${contexts.length < 2 ? " disabled" : ""}>${options}</select></label>
+    <div data-tree-view="${escapeHtml(algorithmId)}">${treeContent}</div>
   </section>`;
 }
 
@@ -601,7 +756,57 @@ function renderImportance(artifact) {
     <figure class="importance-chart"><figcaption>Importance from the selected fitted forest</figcaption>
       <svg viewBox="0 0 ${width} ${height}" role="img" aria-label="Feature importance, sorted from highest to lowest">${bars}</svg>
     </figure>
+    ${artifact.feature_importances_truncated ? `<p class="muted">Showing the top ${items.length} of ${escapeHtml(artifact.feature_importances_total)} transformed features.</p>` : ""}
     <div class="table-wrap"><table><thead><tr><th>Rank</th><th>Feature</th><th>Importance</th></tr></thead><tbody>${table}</tbody></table></div>`;
+}
+
+function renderExplanationList(title, explanation, valueLabel, formatter) {
+  if (!explanation) return "";
+  if (explanation.available === false) {
+    return `<section><h4>${escapeHtml(title)}</h4><p class="muted">${escapeHtml(explanation.reason || "Unavailable for this fitted estimator.")}</p></section>`;
+  }
+  const items = explanation.features || [];
+  if (!items.length) return "";
+  return `<section><h4>${escapeHtml(title)}</h4><p class="muted">${escapeHtml(explanation.interpretation || "")}</p>
+    <ol>${items.map((item) => `<li><span dir="auto">${escapeHtml(item.feature)}</span>: ${escapeHtml(formatter(item))} ${escapeHtml(valueLabel)}${item.folds_used ? ` · ${escapeHtml(item.folds_used)} fold(s)` : ""}</li>`).join("")}</ol></section>`;
+}
+
+function renderModelExplanations(explainability) {
+  if (!explainability) return "";
+  const native = renderExplanationList(
+    "Native estimator feature importance", explainability.native_importance,
+    "mean estimator importance", (item) => Number(item.mean_importance).toPrecision(4),
+  );
+  const coefficientDetails = explainability.linear_coefficients;
+  const coefficients = (coefficientDetails?.outputs || []).map((output) =>
+    renderExplanationList(
+      `Linear coefficients · ${output.output}`, { ...coefficientDetails, features: output.features },
+      "signed coefficient; mean absolute magnitude", (item) => `${Number(item.mean_coefficient).toPrecision(4)}; ${Number(item.mean_absolute_coefficient).toPrecision(4)}`,
+    )
+  ).join("");
+  const coefficientUnavailable = coefficientDetails?.available === false
+    ? `<section><h4>Linear coefficients</h4><p class="muted">${escapeHtml(coefficientDetails.reason || "Unavailable for this fitted estimator.")}</p></section>` : "";
+  const permutation = explainability.permutation_importance
+    || (explainability.method === "permutation_importance" ? explainability : null);
+  const permutationBlock = permutation
+    ? `${renderExplanationList("Held-out permutation importance", permutation, "mean score decrease",
+      (item) => Number(item.mean_importance).toPrecision(4))}${permutation.available === false ? "" : `<p class="muted">Scoring: ${escapeHtml(explainability.scoring || "estimator score")} · aggregated over ${escapeHtml(detailValue(explainability.folds_used))} held-out fold(s).</p>`}`
+      || (permutation.available === false ? `<section><h4>Held-out permutation importance</h4><p class="muted">${escapeHtml(permutation.reason || explainability.reason || "Unavailable")}</p></section>` : "")
+    : "";
+  return native || coefficients || coefficientUnavailable || permutationBlock
+    ? `<section class="report-block"><h3>Model Explanations</h3>${native}${coefficients}${coefficientUnavailable}${permutationBlock}</section>`
+    : "";
+}
+
+function renderSelectedFeatureMapping(model) {
+  const folds = (model.fold_results || []).filter((fold) => fold.feature_selection);
+  if (!folds.length) return "";
+  const visible = folds.slice(0, 12).map((fold) => {
+    const selection = fold.feature_selection;
+    const names = (selection.selected_features || []).map((name) => `<li dir="auto">${escapeHtml(name)}</li>`).join("");
+    return `<details><summary>Fold ${escapeHtml(fold.fold)} · ${escapeHtml(selection.method)} · ${escapeHtml(selection.selected_features_total ?? selection.selected_features?.length ?? 0)} selected${selection.selected_features_truncated ? " · first 100 shown" : ""}</summary><ol>${names || "<li>No feature names retained.</li>"}</ol></details>`;
+  }).join("");
+  return `<section class="report-block"><h3>Selected Feature Mapping</h3><p class="muted">Names are from that fold's fitted transformations and selector. The list is bounded to the first 100 names per fold.</p>${visible}${folds.length > visible.length ? `<p class="muted">Showing 12 of ${folds.length} folds.</p>` : ""}</section>`;
 }
 
 export function renderForestVisualization(artifact, context, algorithmId, treeSvgBuilder) {
@@ -635,7 +840,7 @@ function renderForestSection(algorithmId, visualization, treeSvgBuilder) {
   const content = current?.error
     ? `<p class="notice">${escapeHtml(current.error)}</p>`
     : renderForestVisualization(artifact, selectedContext, algorithmId, treeSvgBuilder);
-  return `<section class="report-block tree-block forest-report" data-forest-section="${escapeHtml(algorithmId)}">
+  return `<section class="report-block tree-block forest-report" data-forest-section="${escapeHtml(algorithmId)}" data-tree-algorithm="${escapeHtml(algorithmId)}">
     <h3>Random Forest Explorer</h3>
     <div class="forest-selectors screen-only">
       <label>Fitted forest context<select data-forest-context="${escapeHtml(algorithmId)}"${contexts.length < 2 ? " disabled" : ""}>${options}</select></label>
@@ -647,21 +852,27 @@ function renderForestSection(algorithmId, visualization, treeSvgBuilder) {
 
 function renderAlgorithm(model, index, task, metadata, visualizations, treeSvgBuilder) {
   const algorithmId = getAlgorithm(model, index);
-  const id = safeId(algorithmId, index);
+  const artifactKey = getArtifactKey(model, index);
+  const id = safeId(artifactKey, index);
   const status = model.status || "Unavailable";
   const details = model.details || {};
   const metrics = model.metrics || {};
   const isTree = TREE_ALGORITHMS.has(algorithmId);
   const isForest = algorithmId.startsWith("random_forest_");
-  const visualization = visualizations[algorithmId] || {};
+  const visualization = visualizations[artifactKey] || {};
   const evaluationMethod = metadata.result?.evaluation_method || metadata.configuration?.evaluation_method;
   const foldBlock = model.repeat_results?.length
     ? renderRepeatResults(model.repeat_results, task)
     : `<section class="report-block"><h3>${evaluationMethod === "holdout" ? "Holdout Results" : "Individual Fold Results"}</h3>
       ${renderFoldResults(model.fold_results, task, evaluationMethod === "holdout")}</section>`;
+  const foldDistributionBlock = evaluationMethod === "holdout" || model.repeat_results?.length
+    ? ""
+    : renderFoldScoreDistribution(model.fold_results, task);
   const treeBlock = !isTree ? "" : isForest
-    ? renderForestSection(algorithmId, visualization, treeSvgBuilder)
-    : renderDecisionTrees(algorithmId, visualization, treeSvgBuilder);
+    ? renderForestSection(artifactKey, visualization, treeSvgBuilder)
+    : renderDecisionTrees(artifactKey, visualization, treeSvgBuilder);
+  const explainabilityBlock = renderModelExplanations(model.explainability);
+  const selectedFeatureBlock = renderSelectedFeatureMapping(model);
   const classificationBlock = task === "classification"
     ? `${renderConfusionMatrix(details)}${model.repeat_results?.length ? "" : renderPerClass(details)}${renderRocSection(model, task)}${renderPredictionDetails(model, algorithmId)}`
     : renderRegressionCharts(model, task);
@@ -684,7 +895,10 @@ function renderAlgorithm(model, index, task, metadata, visualizations, treeSvgBu
     ${timeBlock}
     ${classificationBlock}
     ${foldBlock}
+    ${foldDistributionBlock}
     ${treeBlock}
+    ${explainabilityBlock}
+    ${selectedFeatureBlock}
   </section>`;
 }
 

@@ -1,0 +1,23 @@
+"""Native scikit-learn Truncated SVD estimator adapter."""
+import inspect
+from sklearn.decomposition import TruncatedSVD
+
+ALGORITHM = {
+    "id": "truncated_svd",
+    "name": "Truncated SVD",
+    "description": "Native scikit-learn dimensionality reduction estimator.",
+    "learning_paradigm": "unsupervised",
+    "task_type": "dimensionality_reduction",
+    "built_in": True,
+    "default_parameters": {'n_components': 2, 'random_state': 42},
+    "parameter_schema": {
+        'n_components': {"type": 'integer'},
+        'random_state': {"type": 'integer'},
+    },
+}
+
+
+def create_estimator(parameters=None):
+    supplied = dict(parameters or {})
+    accepted = inspect.signature(TruncatedSVD.__init__).parameters
+    return TruncatedSVD(**{key: value for key, value in supplied.items() if key in accepted})

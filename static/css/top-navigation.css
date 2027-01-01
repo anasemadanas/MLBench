@@ -1,0 +1,17 @@
+#mlbenchTopNav{position:sticky;top:0;z-index:60;background:rgba(2,6,23,.96);border-bottom:1px solid #1e293b;backdrop-filter:blur(12px);color:#cbd5e1}
+.mlbench-nav-inner{max-width:80rem;min-height:3.3rem;margin:auto;padding:.4rem 1rem;display:flex;align-items:center;justify-content:flex-start;gap:.25rem;flex-wrap:wrap}
+.mlbench-brand,.mlbench-nav-group>summary{display:block;border-radius:.55rem;padding:.48rem .68rem;color:#cbd5e1;text-decoration:none;font-size:.82rem;font-weight:650;white-space:nowrap;cursor:pointer;list-style:none}
+.mlbench-brand{margin-right:.5rem;color:#f8fafc;font-size:.95rem;font-weight:800}
+.mlbench-nav-group{position:relative}
+.mlbench-nav-group>summary::-webkit-details-marker{display:none}
+.mlbench-nav-group>summary::after{content:"⌄";margin-left:.4rem;color:#64748b}
+.mlbench-nav-group[open]>summary,.mlbench-nav-group>summary:hover,.mlbench-brand:hover{background:#172235;color:#fff}
+.mlbench-nav-menu{position:absolute;top:calc(100% + .15rem);left:0;z-index:61;min-width:13rem;padding:.35rem;background:#0f172a;border:1px solid #334155;border-radius:.7rem;box-shadow:0 12px 26px #0008}
+.mlbench-nav-menu a,.mlbench-nav-menu button{display:block;width:100%;border:0;border-radius:.45rem;padding:.48rem .6rem;background:transparent;color:#cbd5e1;text-align:left;text-decoration:none;font:inherit;font-size:.8rem;white-space:nowrap;cursor:pointer}
+.mlbench-nav-menu a:hover,.mlbench-nav-menu button:hover,.mlbench-nav-menu [aria-current=page]{background:#172235;color:#7dd3fc}
+.mlbench-nav-menu [aria-current=page]{font-weight:700}
+.mlbench-nav-menu button:disabled{opacity:.65;cursor:wait}
+.mlbench-theme-control{display:flex;align-items:center;gap:.35rem;margin-left:auto;padding:.2rem .35rem;color:#cbd5e1;font-size:.7rem;white-space:nowrap}.mlbench-theme-control select{min-height:2.2rem;padding:.35rem .5rem;border:1px solid #334155;border-radius:.5rem;background:#0f172a;color:#e2e8f0;font:inherit}.mlbench-theme-control:focus-within{outline:2px solid #38bdf8;outline-offset:2px;border-radius:.5rem}
+#mlbenchTopNav :focus-visible{outline:2px solid #38bdf8;outline-offset:2px}
+body>nav[hidden]{display:none!important}
+@media(max-width:640px){.mlbench-nav-inner{gap:.05rem;padding:.35rem .5rem}.mlbench-brand,.mlbench-nav-group>summary{padding:.42rem .5rem;font-size:.76rem}.mlbench-nav-group{position:static}.mlbench-nav-menu{position:relative;top:auto;left:auto;min-width:0;margin:.1rem .35rem .3rem}.mlbench-nav-menu a,.mlbench-nav-menu button{white-space:normal}.mlbench-account{margin-left:0}.mlbench-theme-control{margin-left:auto}.mlbench-theme-control>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}

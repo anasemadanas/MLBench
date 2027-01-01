@@ -1,4 +1,5 @@
 import time
+import uuid
 
 import numpy as np
 import pandas as pd
@@ -6,14 +7,19 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import accuracy_score
 from sklearn.model_selection import train_test_split
 
+from core.common.resource_limits import bound_estimator_jobs
+from core.common.optimization import validate_non_supervised_resource_work
 from core.common.preprocessing import numeric_feature_matrix
 from core.common.random_state import read_random_state
-from core.discovery import load_algorithm
+from core.discovery import discover, load_algorithm
 from core.result_schema import common_result, failed_result, run_result
+from core.configuration_instances import annotate_configuration, configuration_plan
 from core.parameter_validation import validate_algorithm_parameters
+from core.model_inspection import retain_fitted
+from core.background_jobs import progress as job_progress
 
 
-def run_self_supervised(frame, config, evaluation_frame=None):
+def run_self_supervised(frame, config, evaluation_frame=None, artifact_owner=None):
     if not isinstance(config, dict):
         raise ValueError("Self-supervised configuration must be a JSON object.")
     algorithm_ids = config.get("algorithms")
@@ -25,9 +31,25 @@ def run_self_supervised(frame, config, evaluation_frame=None):
     if len(set(feature_columns)) != len(feature_columns):
         raise ValueError("Pretraining feature columns must be unique.")
 
-    matrix, preprocessor = numeric_feature_matrix(frame, feature_columns)
+    preprocessing_options = config.get("preprocessing") or {}
+    if not isinstance(preprocessing_options, dict):
+        raise ValueError("preprocessing must be an object.")
+    matrix, preprocessor = numeric_feature_matrix(frame, feature_columns, options=preprocessing_options)
     if len(matrix) < 2:
         raise ValueError("Self-supervised pretraining requires at least two rows.")
+    metadata_by_id = {item["id"]: item for item in discover()["algorithms"]}
+    plan = configuration_plan(config, algorithm_ids)
+    workload_metadata = dict(metadata_by_id)
+    workload_parameters = {}
+    for item in plan:
+        if item["algorithm_id"] in metadata_by_id:
+            workload_metadata[item["instance_id"]] = metadata_by_id[item["algorithm_id"]]
+            workload_parameters[item["instance_id"]] = item["parameters"]
+    planned_supported = [item for item in plan if item["algorithm_id"] in metadata_by_id]
+    validate_non_supervised_resource_work(
+        [item["instance_id"] for item in planned_supported], workload_metadata, workload_parameters,
+        matrix.shape[0], matrix.shape[1], "self_supervised",
+    )
 
     eval_target = config.get("evaluation_target")
     eval_features = config.get("evaluation_feature_columns") or feature_columns
@@ -51,11 +73,13 @@ def run_self_supervised(frame, config, evaluation_frame=None):
             raise ValueError("Downstream evaluation requires at least four labeled samples across two classes.")
 
     seed = read_random_state(config)
-    params_by_id = config.get("algorithm_params") or {}
     models = []
-    for algorithm_id in algorithm_ids:
+    run_id = uuid.uuid4().hex
+    for algorithm_index, item in enumerate(plan, 1):
+        algorithm_id = item["algorithm_id"]
+        job_progress(f"Pretraining {algorithm_id}", algorithm_index - 1, len(plan))
         started = time.perf_counter()
-        params = dict(params_by_id.get(algorithm_id) or {})
+        params = dict(item["parameters"])
         try:
             metadata, module = load_algorithm(algorithm_id)
             if metadata["learning_paradigm"] != "self_supervised":
@@ -73,7 +97,13 @@ def run_self_supervised(frame, config, evaluation_frame=None):
                 raise ValueError("Self-supervised algorithm instance must implement fit(X) and transform(X).")
 
             # Only unlabeled pretraining features enter this call.
+            bound_estimator_jobs(algorithm)
+            job_progress(f"Pretraining {algorithm_id}")
             algorithm.fit(matrix)
+            job_progress(f"Pretraining complete for {algorithm_id}")
+            retain_fitted(run_id, item["instance_id"], algorithm, feature_names=feature_columns,
+                          owner=artifact_owner, provenance=metadata.get("implementation_metadata"),
+                          source="self-supervised fitted representation model")
             embeddings = np.asarray(algorithm.transform(matrix), dtype=float)
             if embeddings.ndim != 2 or embeddings.shape[0] != len(matrix) or not np.isfinite(embeddings).all():
                 raise ValueError("Self-supervised transform must return a finite 2D embedding for each input row.")
@@ -130,22 +160,24 @@ def run_self_supervised(frame, config, evaluation_frame=None):
                 },
                 "downstream_evaluation": downstream,
             }
-            models.append(common_result(
+            models.append(annotate_configuration(common_result(
                 "self_supervised", metadata["task_type"], algorithm_id, metadata["name"],
                 "success", time.perf_counter() - started,
                 {"algorithm_params": params, "random_state": seed},
                 {"pretraining": pretraining_metrics,
                  "downstream": downstream["metrics"] if downstream else None},
                 details,
-            ))
+            ), item, metadata["name"]))
+            job_progress(f"Completed {algorithm_id}", algorithm_index, len(plan))
         except Exception as exc:
-            models.append(failed_result(
+            models.append(annotate_configuration(failed_result(
                 "self_supervised", "representation_learning", algorithm_id,
                 time.perf_counter() - started,
                 {"algorithm_params": params, "random_state": seed}, exc,
-            ))
+            ), item, metadata_by_id.get(algorithm_id, {}).get("name", algorithm_id)))
     return run_result(
         "self_supervised", "representation_learning", config, models,
+        run_id=run_id,
         pretraining_samples=int(len(matrix)),
         downstream_evaluation=evaluation_frame is not None,
     )

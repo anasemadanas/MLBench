@@ -1,3 +1,4 @@
+import inspect
 from sklearn.cluster import DBSCAN
 
 ALGORITHM = {
@@ -18,5 +19,7 @@ ALGORITHM = {
 
 def create_estimator(parameters=None):
     parameters = dict(parameters or {})
-    return DBSCAN(eps=float(parameters.get("eps", 0.5)),
-                  min_samples=int(parameters.get("min_samples", 5)))
+    parameters["eps"] = float(parameters.get("eps", 0.5))
+    parameters["min_samples"] = int(parameters.get("min_samples", 5))
+    accepted = inspect.signature(DBSCAN.__init__).parameters
+    return DBSCAN(**{key: value for key, value in parameters.items() if key in accepted})

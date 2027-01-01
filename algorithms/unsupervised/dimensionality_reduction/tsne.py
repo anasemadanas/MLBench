@@ -1,3 +1,4 @@
+import inspect
 from sklearn.manifold import TSNE
 
 ALGORITHM = {
@@ -24,7 +25,10 @@ ALGORITHM = {
 
 def create_estimator(parameters=None):
     parameters = dict(parameters or {})
-    perplexity = float(parameters.get("perplexity", 30))
-    n_components = int(parameters.get("n_components", 2))
-    return TSNE(n_components=n_components, perplexity=perplexity,
-                random_state=int(parameters.get("random_state", 42)))
+    parameters["perplexity"] = float(parameters.get("perplexity", 30))
+    parameters["n_components"] = int(parameters.get("n_components", 2))
+    learning_rate = parameters.get("learning_rate", "auto")
+    if isinstance(learning_rate, str) and learning_rate != "auto":
+        parameters["learning_rate"] = float(learning_rate)
+    accepted = inspect.signature(TSNE.__init__).parameters
+    return TSNE(**{key: value for key, value in parameters.items() if key in accepted})

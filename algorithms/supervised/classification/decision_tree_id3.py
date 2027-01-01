@@ -2,12 +2,12 @@ from algorithms.supervised.classification.decision_tree_clf import create_model 
 
 ALGORITHM = {
     "id": "decision_tree_id3",
-    "name": "Decision Tree (Entropy criterion; sklearn)",
+    "name": "CART Decision Tree Classifier (entropy; legacy alias)",
     "family_id": "decision_tree",
     "family_name": "Decision Tree",
     "variant_id": "entropy_sklearn",
-    "variant_name": "Entropy (scikit-learn)",
-    "description": "Decision tree classifier using entropy.",
+    "variant_name": "Entropy (legacy alias)",
+    "description": "Compatibility alias for scikit-learn DecisionTreeClassifier configured with entropy; this is not ID3.",
     "learning_paradigm": "supervised",
     "task_type": "classification",
     "default_parameters": {},

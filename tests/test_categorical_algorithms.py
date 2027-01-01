@@ -32,6 +32,7 @@ class CategoricalNaiveBayesTests(unittest.TestCase):
         X = pd.DataFrame({"token": ["x", "x", "y"]})
         y = ["N", "N", "Y"]
         model = CategoricalNaiveBayes(alpha=1.0).fit(X, y)
+        self.assertEqual(model.display_name, "Custom Categorical Naive Bayes")
         probabilities = model.predict_proba(pd.DataFrame({"token": ["x", "unseen"]}))
         self.assertTrue(np.isfinite(probabilities).all())
         self.assertTrue(np.allclose(probabilities.sum(axis=1), 1))

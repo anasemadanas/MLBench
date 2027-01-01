@@ -1,4 +1,4 @@
-"""Categorical Naive Bayes with configurable Laplace smoothing."""
+"""Custom categorical Naive Bayes with configurable additive smoothing."""
 
 from collections import Counter
 
@@ -10,12 +10,12 @@ from core.common.categories import categorical_key
 
 ALGORITHM = {
     "id": "categorical_naive_bayes",
-    "name": "Categorical Naive Bayes (Laplace)",
+    "name": "Custom Categorical Naive Bayes",
     "family_id": "naive_bayes",
     "family_name": "Naive Bayes",
     "variant_id": "categorical_laplace",
-    "variant_name": "Categorical (Laplace)",
-    "description": "Categorical Naive Bayes with configurable Laplace smoothing.",
+    "variant_name": "Custom Categorical",
+    "description": "Custom categorical Naive Bayes with additive smoothing parameter alpha (default 1.0).",
     "learning_paradigm": "supervised",
     "task_type": "classification",
     "default_parameters": {"alpha": 1.0},
@@ -41,7 +41,7 @@ class CategoricalNaiveBayes(ClassifierMixin, BaseEstimator):
     """
 
     input_mode = "categorical_frame"
-    display_name = "Categorical Naive Bayes (Orange Laplace)"
+    display_name = "Custom Categorical Naive Bayes"
 
     def __init__(self, alpha=1.0):
         self.alpha = alpha

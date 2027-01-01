@@ -19,6 +19,13 @@ ALGORITHM = {
 
 def create_estimator(parameters=None):
     parameters = dict(parameters or {})
-    base = RandomForestClassifier(n_estimators=100, random_state=int(parameters.get("random_state", 42)))
+    base = RandomForestClassifier(
+        n_estimators=int(parameters.get("base_n_estimators", 100)),
+        max_features=parameters.get("base_max_features", "sqrt"),
+        random_state=int(parameters.get("random_state", 42)),
+        n_jobs=1,
+    )
     return SelfTrainingClassifier(base, threshold=float(parameters.get("threshold", 0.75)),
-                                  max_iter=int(parameters.get("max_iter", 10)))
+                                  max_iter=int(parameters.get("max_iter", 10)),
+                                  criterion=parameters.get("criterion", "threshold"),
+                                  k_best=int(parameters.get("k_best", 10)))

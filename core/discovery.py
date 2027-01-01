@@ -1,13 +1,19 @@
 import ast
 import copy
+import importlib
+import importlib.metadata
 import importlib.util
+import inspect
 import math
 import re
 import sys
 from threading import RLock
 from pathlib import Path
 
+from core.algorithm_provenance import ALGORITHM_IMPLEMENTATIONS
 from core.parameter_validation import validate_algorithm_parameters
+from core.parameter_catalog import apply_parameter_catalog
+from core.common.cost_metadata import cost_metadata, variant_cost_metadata
 
 ROOT = Path(__file__).resolve().parent.parent
 ALGORITHM_ROOT = ROOT / "algorithms"
@@ -15,15 +21,79 @@ ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 
 PARADIGMS = {
     "supervised": {"classification", "regression"},
-    "unsupervised": {"clustering", "dimensionality_reduction"},
+    "unsupervised": {"clustering", "dimensionality_reduction", "anomaly_detection"},
     "semi_supervised": {"classification"},
     "self_supervised": {"contrastive_learning", "masked_prediction", "reconstruction", "representation_learning"},
     "reinforcement": {"value_based"},
 }
 _DISCOVERY_CACHE = None
 _DISCOVERY_LOCK = RLock()
-_PARAMETER_TYPES = {"integer", "number", "string", "checkbox"}
-_PARAMETER_CONTEXT_LIMITS = {"training_samples", "samples", "features"}
+_PARAMETER_TYPES = {"integer", "number", "string", "integer_or_auto", "count_fraction", "checkbox", "json", "choice_list"}
+_PARAMETER_CONTEXT_LIMITS = {"training_samples", "samples", "features", "classes_minus_one"}
+
+# Central family metadata for supervised estimators. Solver, loss, kernel, and
+# criterion choices remain Configure modes on their existing registry IDs.
+SUPERVISED_FAMILIES = {
+    "adaboost_clf": ("boosting", "Bagging and Boosting"), "adaboost_reg": ("boosting", "Bagging and Boosting"),
+    "bagging_clf": ("boosting", "Bagging and Boosting"), "bagging_reg": ("boosting", "Bagging and Boosting"),
+    "bernoulli_nb": ("naive_bayes", "Naive Bayes"), "categorical_naive_bayes": ("naive_bayes", "Naive Bayes"),
+    "categorical_nb": ("naive_bayes", "Naive Bayes"), "complement_nb": ("naive_bayes", "Naive Bayes"),
+    "bayesian_ridge": ("linear_regularized", "Linear and Regularized Models"),
+    "decision_tree_reg": ("decision_tree", "Decision Tree"),
+    "categorical_id3": ("decision_tree", "Decision Tree"), "decision_tree_clf": ("decision_tree", "Decision Tree"),
+    "dummy_clf": ("dummy", "Dummy Estimators"), "dummy_reg": ("dummy", "Dummy Estimators"),
+    "elastic_net": ("linear_regularized", "Linear and Regularized Models"),
+    "extra_tree_clf": ("forests", "Forests and Randomized Trees"), "extra_tree_reg": ("forests", "Forests and Randomized Trees"),
+    "extra_trees_clf": ("forests", "Forests and Randomized Trees"), "extra_trees_reg": ("forests", "Forests and Randomized Trees"),
+    "gamma_reg": ("generalized_linear", "Generalized Linear Models"),
+    "gaussian_process_clf": ("gaussian_process", "Gaussian Processes"), "gaussian_process_reg": ("gaussian_process", "Gaussian Processes"),
+    "gradient_boosting_clf": ("boosting", "Bagging and Boosting"), "gradient_boosting_reg": ("boosting", "Bagging and Boosting"),
+    "hist_gradient_boosting_clf": ("boosting", "Bagging and Boosting"), "hist_gradient_boosting_reg": ("boosting", "Bagging and Boosting"),
+    "huber_reg": ("robust_regression", "Robust Regression"),
+    "knn": ("nearest_neighbors", "Nearest Neighbors"), "knn_reg": ("nearest_neighbors", "Nearest Neighbors"),
+    "lasso": ("linear_regularized", "Linear and Regularized Models"),
+    "lda": ("discriminant", "Discriminant Analysis"), "qda": ("discriminant", "Discriminant Analysis"),
+    "linear_regression": ("linear_regularized", "Linear and Regularized Models"),
+    "linear_svc": ("support_vector", "Support Vector Machines"), "linear_svr": ("support_vector", "Support Vector Machines"),
+    "logistic_regression": ("linear_regularized", "Linear and Regularized Models"),
+    "mlp_clf": ("neural_network", "Neural Networks"), "mlp_reg": ("neural_network", "Neural Networks"),
+    "multinomial_nb": ("naive_bayes", "Naive Bayes"), "naive_bayes": ("naive_bayes", "Naive Bayes"),
+    "nearest_centroid": ("nearest_neighbors", "Nearest Neighbors"),
+    "nu_svc": ("support_vector", "Support Vector Machines"), "nu_svr": ("support_vector", "Support Vector Machines"),
+    "perceptron": ("linear_regularized", "Linear and Regularized Models"),
+    "poisson_reg": ("generalized_linear", "Generalized Linear Models"),
+    "polynomial_reg": ("linear_regularized", "Linear and Regularized Models"),
+    "quantile_reg": ("quantile_regression", "Quantile Regression"),
+    "radius_neighbors_clf": ("nearest_neighbors", "Nearest Neighbors"), "radius_neighbors_reg": ("nearest_neighbors", "Nearest Neighbors"),
+    "random_forest_clf": ("forests", "Forests and Randomized Trees"), "random_forest_reg": ("forests", "Forests and Randomized Trees"),
+    "ransac_reg": ("robust_regression", "Robust Regression"), "theil_sen_reg": ("robust_regression", "Robust Regression"),
+    "ridge_regression": ("linear_regularized", "Linear and Regularized Models"),
+    "sgd_clf": ("linear_regularized", "Linear and Regularized Models"), "sgd_reg": ("linear_regularized", "Linear and Regularized Models"),
+    "stacking_clf": ("voting_stacking", "Voting and Stacking"), "stacking_reg": ("voting_stacking", "Voting and Stacking"),
+    "ridge_classifier": ("linear_regularized", "Linear and Regularized Models"),
+    "ridge_classifier_cv": ("linear_regularized", "Linear and Regularized Models"),
+    "pls_regression": ("latent_variable_regression", "Latent-variable Regression"),
+    "ard_regression": ("bayesian_regression", "Bayesian Regression"),
+    "isotonic_reg": ("monotonic_regression", "Monotonic Regression"),
+    "orthogonal_matching_pursuit": ("sparse_regression", "Sparse Regression"),
+    "orthogonal_matching_pursuit_cv": ("sparse_regression", "Sparse Regression"),
+    "svm": ("support_vector", "Support Vector Machines"), "svr": ("support_vector", "Support Vector Machines"),
+    "tweedie_reg": ("generalized_linear", "Generalized Linear Models"),
+    "voting_clf": ("voting_stacking", "Voting and Stacking"), "voting_reg": ("voting_stacking", "Voting and Stacking"),
+}
+
+UNSUPERVISED_FAMILIES = {
+    "affinity_propagation": ("exemplar", "Exemplar Clustering"),
+    "factor_analysis": ("factor", "Latent Factor Models"),
+    "gaussian_random_projection": ("random_projection", "Random Projection"),
+    "sparse_random_projection": ("random_projection", "Random Projection"),
+    "dictionary_learning": ("dictionary", "Dictionary Learning"),
+    "minibatch_dictionary_learning": ("dictionary", "Dictionary Learning"),
+    "isomap": ("manifold", "Manifold Embedding"),
+    "locally_linear_embedding": ("manifold", "Manifold Embedding"),
+    "elliptic_envelope": ("statistical_anomaly", "Statistical Anomaly Detection"),
+    "sgd_one_class_svm": ("margin_anomaly", "Margin-based Anomaly Detection"),
+}
 
 
 def _literal_metadata(source):
@@ -45,6 +115,7 @@ def validate_module(source, expected_paradigm=None, expected_task=None):
     metadata = _literal_metadata(source)
     if not isinstance(metadata, dict):
         raise ValueError("Algorithm must declare a literal ALGORITHM dictionary.")
+    metadata = apply_parameter_catalog(metadata)
     required = {"id", "name", "description", "learning_paradigm", "task_type", "default_parameters"}
     missing = required - set(metadata)
     if missing:
@@ -141,16 +212,47 @@ def validate_module(source, expected_paradigm=None, expected_task=None):
                     or not math.isfinite(schema["maximum"])
                 )
             ))
+            or ("fraction_minimum" in schema and (
+                isinstance(schema["fraction_minimum"], bool)
+                or not isinstance(schema["fraction_minimum"], (int, float))
+                or not math.isfinite(schema["fraction_minimum"])
+            ))
+            or ("fraction_maximum" in schema and (
+                isinstance(schema["fraction_maximum"], bool)
+                or not isinstance(schema["fraction_maximum"], (int, float))
+                or not math.isfinite(schema["fraction_maximum"])
+            ))
+            or ("fraction_exclusive_minimum" in schema and not isinstance(schema["fraction_exclusive_minimum"], bool))
             or ("options" in schema and (
                 not isinstance(schema["options"], list)
                 or not schema["options"]
                 or any(
-                    not _parameter_value_matches_type(option, parameter_type)
+                    not _parameter_value_matches_type(option, "string" if parameter_type == "choice_list" else parameter_type)
                     for option in schema["options"]
                 )
                 or len({(type(option), repr(option)) for option in schema["options"]}) != len(schema["options"])
             ))
             or ("required" in schema and not isinstance(schema["required"], bool))
+            or (parameter_type == "choice_list" and (
+                not isinstance(schema.get("minimum_items"), int)
+                or isinstance(schema.get("minimum_items"), bool)
+                or not isinstance(schema.get("maximum_items"), int)
+                or isinstance(schema.get("maximum_items"), bool)
+                or schema["minimum_items"] < 1
+                or schema["maximum_items"] < schema["minimum_items"]
+                or not isinstance(schema.get("options"), list)
+                or schema["maximum_items"] > len(schema["options"])
+                or not isinstance(parameters.get(name), list)
+                or len(parameters[name]) < schema["minimum_items"]
+                or len(parameters[name]) > schema["maximum_items"]
+                or len(set(parameters[name])) != len(parameters[name])
+                or any(item not in schema["options"] for item in parameters[name])
+                or ("option_labels" in schema and (
+                    not isinstance(schema["option_labels"], dict)
+                    or any(key not in schema["options"] or not isinstance(label, str)
+                           for key, label in schema["option_labels"].items())
+                ))
+            ))
             or ("exclusive_minimum" in schema and not isinstance(schema["exclusive_minimum"], bool))
             or ("exclusive_maximum" in schema and not isinstance(schema["exclusive_maximum"], bool))
             or ("step" in schema and (
@@ -158,6 +260,25 @@ def validate_module(source, expected_paradigm=None, expected_task=None):
                 or not isinstance(schema["step"], (int, float))
                 or not math.isfinite(schema["step"])
                 or schema["step"] <= 0
+            ))
+            or ("requires" in schema and (
+                not isinstance(schema["requires"], dict)
+                or not schema["requires"]
+                or any(
+                    not isinstance(controller, str)
+                    or controller not in parameters
+                    or not isinstance(choices, list)
+                    or not choices
+                    for controller, choices in schema["requires"].items()
+                )
+            ))
+            or ("requires_any" in schema and (
+                not isinstance(schema["requires_any"], dict)
+                or not schema["requires_any"]
+                or any(not isinstance(controller, str) or controller not in parameters
+                       or not isinstance(choices, list) or not choices
+                       or any(not isinstance(choice, str) for choice in choices)
+                       for controller, choices in schema["requires_any"].items())
             ))
         ):
             raise ValueError(f"Invalid parameter_schema entry: {name}.")
@@ -181,9 +302,27 @@ def validate_module(source, expected_paradigm=None, expected_task=None):
                 raise ValueError(f"Invalid parameter_schema range for {name}.")
             if not schema.get("exclusive_minimum") and schema["minimum"] > schema["maximum"]:
                 raise ValueError(f"Invalid parameter_schema range for {name}.")
-        if "options" in schema and name in metadata["default_parameters"]:
+        if schema.get("type") == "choice_list" and name in parameters:
+            default_choices = parameters[name]
+            if (len(default_choices) < schema["minimum_items"]
+                    or len(default_choices) > schema["maximum_items"]
+                    or len(set(default_choices)) != len(default_choices)):
+                raise ValueError(f"Default parameter '{name}' has an invalid number of choices.")
+        elif "options" in schema and name in metadata["default_parameters"]:
             if metadata["default_parameters"][name] not in schema["options"]:
                 raise ValueError(f"Default parameter '{name}' is not one of its declared options.")
+        if "requires" in schema:
+            for controller, choices in schema["requires"].items():
+                controller_default = parameters.get(controller)
+                if any(type(choice) is not type(controller_default) for choice in choices):
+                    raise ValueError(f"Invalid parameter dependency for {name}.")
+        if "requires_any" in schema:
+            for controller, choices in schema["requires_any"].items():
+                if schema.get("type") != "integer" or not all(isinstance(choice, str) for choice in choices):
+                    raise ValueError(f"Invalid any-of parameter dependency for {name}.")
+        if schema.get("type") == "choice_list" and name in parameters:
+            if any(item not in schema["options"] for item in parameters[name]):
+                raise ValueError(f"Default parameter '{name}' contains an unsupported choice.")
     try:
         validate_algorithm_parameters(metadata, {}, validate_required=False)
     except ValueError as exc:
@@ -214,7 +353,10 @@ def validate_module(source, expected_paradigm=None, expected_task=None):
             raise ValueError("Self-supervised modules must define create_algorithm(parameters).")
     elif paradigm == "supervised":
         tree = ast.parse(source)
-        expected_factory = "create_model" if metadata.get("built_in") else "create_estimator"
+        if metadata.get("preprocessing_mode") == "stacking":
+            expected_factory = "create_model_with_context"
+        else:
+            expected_factory = "create_model" if metadata.get("built_in") else "create_estimator"
         if not any(isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
                    and node.name == expected_factory for node in tree.body):
             raise ValueError(f"Supervised modules must define {expected_factory}(parameters).")
@@ -259,6 +401,8 @@ def _validate_self_supervised_factory(path, metadata):
 
 
 def _parameter_value_matches_type(value, parameter_type):
+    if parameter_type == "choice_list":
+        return isinstance(value, str)
     if parameter_type == "integer":
         return isinstance(value, int) and not isinstance(value, bool)
     if parameter_type == "number":
@@ -269,8 +413,29 @@ def _parameter_value_matches_type(value, parameter_type):
         )
     if parameter_type == "string":
         return isinstance(value, str)
+    if parameter_type == "integer_or_auto":
+        return (isinstance(value, int) and not isinstance(value, bool)) or value == "auto"
+    if parameter_type == "count_fraction":
+        return value is None or (
+            isinstance(value, (int, float)) and not isinstance(value, bool)
+            and math.isfinite(value)
+        ) or isinstance(value, str)
     if parameter_type == "checkbox":
         return isinstance(value, bool)
+    if parameter_type == "json":
+        return value is None or isinstance(value, str) or (
+            isinstance(value, (int, float))
+            and math.isfinite(value)
+        ) or (
+            isinstance(value, list)
+            and bool(value)
+            and all(
+                isinstance(item, (int, float))
+                and not isinstance(item, bool)
+                and math.isfinite(item)
+                for item in value
+            )
+        )
     return False
 
 
@@ -290,6 +455,7 @@ def discover(refresh=False):
 
 
 def _scan_discovery():
+    installed_versions = _installed_library_versions()
     found = []
     diagnostics = []
     seen = set()
@@ -318,6 +484,16 @@ def _scan_discovery():
     for _, _, paradigm, task_type, path, source in sorted(candidates):
         try:
             metadata = validate_module(source, paradigm, task_type)
+            if paradigm == "supervised" and metadata["id"] in SUPERVISED_FAMILIES:
+                family_id, family_name = SUPERVISED_FAMILIES[metadata["id"]]
+                metadata["family_id"] = family_id
+                metadata["family_name"] = family_name
+                metadata.setdefault("variant_id", metadata["id"])
+            elif paradigm == "unsupervised" and metadata["id"] in UNSUPERVISED_FAMILIES:
+                family_id, family_name = UNSUPERVISED_FAMILIES[metadata["id"]]
+                metadata["family_id"] = family_id
+                metadata["family_name"] = family_name
+                metadata.setdefault("variant_id", metadata["id"])
             algorithm_id = metadata["id"]
             if algorithm_id in seen:
                 raise ValueError(f"Duplicate algorithm ID: {algorithm_id}")
@@ -341,6 +517,13 @@ def _scan_discovery():
                 seen_variants.add(variant_key)
                 family_names[family_key] = family_name
             implementation_status = metadata.get("implementation_status", "implemented")
+            algorithm_cost = cost_metadata(algorithm_id)
+            algorithm_cost["variant_options"] = [
+                variant_cost_metadata(algorithm_id, parameter, value, algorithm_cost)
+                for parameter, schema in metadata.get("parameter_schema", {}).items()
+                if isinstance(schema, dict) and isinstance(schema.get("options"), list)
+                for value in schema["options"]
+            ]
             found.append({
                 **metadata,
                 "id": algorithm_id,
@@ -355,6 +538,7 @@ def _scan_discovery():
                 ),
                 "parameters": metadata.get("parameters", metadata["default_parameters"]),
                 "parameter_schema": metadata.get("parameter_schema", {}),
+                "implementation_metadata": _implementation_metadata(algorithm_id, installed_versions),
                 "supported_tasks": metadata.get(
                     "supported_tasks",
                     metadata.get("supported_task_types", [metadata["task_type"]]),
@@ -362,6 +546,7 @@ def _scan_discovery():
                 "category": metadata.get("category", task_type),
                 "supported_task_types": metadata.get("supported_task_types", [task_type]),
                 "required_parameters": metadata.get("required_parameters", []),
+                "cost_metadata": algorithm_cost,
                 "origin": "built-in" if metadata.get("built_in") else "external",
                 "path": str(path),
                 "status": "enabled" if implementation_status == "implemented" else "unavailable",
@@ -405,7 +590,117 @@ def _scan_discovery():
         "algorithms": found,
         "families": list(families.values()),
         "diagnostics": diagnostics,
+        "installed_versions": installed_versions,
     }
+
+
+def _installed_library_versions():
+    """Report installed distributions without importing optional ML backends."""
+    distributions = {
+        "scikit-learn": "scikit-learn",
+        "NumPy": "numpy",
+        "pandas": "pandas",
+        "SciPy": "scipy",
+        "XGBoost": "xgboost",
+        "LightGBM": "lightgbm",
+        "CatBoost": "catboost",
+        "imbalanced-learn": "imbalanced-learn",
+        "PyOD": "pyod",
+        "UMAP-learn": "umap-learn",
+        "scikit-fuzzy": "scikit-fuzzy",
+        "mlxtend": "mlxtend",
+        "pyGAM": "pygam",
+        "NetworkX": "networkx",
+        "River": "river",
+        "PyTorch": "torch",
+        "TensorFlow": "tensorflow",
+        "Stable-Baselines3": "stable-baselines3",
+        "statsmodels": "statsmodels",
+        "pomegranate": "pomegranate",
+        "Keras": "keras",
+        "JAX": "jax",
+        "Transformers": "transformers",
+        "Gymnasium": "gymnasium",
+        "Optuna": "optuna",
+        "SHAP": "shap",
+        "LIME": "lime",
+        "Pillow": "Pillow",
+        "pyspark": "pyspark",
+        "Dask-ML": "dask-ml",
+        "Orange3": "Orange3",
+    }
+    versions = {}
+    for library, distribution in distributions.items():
+        try:
+            versions[library] = importlib.metadata.version(distribution)
+        except importlib.metadata.PackageNotFoundError:
+            versions[library] = None
+    return versions
+
+
+def _implementation_metadata(algorithm_id, installed_versions):
+    metadata = ALGORITHM_IMPLEMENTATIONS.get(algorithm_id)
+    if metadata is None:
+        return None
+    result = dict(metadata)
+    implementation = result.get("implementation", "native")
+    module = result.get("module", "unknown")
+    class_name = result.get("class", "unknown")
+    result["implementation_id"] = f"{implementation}:{module}.{class_name}"
+    declared_libraries = str(result.get("library", "")).lower()
+    result["installed_versions"] = {
+        library: installed_versions[library]
+        for library in installed_versions
+        if library.lower() in declared_libraries
+    }
+    native_defaults, native_status = _native_constructor_defaults(result)
+    result["native_constructor_defaults"] = native_defaults
+    result["native_defaults_status"] = native_status
+    return result
+
+
+def _native_constructor_defaults(implementation):
+    """Describe installed sklearn constructor defaults without changing runtime config."""
+    if implementation.get("implementation") != "native":
+        return {}, "not_applicable_custom_implementation"
+    if implementation.get("library") != "scikit-learn":
+        return {}, "unverified_library_not_introspected"
+    module_name = implementation.get("module")
+    class_name = str(implementation.get("class", "")).split(" (")[0]
+    try:
+        estimator_class = getattr(importlib.import_module(module_name), class_name)
+        parameters = inspect.signature(estimator_class).parameters
+    except (AttributeError, ImportError, TypeError, ValueError):
+        return {}, "unavailable_constructor_signature"
+
+    defaults = {}
+    omitted = []
+    for name, parameter in parameters.items():
+        if parameter.default is inspect.Parameter.empty:
+            continue
+        safe, value = _json_safe_native_default(parameter.default)
+        if safe:
+            defaults[name] = value
+        else:
+            omitted.append(name)
+    status = "verified_with_omissions" if omitted else "verified"
+    return defaults, status
+
+
+def _json_safe_native_default(value):
+    """Keep discovery JSON standards-compliant and avoid exposing arbitrary objects."""
+    if value is None or isinstance(value, (str, bool, int)):
+        return True, value
+    if isinstance(value, float):
+        if math.isfinite(value):
+            return True, value
+        label = "positive_infinity" if value > 0 else "negative_infinity"
+        return True, {"__mlbench_special_value__": label}
+    if isinstance(value, (tuple, list)):
+        converted = [_json_safe_native_default(item) for item in value]
+        if all(safe for safe, _ in converted):
+            return True, [item for _, item in converted]
+    return False, None
 
 
 def load_algorithm(algorithm_id):
@@ -429,6 +724,8 @@ def load_algorithm(algorithm_id):
             "self_supervised": "create_algorithm",
             "reinforcement": "create_agent",
         }.get(metadata["learning_paradigm"], "create_estimator")
+        if metadata["learning_paradigm"] == "supervised" and metadata.get("preprocessing_mode") == "stacking":
+            factory = "create_model_with_context"
         if metadata["learning_paradigm"] == "supervised" and not callable(
             getattr(module, factory, None)
         ):

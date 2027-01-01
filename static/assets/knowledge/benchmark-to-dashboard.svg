@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 230" role="img" aria-labelledby="title desc">
+  <title id="title">Configuration through dashboard</title><desc id="desc">Configure independent variants, review workload warnings, run once, view results on the originating page, then optionally open retained dashboard views.</desc>
+  <rect width="900" height="230" rx="18" fill="#071426"/><g font-family="system-ui,sans-serif" fill="#e2e8f0" text-anchor="middle">
+    <g><rect x="28" y="58" width="185" height="112" rx="14" fill="#10233b" stroke="#38bdf8"/><text x="120" y="96" font-size="18" font-weight="700">Configure</text><text x="120" y="126" font-size="13">Independent variants</text><text x="120" y="149" font-size="12" fill="#94a3b8">Native defaults</text></g>
+    <g><rect x="245" y="58" width="185" height="112" rx="14" fill="#2b210f" stroke="#fbbf24"/><text x="337" y="96" font-size="18" font-weight="700">Review cost</text><text x="337" y="126" font-size="13">Warnings · confirmation</text><text x="337" y="149" font-size="12" fill="#fde68a">Server limits apply</text></g>
+    <g><rect x="462" y="58" width="185" height="112" rx="14" fill="#10233b" stroke="#38bdf8"/><text x="554" y="96" font-size="18" font-weight="700">Run once</text><text x="554" y="126" font-size="13">Progress on source page</text><text x="554" y="149" font-size="12" fill="#94a3b8">No dashboard refit</text></g>
+    <g><rect x="679" y="58" width="193" height="112" rx="14" fill="#10233b" stroke="#4ade80"/><text x="775" y="96" font-size="18" font-weight="700">Inspect results</text><text x="775" y="126" font-size="13">Originating result view</text><text x="775" y="149" font-size="12" fill="#94a3b8">Dashboard is optional</text></g>
+    <g fill="#7dd3fc" font-size="30"><text x="226" y="124">›</text><text x="443" y="124">›</text><text x="660" y="124">›</text></g>
+  </g>
+</svg>

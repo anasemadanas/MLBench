@@ -1,0 +1,3138 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MLBench API",
+    "version": "1.0.0",
+    "description": "Documentation for the implemented MLBench API. The algorithm registry is discovered at runtime; this document does not duplicate it. Resource and ownership checks remain server authoritative. Workload guidance: the default account soft estimator-fit threshold is 5,000 and the hard threshold is 15,000; guest quotas or server configuration may be lower. Confirmation never bypasses the effective hard limit. Read /api/health and /api/algorithms for runtime limits rather than assuming these defaults."
+  },
+  "servers": [
+    {
+      "url": "/",
+      "description": "Current same-origin MLBench server"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health & discovery"
+    },
+    {
+      "name": "Algorithms"
+    },
+    {
+      "name": "Datasets"
+    },
+    {
+      "name": "Learning"
+    },
+    {
+      "name": "Statistics & reports"
+    },
+    {
+      "name": "Background jobs"
+    },
+    {
+      "name": "Models & explainability"
+    },
+    {
+      "name": "Authentication"
+    },
+    {
+      "name": "Administration"
+    }
+  ],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "Health & discovery"
+        ],
+        "summary": "Health and runtime limits",
+        "operationId": "api_health_get",
+        "description": "Returns service health and effective runtime protection settings. Does not start work.",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HealthResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/discovery": {
+      "get": {
+        "tags": [
+          "Health & discovery"
+        ],
+        "summary": "Discover capabilities",
+        "operationId": "api_discovery_get",
+        "description": "Runtime capability metadata for available learning paradigms and application features.",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/algorithms": {
+      "get": {
+        "tags": [
+          "Algorithms"
+        ],
+        "summary": "List algorithm metadata",
+        "operationId": "api_algorithms_get",
+        "description": "Returns registry metadata, parameter schemas, defaults, library identity, and selectable status. This is the canonical source; algorithm entries are not duplicated in this specification.",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlgorithmDiscoveryResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/algorithms/refresh": {
+      "post": {
+        "tags": [
+          "Algorithms"
+        ],
+        "summary": "Refresh algorithm discovery",
+        "operationId": "api_algorithms_refresh_post",
+        "description": "Explicitly refreshes the runtime algorithm metadata cache. Does not train models; no administrator role is required by this route. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AlgorithmDiscoveryResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/me": {
+      "get": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Get current session and CSRF setup",
+        "operationId": "api_auth_me_get",
+        "description": "Returns the current account/guest session metadata and initializes the CSRF cookie used by same-origin mutations.",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/register": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Register an account",
+        "operationId": "api_auth_register_post",
+        "description": "Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/login": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Sign in",
+        "operationId": "api_auth_login_post",
+        "description": "Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/auth/logout": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Sign out",
+        "operationId": "api_auth_logout_post",
+        "description": "Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/auth/password": {
+      "post": {
+        "tags": [
+          "Authentication"
+        ],
+        "summary": "Change password",
+        "operationId": "api_auth_password_post",
+        "description": "Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/admin/users": {
+      "get": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "List account summaries",
+        "operationId": "api_admin_users_get",
+        "description": "Administrator-only account management. Requires an authenticated admin session.",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/admin/users/{user_id}": {
+      "patch": {
+        "tags": [
+          "Administration"
+        ],
+        "summary": "Update account settings",
+        "operationId": "api_admin_users_by_user_id_patch",
+        "description": "Administrator-only operation. Requires CSRF and admin role. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "parameters": [
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/preview": {
+      "post": {
+        "tags": [
+          "Datasets"
+        ],
+        "summary": "Upload supervised dataset and preview",
+        "operationId": "api_preview_post",
+        "description": "Multipart field `dataset`; optional `paradigm` must be `supervised`. Returns an owner-scoped dataset_id. Upload is parsed/stored once for subsequent operations. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/paradigms/{paradigm}/datasets": {
+      "post": {
+        "tags": [
+          "Datasets"
+        ],
+        "summary": "Upload paradigm dataset",
+        "operationId": "api_paradigms_by_paradigm_datasets_post",
+        "description": "Multipart field `dataset`. Supported file-backed paradigms: unsupervised, semi_supervised, self_supervised. Returns owner-scoped dataset_id and bounded preview. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "parameters": [
+          {
+            "name": "paradigm",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "unsupervised",
+                "semi_supervised",
+                "self_supervised"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/paradigms/{paradigm}/datasets/{dataset_id}": {
+      "get": {
+        "tags": [
+          "Datasets"
+        ],
+        "summary": "Read dataset preview or editor data",
+        "operationId": "api_paradigms_by_paradigm_datasets_by_dataset_id_get",
+        "description": "Use `include_data=true` for bounded complete editor data; the server enforces row, column, cell, memory, and response-size limits. This does not substitute preview rows for complete editor data.",
+        "parameters": [
+          {
+            "name": "paradigm",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_data",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/datasets/{dataset_id}": {
+      "get": {
+        "tags": [
+          "Datasets"
+        ],
+        "summary": "Read legacy supervised dataset route",
+        "operationId": "api_datasets_by_dataset_id_get",
+        "description": "Compatibility route for supervised datasets. Prefer `/api/paradigms/supervised/datasets/{dataset_id}`. Owner-scoped; supports `include_data=true` under editor limits.",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_data",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DatasetPreview"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "deprecated": true,
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Datasets"
+        ],
+        "summary": "Delete an owned unused dataset",
+        "operationId": "api_datasets_by_dataset_id_delete",
+        "description": "Deletes only a dataset owned by the current guest session or account. Datasets referenced by queued or running jobs cannot be deleted. Saved experiment result history remains, but rerunning may require the dataset.",
+        "parameters": [
+          {
+            "name": "dataset_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dataset deleted"
+          },
+          "404": {
+            "description": "Missing or not owned"
+          },
+          "409": {
+            "description": "Dataset is referenced by an active job"
+          },
+          "default": {
+            "description": "Request error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/paradigms/{paradigm}/validate-import": {
+      "post": {
+        "tags": [
+          "Datasets"
+        ],
+        "summary": "Validate imported configuration or results",
+        "operationId": "api_paradigms_by_paradigm_validate-import_post",
+        "description": "Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "parameters": [
+          {
+            "name": "paradigm",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportValidationRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/paradigms/{paradigm}/export": {
+      "post": {
+        "tags": [
+          "Datasets"
+        ],
+        "summary": "Export paradigm result data",
+        "operationId": "api_paradigms_by_paradigm_export_post",
+        "description": "Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "parameters": [
+          {
+            "name": "paradigm",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/paradigms/reinforcement/environment": {
+      "post": {
+        "tags": [
+          "Datasets"
+        ],
+        "summary": "Validate reinforcement environment",
+        "operationId": "api_paradigms_reinforcement_environment_post",
+        "description": "Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ReinforcementEnvironmentUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/benchmark": {
+      "post": {
+        "tags": [
+          "Learning"
+        ],
+        "summary": "Run supervised benchmark synchronously",
+        "operationId": "api_benchmark_post",
+        "description": "Multipart dataset/configuration request. New integrations should prefer `/api/jobs` operation `supervised` for progress and cooperative cancellation. Fit-unit hard limit, workload confirmation, concurrency, and dataset ownership remain authoritative. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/SupervisedBenchmarkRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/unsupervised": {
+      "post": {
+        "tags": [
+          "Learning"
+        ],
+        "summary": "Run unsupervised evaluation",
+        "operationId": "api_unsupervised_post",
+        "description": "Synchronous compatibility route. Prefer `/api/jobs` for bounded queued execution when applicable. Dataset IDs are session-owned; existing workload and concurrency controls apply. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation. Synchronous compatibility body may include dataset_id or inline column-oriented data; dataset upload/storage is the recommended reuse path.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/semi-supervised": {
+      "post": {
+        "tags": [
+          "Learning"
+        ],
+        "summary": "Run semi-supervised evaluation",
+        "operationId": "api_semi-supervised_post",
+        "description": "Synchronous compatibility route. Prefer `/api/jobs` for bounded queued execution when applicable. Dataset IDs are session-owned; existing workload and concurrency controls apply. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation. Synchronous compatibility body may include dataset_id or inline column-oriented data; dataset upload/storage is the recommended reuse path.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DatasetRunRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/self-supervised": {
+      "post": {
+        "tags": [
+          "Learning"
+        ],
+        "summary": "Run self-supervised evaluation",
+        "operationId": "api_self-supervised_post",
+        "description": "Synchronous compatibility route. Prefer `/api/jobs` for bounded queued execution when applicable. Dataset IDs are session-owned; existing workload and concurrency controls apply. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SelfSupervisedRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/reinforcement": {
+      "post": {
+        "tags": [
+          "Learning"
+        ],
+        "summary": "Run reinforcement evaluation",
+        "operationId": "api_reinforcement_post",
+        "description": "Synchronous compatibility route. Prefer `/api/jobs` for bounded queued execution when applicable. Dataset IDs are session-owned; existing workload and concurrency controls apply. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunResult"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/statistical-analysis": {
+      "post": {
+        "tags": [
+          "Statistics & reports"
+        ],
+        "summary": "Analyze saved independent measurements",
+        "operationId": "api_statistical-analysis_post",
+        "description": "Bounded statistical request (128 KiB). Requires 2–100 algorithms and 2–200 independent dataset blocks. CV folds and repeated runs on one dataset are not independent blocks. `independence_acknowledged` must be true. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StatisticalAnalysisRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/reports": {
+      "post": {
+        "tags": [
+          "Statistics & reports"
+        ],
+        "summary": "Create owner-scoped report",
+        "operationId": "api_reports_post",
+        "description": "Stores a report derived from supplied result data; it does not train models. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Report created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid report payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Ownership or session denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Report size limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/reports/{report_id}": {
+      "get": {
+        "tags": [
+          "Statistics & reports"
+        ],
+        "summary": "Retrieve report",
+        "operationId": "api_reports_by_report_id_get",
+        "description": "",
+        "parameters": [
+          {
+            "name": "report_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/reports": {
+      "post": {
+        "tags": [
+          "Statistics & reports"
+        ],
+        "summary": "Legacy report form route",
+        "operationId": "reports_post",
+        "description": "Legacy HTML form route that redirects. Prefer `/api/reports` JSON endpoint. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "303": {
+            "description": "Redirect to report",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid form data",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/jobs": {
+      "post": {
+        "tags": [
+          "Background jobs"
+        ],
+        "summary": "Submit a background job",
+        "operationId": "api_jobs_post",
+        "description": "Requires `{operation,payload}`. Active identical submissions may be deduplicated and return `created:false`. Queue is process-local; accepted work is not durable across restart. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JobSubmission"
+              },
+              "example": {
+                "operation": "supervised",
+                "payload": {
+                  "dataset_id": "<owned-dataset-id>",
+                  "config": {
+                    "algorithm_ids": [
+                      "<algorithm-id>"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Job accepted or duplicate active job returned",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobSubmissionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid operation or payload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Ownership/permission denied",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Queue, concurrency, or account quota limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      },
+      "get": {
+        "tags": [
+          "Background jobs"
+        ],
+        "summary": "List owned jobs",
+        "operationId": "api_jobs_get",
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobListResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/jobs/{job_id}": {
+      "get": {
+        "tags": [
+          "Background jobs"
+        ],
+        "summary": "Get owned job status or result",
+        "operationId": "api_jobs_by_job_id_get",
+        "description": "Use `include_result=1` to include the bounded result when complete.",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_result",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "0",
+                "1"
+              ],
+              "default": "0",
+              "description": "Set to 1 to include a bounded result when complete."
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Background jobs"
+        ],
+        "summary": "Delete an owned retained job",
+        "operationId": "api_jobs_by_job_id_delete",
+        "description": "Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/jobs/{job_id}/cancel": {
+      "post": {
+        "tags": [
+          "Background jobs"
+        ],
+        "summary": "Request cooperative cancellation",
+        "operationId": "api_jobs_by_job_id_cancel_post",
+        "description": "Cancellation is cooperative at safe boundaries. An estimator fit, search fit, or explanation call already running may finish before cancellation takes effect. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/jobs/{job_id}/retry": {
+      "post": {
+        "tags": [
+          "Background jobs"
+        ],
+        "summary": "Retry a failed or cancelled job",
+        "operationId": "api_jobs_by_job_id_retry_post",
+        "description": "Retry is explicit, revalidated, and limited to retryable job states. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "parameters": [
+          {
+            "name": "job_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobSubmissionResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/models": {
+      "get": {
+        "tags": [
+          "Models & explainability"
+        ],
+        "summary": "List owned retained models",
+        "operationId": "api_models_get",
+        "description": "",
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/models/train-final": {
+      "post": {
+        "tags": [
+          "Models & explainability"
+        ],
+        "summary": "Train and retain a final model",
+        "operationId": "api_models_train-final_post",
+        "description": "Explicit computational operation; prefer Job operation `train_final` for queued execution. Requires an owned dataset and valid algorithm configuration. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FinalTrainingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Final model trained and retained.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid configuration or request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Workload confirmation is required or a model quota/conflict applies.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Configuration or artifact limit exceeded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Final-model training failed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/models/{model_id}": {
+      "get": {
+        "tags": [
+          "Models & explainability"
+        ],
+        "summary": "Get retained model metadata",
+        "operationId": "api_models_by_model_id_get",
+        "description": "",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "include_inspection",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false
+            },
+            "description": "When true, include supported fitted-model inspection metadata for this retained model."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "Models & explainability"
+        ],
+        "summary": "Update retained model metadata",
+        "operationId": "api_models_by_model_id_patch",
+        "description": "Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelResponse"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      },
+      "delete": {
+        "tags": [
+          "Models & explainability"
+        ],
+        "summary": "Delete retained model",
+        "operationId": "api_models_by_model_id_delete",
+        "description": "Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/models/{model_id}/download": {
+      "get": {
+        "tags": [
+          "Models & explainability"
+        ],
+        "summary": "Download retained model artifact",
+        "operationId": "api_models_by_model_id_download_get",
+        "description": "Owner-scoped model export. The artifact is temporary and subject to configured storage/expiry limits.",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Serialized retained model download. Treat as an opaque binary artifact.",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Model missing, expired, or not owned by this session.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/models/{model_id}/predict": {
+      "post": {
+        "tags": [
+          "Models & explainability"
+        ],
+        "summary": "Predict one input row",
+        "operationId": "api_models_by_model_id_predict_post",
+        "description": "Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PredictionRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/models/{model_id}/predict-batch": {
+      "post": {
+        "tags": [
+          "Models & explainability"
+        ],
+        "summary": "Predict rows from uploaded file",
+        "operationId": "api_models_by_model_id_predict-batch_post",
+        "description": "Multipart field `file`; CSV/XLSX subject to upload and expanded workbook limits. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchPredictionUpload"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/models/{model_id}/explain": {
+      "post": {
+        "tags": [
+          "Models & explainability"
+        ],
+        "summary": "Explain predictions for retained model",
+        "operationId": "api_models_by_model_id_explain_post",
+        "description": "Explicit bounded SHAP/LIME operation. No automatic calibration or model retraining. A queued `explain` job is also available. Mutating calls from authenticated sessions require X-CSRF-Token; all /api/auth mutations require it, including guest login/register. MLBench browser clients send it for every mutation.",
+        "parameters": [
+          {
+            "name": "model_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExplainRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/visualizations/{run_id}/{algorithm_id}": {
+      "get": {
+        "tags": [
+          "Models & explainability"
+        ],
+        "summary": "Retrieve retained fitted-model visualization artifact",
+        "operationId": "api_visualizations_by_run_id_by_algorithm_id_get",
+        "description": "Owner-scoped retained artifact. Optional repeat is zero-based, fold is one-based, and tree_index is zero-based (default 0). No refit occurs; artifact can expire or be evicted.",
+        "parameters": [
+          {
+            "name": "run_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "algorithm_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "repeat",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "fold",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "tree_index",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JsonObject"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Endpoint-specific validation, authorization, resource-limit, or server error; exact status depends on route.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    },
+    "/api/datasets": {
+      "get": {
+        "tags": [
+          "Datasets"
+        ],
+        "summary": "List owned datasets and storage usage",
+        "operationId": "api_datasets_get",
+        "description": "Returns datasets owned by the current guest session or account, including protected active-job references, plus owned and shared process storage usage and limits.",
+        "responses": {
+          "200": {
+            "description": "Dataset list and storage usage",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Request error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ]
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "sessionCookie": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "session",
+        "description": "Flask signed session cookie set by the application. This is not an API key. Mutating requests also require X-CSRF-Token from the mlbench_csrf cookie; browser clients can initialize it with GET /api/auth/me."
+      },
+      "csrfToken": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-CSRF-Token",
+        "description": "Synchronizer token paired with the existing session. Obtain/refresh it from the mlbench_csrf cookie; GET /api/auth/me initializes it. Never use it as an API key."
+      }
+    },
+    "schemas": {
+      "JsonObject": {
+        "type": "object",
+        "additionalProperties": true,
+        "description": "Endpoint-specific JSON object. See operation description and examples; response shapes may include additional documented result fields. Tagged count/fraction numeric settings use {'__mlbench_parameter_semantics__':'count'|'fraction'|'native'|'none','value':...}; ordinary JSON numbers alone cannot preserve Python int-versus-float intent."
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "details": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "error"
+        ],
+        "additionalProperties": true
+      },
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          },
+          "limits": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      },
+      "SessionResponse": {
+        "type": "object",
+        "properties": {
+          "authenticated": {
+            "type": "boolean"
+          },
+          "user": {
+            "type": [
+              "object",
+              "null"
+            ]
+          },
+          "storage_namespace": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      },
+      "AuthRequest": {
+        "type": "object",
+        "description": "Use only fields accepted by the endpoint; passwords are never included in documentation examples.",
+        "properties": {
+          "username": {
+            "type": "string"
+          },
+          "password": {
+            "type": "string",
+            "format": "password"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PasswordRequest": {
+        "type": "object",
+        "properties": {
+          "current_password": {
+            "type": "string",
+            "format": "password"
+          },
+          "new_password": {
+            "type": "string",
+            "format": "password"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AlgorithmDiscoveryResponse": {
+        "type": "object",
+        "description": "Runtime algorithm discovery response. Algorithm IDs, native defaults, supported parameters, library metadata, and selection status are provided by the running registry.",
+        "properties": {
+          "algorithms": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "families": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "discovery": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "workload_limits": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      },
+      "DatasetUpload": {
+        "type": "object",
+        "required": [
+          "dataset"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "format": "binary"
+          },
+          "paradigm": {
+            "type": "string",
+            "enum": [
+              "supervised",
+              "unsupervised",
+              "semi_supervised",
+              "self_supervised"
+            ]
+          }
+        },
+        "additionalProperties": true
+      },
+      "DatasetPreview": {
+        "type": "object",
+        "properties": {
+          "dataset_id": {
+            "type": "string"
+          },
+          "filename": {
+            "type": "string"
+          },
+          "total_rows": {
+            "type": "integer"
+          },
+          "total_columns": {
+            "type": "integer"
+          },
+          "columns": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "editor_data": {
+            "type": "object",
+            "properties": {
+              "columns": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "array"
+                }
+              }
+            }
+          }
+        },
+        "additionalProperties": true
+      },
+      "DatasetRunRequest": {
+        "type": "object",
+        "description": "JSON payload accepted by the synchronous unsupervised/semi-supervised compatibility routes. A stored session-owned dataset_id is preferred; inline column-oriented data is accepted by these routes.",
+        "required": [
+          "config"
+        ],
+        "properties": {
+          "dataset_id": {
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/AlgorithmConfig"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array"
+            }
+          }
+        },
+        "additionalProperties": true
+      },
+      "SupervisedBenchmarkRequest": {
+        "type": "object",
+        "description": "Multipart fields include either `dataset` or an existing owner-scoped `dataset_id`, optional `test_dataset`, and a JSON-encoded `config` matching the supervised configuration contract. Workload confirmation is nested in config.workload_confirmation and is bound to that configuration; server limits are authoritative.",
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "format": "binary"
+          },
+          "config": {
+            "type": "string",
+            "description": "JSON-encoded benchmark configuration"
+          },
+          "dataset_id": {
+            "type": "string",
+            "description": "Optional existing session-owned supervised dataset ID; use instead of uploading dataset."
+          },
+          "test_dataset": {
+            "type": "string",
+            "format": "binary",
+            "description": "Optional separately uploaded external test dataset."
+          }
+        },
+        "additionalProperties": true
+      },
+      "RunResult": {
+        "type": "object",
+        "properties": {
+          "run_id": {
+            "type": "string"
+          },
+          "learning_paradigm": {
+            "type": "string"
+          },
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
+          "summary": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      },
+      "ImportValidationRequest": {
+        "type": "object",
+        "required": [
+          "kind",
+          "payload"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "config",
+              "results"
+            ]
+          },
+          "payload": {
+            "$ref": "#/components/schemas/JsonObject"
+          }
+        },
+        "additionalProperties": false
+      },
+      "JobSubmission": {
+        "type": "object",
+        "required": [
+          "operation",
+          "payload"
+        ],
+        "properties": {
+          "operation": {
+            "type": "string",
+            "enum": [
+              "supervised",
+              "unsupervised",
+              "semi_supervised",
+              "self_supervised",
+              "reinforcement",
+              "train_final",
+              "explain"
+            ]
+          },
+          "payload": {
+            "type": "object",
+            "description": "Operation-specific payload. File uploads happen first; any dataset/model IDs must be owned by the current session."
+          }
+        },
+        "additionalProperties": false
+      },
+      "Job": {
+        "type": "object",
+        "required": [
+          "job_id",
+          "operation",
+          "status",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "job_id": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "queued",
+              "running",
+              "cancelling",
+              "cancelled",
+              "completed",
+              "failed"
+            ]
+          },
+          "created_at": {
+            "type": "number"
+          },
+          "started_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "updated_at": {
+            "type": "number"
+          },
+          "finished_at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "stage": {
+            "type": "string"
+          },
+          "completed_units": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "total_units": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "error": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "error_details": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true,
+        "description": "Owner-scoped, process-local job. Defaults: up to 8 queued jobs (configurable cap 32), 128 retained records (cap 256), 8 MiB per result, 64 MiB total results, and 7,200 second TTL (configurable 300–86,400 seconds). Effective values can differ by configuration."
+      },
+      "JobSubmissionResponse": {
+        "type": "object",
+        "required": [
+          "job",
+          "created"
+        ],
+        "properties": {
+          "created": {
+            "type": "boolean"
+          },
+          "job": {
+            "$ref": "#/components/schemas/Job"
+          }
+        }
+      },
+      "JobResponse": {
+        "type": "object",
+        "required": [
+          "job"
+        ],
+        "properties": {
+          "job": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Job"
+              }
+            ],
+            "properties": {
+              "result": {
+                "$ref": "#/components/schemas/JsonObject"
+              }
+            }
+          }
+        }
+      },
+      "JobListResponse": {
+        "type": "object",
+        "properties": {
+          "jobs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Job"
+            }
+          },
+          "limits": {
+            "type": "object",
+            "properties": {
+              "workers": {
+                "type": "integer"
+              },
+              "queued": {
+                "type": "integer"
+              },
+              "retention_seconds": {
+                "type": "integer"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      },
+      "StatisticalAnalysisRequest": {
+        "type": "object",
+        "required": [
+          "algorithms",
+          "blocks",
+          "independence_acknowledged",
+          "metric",
+          "test",
+          "alpha"
+        ],
+        "properties": {
+          "algorithms": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string"
+            }
+          },
+          "blocks": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 200,
+            "items": {
+              "type": "object",
+              "required": [
+                "id",
+                "values"
+              ],
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 180
+                },
+                "label": {
+                  "type": "string",
+                  "maxLength": 180
+                },
+                "values": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "independence_acknowledged": {
+            "const": true
+          },
+          "exclusions_acknowledged": {
+            "type": "boolean"
+          },
+          "normality_acknowledged": {
+            "type": "boolean"
+          },
+          "metric": {
+            "type": "string"
+          },
+          "test": {
+            "type": "string",
+            "enum": [
+              "wilcoxon",
+              "paired_t",
+              "friedman_nemenyi",
+              "pairwise_t"
+            ]
+          },
+          "alpha": {
+            "type": "number",
+            "enum": [
+              0.01,
+              0.05,
+              0.1
+            ]
+          },
+          "alternative": {
+            "type": "string",
+            "enum": [
+              "two-sided",
+              "greater",
+              "less"
+            ]
+          },
+          "correction": {
+            "type": "string",
+            "enum": [
+              "none",
+              "holm"
+            ],
+            "default": "holm"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportCreateRequest": {
+        "type": "object",
+        "required": [
+          "result"
+        ],
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/JsonObject"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReportResponse": {
+        "type": "object",
+        "properties": {
+          "report_id": {
+            "type": "string"
+          },
+          "result": {
+            "$ref": "#/components/schemas/JsonObject"
+          },
+          "metadata": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      },
+      "FinalTrainingRequest": {
+        "type": "object",
+        "required": [
+          "algorithm_id",
+          "dataset_id",
+          "config",
+          "name"
+        ],
+        "properties": {
+          "algorithm_id": {
+            "type": "string"
+          },
+          "dataset_id": {
+            "type": "string"
+          },
+          "config": {
+            "$ref": "#/components/schemas/AlgorithmConfig"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      },
+      "ModelResponse": {
+        "type": "object",
+        "properties": {
+          "model_id": {
+            "type": "string"
+          },
+          "model": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "additionalProperties": true
+      },
+      "PredictionRequest": {
+        "type": "object",
+        "required": [
+          "values"
+        ],
+        "properties": {
+          "values": {
+            "type": "object",
+            "description": "One input row keyed by exact feature names.",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "include_neighbors": {
+            "type": "boolean",
+            "default": false
+          },
+          "neighbor_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 10
+          }
+        },
+        "additionalProperties": false
+      },
+      "BatchPredictionUpload": {
+        "type": "object",
+        "required": [
+          "dataset"
+        ],
+        "properties": {
+          "dataset": {
+            "type": "string",
+            "format": "binary",
+            "description": "CSV or XLSX file, up to 8 MiB; expanded XLSX content is also bounded."
+          },
+          "target_column": {
+            "type": "string",
+            "description": "Optional known target column for evaluation; it is not used to fit the retained model."
+          },
+          "include_features": {
+            "type": "string",
+            "enum": [
+              "true",
+              "false"
+            ],
+            "default": "false"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExplainRequest": {
+        "type": "object",
+        "properties": {
+          "config": {
+            "$ref": "#/components/schemas/ExplanationConfig"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ExplanationConfig": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "shap",
+              "lime"
+            ],
+            "default": "shap"
+          },
+          "shap_method": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "tree",
+              "linear",
+              "model_agnostic"
+            ],
+            "default": "auto"
+          },
+          "background_size": {
+            "type": "integer",
+            "minimum": 2,
+            "maximum": 50,
+            "default": 20
+          },
+          "explained_count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8,
+            "default": 2
+          },
+          "max_features": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "random_seed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999,
+            "default": 42
+          },
+          "evaluation_budget": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 512,
+            "default": 256
+          },
+          "perturbations": {
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 1000,
+            "default": 500
+          },
+          "sample_index": {
+            "type": "integer",
+            "minimum": 0,
+            "default": 0
+          }
+        },
+        "additionalProperties": false
+      },
+      "ReinforcementEnvironmentUpload": {
+        "type": "object",
+        "required": [
+          "environment"
+        ],
+        "properties": {
+          "environment": {
+            "type": "string",
+            "format": "binary",
+            "description": "GridWorld environment definition JSON file; Python environment files are not supported."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AlgorithmConfig": {
+        "type": "object",
+        "description": "Shared configuration envelope. Exact estimator parameter names/types/defaults are supplied by GET /api/algorithms and must not be inferred from this envelope. Keep explicit tagged count/fraction semantics; preprocessing, feature-selection and optimization objects are evaluated within training folds where applicable.",
+        "properties": {
+          "schema_version": {
+            "type": "string"
+          },
+          "learning_paradigm": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "task_type": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "enum": [
+                "num",
+                "cat",
+                "drop",
+                "target",
+                "target_clf",
+                "target_reg",
+                "group",
+                "time",
+                "split"
+              ]
+            }
+          },
+          "algorithms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "algorithm_params": {
+            "type": "object",
+            "description": "Algorithm ID to estimator-specific parameter object."
+          },
+          "evaluation_method": {
+            "type": "string"
+          },
+          "n_splits": {
+            "type": "integer",
+            "minimum": 2
+          },
+          "repeats": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "random_state": {
+            "type": "integer"
+          },
+          "optimization": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "preprocessing": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "feature_selection": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "workload_confirmation": {
+            "type": "object",
+            "properties": {
+              "accepted": {
+                "type": "boolean"
+              },
+              "estimated_fit_units": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "configuration_digest": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": true
+      },
+      "SelfSupervisedRequest": {
+        "type": "object",
+        "required": [
+          "pretraining_dataset_id",
+          "config"
+        ],
+        "properties": {
+          "pretraining_dataset_id": {
+            "type": "string",
+            "description": "Owned self-supervised dataset ID."
+          },
+          "evaluation_dataset_id": {
+            "type": "string",
+            "description": "Optional distinct owned dataset for downstream evaluation."
+          },
+          "config": {
+            "$ref": "#/components/schemas/AlgorithmConfig"
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  }
+}

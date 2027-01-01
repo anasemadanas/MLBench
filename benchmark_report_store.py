@@ -25,13 +25,13 @@ class ReportTooLargeError(ValueError):
 def _cleanup(now=None):
     global _STORE_BYTES
     cutoff = (time.time() if now is None else now) - _TTL_SECONDS
-    expired = [key for key, (created, _, _) in _STORE.items() if created < cutoff]
+    expired = [key for key, item in _STORE.items() if item[0] < cutoff]
     for key in expired:
-        _, _, size = _STORE.pop(key)
+        size = _STORE.pop(key)[2]
         _STORE_BYTES -= size
 
 
-def save(report):
+def save(report, owner=None):
     global _STORE_BYTES
     if not isinstance(report, dict):
         raise ValueError("Report data must be a JSON object.")
@@ -53,18 +53,19 @@ def save(report):
         while _STORE and (
             len(_STORE) >= _MAX_REPORTS or _STORE_BYTES + size > _MAX_STORE_BYTES
         ):
-            _, (_, _, removed_size) = _STORE.popitem(last=False)
+            _, removed = _STORE.popitem(last=False)
+            removed_size = removed[2]
             _STORE_BYTES -= removed_size
-        _STORE[report_id] = (time.time(), serialized, size)
+        _STORE[report_id] = (time.time(), serialized, size, owner)
         _STORE_BYTES += size
     return report_id
 
 
-def get(report_id):
+def get(report_id, owner=None):
     with _LOCK:
         _cleanup()
         item = _STORE.get(str(report_id))
-        if item is None:
+        if item is None or (owner is not None and item[3] != owner):
             return None
         try:
             return json.loads(item[1])

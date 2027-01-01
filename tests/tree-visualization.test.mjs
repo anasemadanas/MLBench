@@ -1,7 +1,51 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { buildTreeSvg, downloadPng, downloadSvg, prepareTreeSvg } from "../static/js/tree-visualization-renderer.js";
+import { buildAgglomerativeHierarchyChart, buildBoostingSummaryChart, buildCategoricalConditionalHeatmaps, buildSupportVectorHeatmap, buildTreeSvg, downloadPng, downloadSvg, prepareTreeSvg } from "../static/js/tree-visualization-renderer.js";
+import { readFileSync } from "node:fs";
+
+test("fitted inspection charts show categorical labels, boosting stages, and honest agglomerative topology", () => {
+  const categorical = buildCategoricalConditionalHeatmaps({ categorical_conditionals: [{
+    feature: "department", class_order: ["approved", "denied"], categories: ["sales", "support"],
+    probabilities: [[0.75, 0.25], [0.25, 0.75]],
+  }] });
+  assert.equal(categorical.length, 1);
+  assert.match(categorical[0].markup, /department/);
+  assert.match(categorical[0].markup, /sales/);
+  assert.match(categorical[0].markup, /approved/);
+  assert.match(categorical[0].description, /not a sample prediction/);
+  assert.deepEqual(buildCategoricalConditionalHeatmaps({ categorical_conditionals: [{ categories: ["x"], class_order: ["a"], probabilities: [[NaN]] }] }), []);
+
+  const boosting = buildBoostingSummaryChart({ stage_count: 3, trees_per_stage: 2, train_score: [], validation_score: [] });
+  assert.match(boosting.markup, /3 fitted stages/);
+  assert.match(boosting.markup, /No public training or validation score history/);
+  assert.match(boosting.description, /public n_iter_/);
+  const scoredBoosting = buildBoostingSummaryChart({ stage_count: 2, trees_per_stage: 1, train_score: [0.8, 0.9], validation_score: [0.7, 0.75] });
+  assert.match(scoredBoosting.markup, /Training · Validation score by iteration/);
+  assert.match(scoredBoosting.markup, /<polyline/);
+  assert.equal(buildBoostingSummaryChart({ stage_count: -1, trees_per_stage: 1 }), null);
+
+  const topology = buildAgglomerativeHierarchyChart({ children: [[0, 1], [2, 3], [4, 5]] });
+  assert.equal(topology.title, "Agglomerative merge topology");
+  assert.match(topology.description, /does not represent merge distances/);
+  assert.match(topology.markup, /<path/);
+  assert.match(topology.markup, /observations/);
+  const dendrogram = buildAgglomerativeHierarchyChart({ children: [[0, 1], [2, 3], [4, 5]], distances: [1, 2, 3] });
+  assert.equal(dendrogram.title, "Hierarchical clustering dendrogram");
+  assert.match(dendrogram.description, /retained merge distances/);
+});
+
+test("inspector hides tree-only controls for fitted summaries and uses readable artifact names", () => {
+  const html = readFileSync(new URL("../static/tree-visualization.html", import.meta.url), "utf8");
+  const source = readFileSync(new URL("../static/js/tree-visualization-page.js", import.meta.url), "utf8");
+  assert.equal((html.match(/data-tree-only/g) || []).length, 5);
+  assert.match(source, /updateTreeControls\(\)/);
+  assert.match(source, /state\.treeCount = Number\(artifact\.tree_count\)/);
+  assert.match(source, /state\.contextCount < 2/);
+  assert.doesNotMatch(source, /!treeArtifact \|\| state\.contextCount < 2/);
+  assert.match(source, /\$\("pageSubtitle"\)\.textContent = `\$\{algorithmName\}/);
+  assert.doesNotMatch(source, /\$\("pageSubtitle"\)\.textContent = `\$\{artifact\.algorithm_id/);
+});
 
 function sampleTree() {
   return {
@@ -47,6 +91,16 @@ function completeTree(depth) {
   };
   return { root: addSubtree(depth), nodes };
 }
+
+test("support-vector visualization uses bounded retained values and labels estimator-space truncation", () => {
+  const chart = buildSupportVectorHeatmap({ support_vectors: [[-1.25, 0.5], [0.25, 1.5]] }, ["scaled x", "scaled y"]);
+  assert.match(chart.markup, /Support vector 1, scaled x/);
+  assert.match(chart.markup, /Support vector 2, scaled y/);
+  assert.match(chart.description, /estimator-space features/);
+  assert.match(chart.description, /not projected/);
+  assert.equal(buildSupportVectorHeatmap({ support_vectors: [[1, Infinity]] }), null);
+  assert.equal(buildSupportVectorHeatmap({ support_vectors: Array(501).fill([1]) }), null);
+});
 
 function fakeBrowser({ imageLoads = true, canvasAvailable = true, pngAvailable = true } = {}) {
   const downloads = [];
@@ -124,6 +178,24 @@ test("regression SVG presents leaf predictions", () => {
   assert.match(svg, /squared_error: 0\.25/);
 });
 
+test("categorical ID3 renders each fitted multiway branch in the interactive tree renderer", () => {
+  const tree = { root: 0, nodes: [
+    { id: 0, is_leaf: false, categorical: true, feature: "weather", children: [
+      { id: 1, branch_value: "sun" }, { id: 2, branch_value: "rain" }, { id: 3, branch_value: "cloud" },
+    ], class_distribution: { go: 2, stay: 1 }, samples: 3, weighted_samples: 3 },
+    { id: 1, is_leaf: true, predicted_class: "go", samples: 1, weighted_samples: 1 },
+    { id: 2, is_leaf: true, predicted_class: "stay", samples: 1, weighted_samples: 1 },
+    { id: 3, is_leaf: true, predicted_class: "go", samples: 1, weighted_samples: 1 },
+  ] };
+  const svg = buildTreeSvg(tree, { task: "classification", criterion: "entropy" });
+  assert.match(svg, /Split: weather/);
+  assert.match(svg, /Branches: 3/);
+  assert.match(svg, /sun/);
+  assert.match(svg, /rain/);
+  assert.match(svg, /cloud/);
+  assert.match(svg, /Predict: stay/);
+});
+
 test("standalone SVG exports include styles, namespace, white background, and the complete tree viewBox", async () => {
   const { environment, downloads } = fakeBrowser();
   const svg = buildTreeSvg(sampleTree(), { task: "classification", criterion: "gini" });
@@ -151,6 +223,15 @@ test("standalone SVG exports include styles, namespace, white background, and th
   });
   assert.match(measured, /width="624" height="424" viewBox="-32 -2 624 424"/);
   assert.match(measured, /class="tree-export-background" x="-32" y="-2"/);
+});
+
+test("fitted chart exports retain a dark canvas behind light annotations", () => {
+  const chart = '<svg viewBox="0 0 640 250"><rect width="100%" height="100%" fill="#020617"/><text x="10" y="20" fill="#e2e8f0">Reward</text></svg>';
+  const exported = prepareTreeSvg(chart);
+  assert.match(exported, /viewBox="0 0 640 250"/);
+  assert.match(exported, /width="640" height="250"/);
+  assert.ok(exported.indexOf('tree-export-background') < exported.indexOf('fill="#020617"'));
+  assert.ok(exported.indexOf('fill="#020617"') < exported.indexOf('Reward'));
 });
 
 test("PNG export waits for fonts and rasterizes the full styled SVG on a white 3x canvas", async () => {

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Knowledge Center · MLBench</title>
+  <link rel="stylesheet" href="/css/knowledge-center.css" />
+  <script type="module" src="/js/knowledge-center-page.mjs"></script>
+  <link rel="stylesheet" href="/css/top-navigation.css">
+  <script type="module" src="/js/top-navigation.mjs"></script>
+  <link rel="stylesheet" href="/css/theme.css">
+</head>
+<body>
+  <header class="topbar">
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script><a href="/" class="brand">MLBench</a><span>Knowledge Center</span><a href="/account.html">Account</a><a class="back" href="/">Back to Benchmark</a></header>
+  <main class="layout">
+    <section class="intro">
+      <p class="eyebrow">Independent learning space · Knowledge v5</p>
+      <h1>Machine Learning Knowledge Encyclopedia</h1>
+      <p>Explore foundations, algorithms, libraries, evaluation, systems and responsible practice. Educational entries are independent of executable support. Examples and browsing are local; they do not train benchmark models.</p>
+      <div class="mode-control" role="group" aria-label="Explanation detail">
+        <button type="button" data-mode="beginner" aria-pressed="true">Beginner</button>
+        <button type="button" data-mode="advanced" aria-pressed="false">Advanced</button>
+      </div>
+    </section>
+    <section class="search-panel" aria-label="Search educational content">
+      <label>Search <input id="knowledgeSearch" type="search" placeholder="Algorithm, parameter, metric, concept…" /></label>
+      <label>Paradigm <select id="paradigmFilter"><option value="">All paradigms</option><option value="supervised">Supervised</option><option value="unsupervised">Unsupervised</option><option value="semi_supervised">Semi-supervised</option><option value="self_supervised">Self-supervised</option><option value="reinforcement">Reinforcement</option></select></label>
+      <label>Algorithm family <select id="familyFilter"><option value="">All families</option></select></label>
+      <label>Support status <select id="supportFilter"><option value="all">All statuses</option><option value="supported">Supported</option><option value="partially_supported">Partially supported</option><option value="restricted">Restricted</option><option value="unsupported">Unsupported</option><option value="deprecated">Deprecated</option><option value="unavailable_in_version">Unavailable in installed version</option><option value="not_applicable">Not applicable</option></select></label>
+      <label>Topic <select id="topicFilter"><option value="">All topics</option><option value="algorithm">Algorithms</option><option value="metrics">Metrics</option><option value="preprocessing">Preprocessing</option><option value="evaluation">Evaluation</option><option value="workflows">Platform workflows</option><option value="paradigms">Learning paradigms</option><option value="glossary">Glossary</option></select></label>
+      <label>Difficulty <select id="difficultyFilter"><option value="">All levels</option><option value="beginner">Beginner</option><option value="advanced">Advanced</option></select></label>
+      <label>Algorithm knowledge category <select id="encyclopediaCategoryFilter"><option value="">All learning categories</option></select></label>
+      <label>Entry type <select id="encyclopediaTypeFilter"><option value="">All algorithm entries</option><option value="algorithm">Algorithms</option><option value="algorithm family">Algorithm families</option><option value="algorithm implementation">Implementations</option><option value="method">Methods</option></select></label>
+      <p id="coverageStatus" class="coverage" aria-live="polite">Loading locally cached algorithm catalog…</p>
+      <div class="status-legend" aria-label="Support indicator legend"><span class="support-green">Supported</span><span class="support-amber">Partial / restricted / unavailable in installed version</span><span class="support-red">Unsupported in MLBench</span><span class="support-gray">Deprecated / not applicable</span></div>
+    </section>
+    <section id="libraryDirectorySection" class="section-block resource-shortcut"><p class="eyebrow">Dedicated resource</p><h2>Library Directory</h2><p class="muted">Library versions, licenses, upstream documentation, API references and MLBench integration status are maintained on the dedicated directory page.</p><a class="resource-link" href="/library-directory.html">Open the Library Directory</a></section>
+    <section id="encyclopediaSection" class="section-block">
+      <div class="section-heading"><div><p class="eyebrow">Educational content · independent of registry execution</p><h2>Encyclopedia A–S</h2></div><span id="encyclopediaCount"></span></div>
+      <div class="knowledge-view-switch" role="tablist" aria-label="Knowledge view"><button type="button" role="tab" id="encyclopediaTab" aria-controls="encyclopediaList" aria-selected="true" data-knowledge-view="encyclopedia">Encyclopedia</button><button type="button" role="tab" id="taxonomyTab" aria-controls="algorithmSection" aria-selected="false" data-knowledge-view="taxonomy">Taxonomy Tree</button></div>
+      <nav id="encyclopediaNavigation" class="encyclopedia-nav" aria-label="Encyclopedia categories"></nav>
+      <div id="encyclopediaList" class="encyclopedia-list"></div>
+    </section>
+    <section id="learningPathSection" class="section-block resource-shortcut"><h2>Learning paths and method comparisons</h2><p class="muted">Foundations, evaluation protocols, optimization methods and guided curricula live in Mathematical Foundations.</p><a class="resource-link" href="/mathematical-foundations.html">Open Mathematical Foundations</a></section>
+    <section id="algorithmSection" class="section-block" role="tabpanel" aria-labelledby="taxonomyTab" hidden>
+      <div class="section-heading"><div><p class="eyebrow">Compact hierarchy · expand branches to navigate</p><h2>Learning Paradigm → Task → Scientific Family → Algorithm</h2></div></div>
+      <div class="taxonomy-actions"><button type="button" id="taxonomyExpandAll">Expand all</button><button type="button" id="taxonomyCollapseAll">Collapse all</button></div>
+      <div id="algorithmList" class="algorithm-list"></div>
+      <p id="catalogNotice" class="notice" hidden></p>
+    </section>
+    <section id="guideSection" class="section-block resource-shortcut"><h2>Mathematical and numerical guides</h2><p class="muted">Mathematical Foundations contains definitions, formulas, solver distinctions, evaluation concepts and references.</p><a class="resource-link" href="/mathematical-foundations.html">Open Mathematical Foundations</a></section>
+    <section id="datasetSection" class="section-block resource-shortcut"><h2>Dataset tutorials</h2><p class="muted">Recipes use existing repository fixtures and require an explicit user upload or benchmark action.</p><a class="resource-link" href="/dataset-tutorials.html">Open Dataset Tutorials</a></section>
+    <section id="visualGuideSection" class="section-block resource-shortcut"><h2>Visual learning resources</h2><p class="muted">Browser-local demonstrations and visual explanations do not fit benchmark estimators.</p><a class="resource-link" href="/interactive-demonstrations.html">Open Interactive Demonstrations</a></section>
+    <section id="demoSection" class="section-block resource-shortcut"><h2>Interactive demonstrations</h2><p class="muted">Small deterministic calculations are maintained on the dedicated page.</p><a class="resource-link" href="/interactive-demonstrations.html">Open Interactive Demonstrations</a></section>
+    <section id="comparisonSection" class="section-block resource-shortcut"><h2>Advanced and unsupported methods</h2><p class="muted">Educational-only methods remain distinct from executable registry entries.</p><a class="resource-link" href="/advanced-methods.html">Open Advanced Methods</a></section>
+    <section id="unimplementedSection" class="section-block resource-shortcut"><h2>Methods outside the current registry</h2><p class="muted">Unsupported methods are documented for education and are not executable.</p><a class="resource-link" href="/advanced-methods.html">Browse Advanced Methods</a></section>
+  </main>
+  <footer>Educational illustrations are not benchmark results. Native estimator defaults and options are read from the active MLBench discovery snapshot; linked scikit-learn class references target the installed 1.10.0 documentation.</footer>
+</body>
+</html>

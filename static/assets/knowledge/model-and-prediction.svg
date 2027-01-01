@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 240" role="img" aria-labelledby="title desc">
+  <title id="title">Fitted model inspection and prediction</title><desc id="desc">A fitted model provides only available retained inspection artifacts and predicts compatible new rows under ownership and schema checks.</desc>
+  <rect width="900" height="240" rx="18" fill="#071426"/><g font-family="system-ui,sans-serif" fill="#e2e8f0" text-anchor="middle">
+    <rect x="40" y="65" width="205" height="112" rx="14" fill="#10233b" stroke="#38bdf8"/><text x="142" y="105" font-size="19" font-weight="700">Fitted model</text><text x="142" y="137" font-size="13">Training config + schema</text><text x="142" y="158" font-size="12" fill="#94a3b8">Owner-scoped artifact</text>
+    <rect x="350" y="35" width="210" height="92" rx="14" fill="#102b20" stroke="#4ade80"/><text x="455" y="72" font-size="18" font-weight="700">Inspect</text><text x="455" y="99" font-size="13">Available fitted attributes</text>
+    <rect x="350" y="142" width="210" height="72" rx="14" fill="#251a27" stroke="#fbbf24"/><text x="455" y="174" font-size="17" font-weight="700">Unavailable stays explicit</text><text x="455" y="197" font-size="12">No fabricated capability</text>
+    <rect x="665" y="65" width="195" height="112" rx="14" fill="#10233b" stroke="#38bdf8"/><text x="762" y="105" font-size="19" font-weight="700">Predict rows</text><text x="762" y="137" font-size="13">Compatible feature schema</text><text x="762" y="158" font-size="12" fill="#94a3b8">No retraining</text>
+    <path d="M245 120h94M560 81h94M560 178h94" fill="none" stroke="#94a3b8" stroke-width="3"/><path d="m328 112 11 8-11 8M643 73l11 8-11 8M643 170l11 8-11 8" fill="none" stroke="#94a3b8" stroke-width="3"/>
+  </g>
+</svg>

@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Model Manager · MLBench</title>
+  <link rel="stylesheet" href="/css/model-manager.css" />
+  <link rel="stylesheet" href="/css/top-navigation.css">
+  <script type="module" src="/js/top-navigation.mjs"></script>
+  <link rel="stylesheet" href="/css/theme.css">
+</head>
+<body>
+  <nav class="nav"><a href="/index.html">Benchmark</a><a href="/dashboard.html">Dashboard</a><a href="/jobs.html">Job Manager</a><a href="/statistical-analysis.html">Statistical Analysis</a><a href="/model-manager.html" class="active">Model Manager</a><a href="/api-docs.html">API Docs</a><a href="/account.html">Account</a></nav>
+  <main>
+    <header>
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script><div><p class="eyebrow">MLBench · Phase 13</p><h1>Model Manager</h1><p>Train and retain an explicit final supervised model, inspect its fitted pipeline, and run bounded predictions.</p></div><a class="button quiet" href="/index.html">Back to benchmark</a></header>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <section class="card train-card">
+      <div><h2>Train a final model</h2><p id="training-context">Open this page from completed benchmark results to reuse the reviewed configuration and uploaded dataset. This trains one selected algorithm on the declared training data.</p></div>
+      <form id="train-form" class="form-grid">
+        <label>Algorithm<select id="train-algorithm" required></select></label>
+        <label>Model name<input id="train-name" maxlength="120" value="Final model" required /></label>
+        <label class="wide">Description<textarea id="train-description" maxlength="2000" rows="2"></textarea></label>
+        <div id="workload-preview" class="wide muted"></div>
+        <button id="train-button" class="button primary" type="submit" disabled>Train selected final model</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><div><h2>Retained models</h2><p id="model-count" class="muted">Loading models…</p></div><input id="model-search" type="search" placeholder="Search models" aria-label="Search models" /></div>
+      <div id="model-list" class="model-list"></div>
+    </section>
+
+    <section class="card">
+      <div class="section-heading"><div><h2>Algorithm capabilities</h2><p id="capability-summary" class="muted"></p></div><select id="capability-filter" aria-label="Filter learning paradigm"><option value="all">All paradigms</option></select></div>
+      <div class="table-scroll"><table><thead><tr><th>Algorithm</th><th>Paradigm / task</th><th>Export</th><th>Prediction</th><th>Probability</th><th>Transform</th><th>Anomaly score</th><th>Fitted inspection</th><th>SHAP / LIME</th><th>Limitation</th></tr></thead><tbody id="capability-list"></tbody></table></div>
+    </section>
+
+    <section id="model-detail" class="card" hidden>
+      <div class="section-heading"><div><h2 id="detail-title">Model details</h2><p id="detail-subtitle" class="muted"></p></div><button id="close-detail" class="button quiet" type="button">Close</button></div>
+      <div class="actions">
+        <button id="download-artifact" class="button" type="button">Download trusted pickle</button>
+        <button id="export-metadata" class="button" type="button">Metadata JSON</button>
+        <button id="inspect-fitted-model" class="button" type="button">Inspect fitted model</button>
+        <button id="explain-model" class="button primary" type="button">Explain retained model</button>
+        <button id="export-schema" class="button" type="button">Feature schema JSON</button>
+        <button id="export-python" class="button" type="button">Inference example</button>
+        <button id="export-requirements" class="button" type="button">Requirements file</button>
+        <button id="edit-model" class="button" type="button">Edit name / description</button>
+        <button id="delete-model" class="button danger" type="button">Delete model</button>
+      </div>
+      <p class="security-note">Pickle artifacts can execute code when loaded. Download and load only artifacts you trust. MLBench does not accept model-file uploads.</p>
+      <pre id="model-metadata" class="metadata"></pre>
+      <pre id="model-inspection" class="metadata" hidden></pre>
+
+      <section id="explanation-workspace" class="subcard explanation-workspace" hidden>
+        <div><h3>Explain retained model</h3><p class="muted">Explanations use the retained fitted pipeline and its authorized source dataset. They describe model behavior, not causation. Nothing runs until you request an explanation.</p></div>
+        <div class="actions"><button id="configure-explanation" class="button" type="button">Configure explanation</button><button id="run-explanation" class="button primary" type="button">Run explanation</button></div>
+        <dialog id="explanation-config-dialog" class="explanation-dialog">
+        <form id="explanation-form" class="form-grid">
+          <p class="wide muted">Safety caps: background 50 rows, explained 8 rows, 100 original features, 200 transformed features, 512 SHAP evaluations, 1,000 LIME perturbations, and one concurrent explanation. The server also limits prediction rows and feature-cell work.</p>
+          <label>Method<select id="explanation-method"><option value="shap">SHAP</option><option value="lime">LIME</option></select></label>
+          <label id="shap-method-field">SHAP explainer<select id="explanation-shap-method"><option value="auto">Automatic</option><option value="tree">TreeExplainer</option><option value="linear">LinearExplainer</option><option value="model_agnostic">Model agnostic</option></select></label>
+          <label id="explanation-class-field">Class<select id="explanation-class"></select></label>
+          <label>Source row index<input id="explanation-sample" type="number" min="0" step="1" value="0" /></label>
+          <label>Background rows<input id="explanation-background" type="number" min="2" max="50" value="20" /></label>
+          <label>Explained rows<input id="explanation-count" type="number" min="1" max="8" value="2" /></label>
+          <label>SHAP evaluation budget<input id="explanation-budget" type="number" min="1" max="512" value="256" /></label>
+          <label>LIME perturbations<input id="explanation-perturbations" type="number" min="100" max="1000" value="500" /></label>
+          <label>Maximum displayed features<input id="explanation-features" type="number" min="1" max="100" value="20" /></label>
+          <label>Random seed<input id="explanation-seed" type="number" min="0" max="999999" value="42" /></label>
+          <div class="actions wide"><button id="apply-explanation-settings" class="button primary" type="button">Use settings</button><button id="reset-explanation" class="button" type="button">Reset to defaults</button><button id="close-explanation" class="button quiet" type="button">Cancel</button></div>
+        </form>
+        </dialog>
+        <p id="explanation-status" class="muted" role="status" aria-live="polite"></p>
+        <div id="explanation-result"></div>
+      </section>
+
+      <div class="prediction-grid">
+        <form id="single-predict-form" class="subcard"><h3>Single prediction</h3><div id="single-inputs" class="form-grid"></div><div class="actions"><button class="button primary" type="submit">Predict once</button><button id="inspect-neighbors" class="button" type="button">Inspect nearest neighbors</button></div></form>
+        <form id="batch-predict-form" class="subcard"><h3>Batch prediction</h3><p class="muted">One CSV or .xlsx Excel request; maximum 2,000 rows and 8 MiB. Row order is preserved.</p><label>CSV / Excel file<input id="batch-file" type="file" accept=".csv,.xlsx" required /></label><label>Optional reference target column<input id="reference-target" type="text" maxlength="180" /></label><button class="button primary" type="submit">Predict batch</button></form>
+      </div>
+      <div id="prediction-output" class="prediction-output" hidden></div>
+    </section>
+    <footer>Models are stored in bounded process memory and expire automatically. Access is scoped to the signed-in account or guest session; restart or multi-process deployments can make in-memory models unavailable.</footer>
+  </main>
+  <script type="module" src="/js/model-manager-page.mjs"></script>
+</body>
+</html>

@@ -93,6 +93,9 @@ tbody th { background: #f8fafc; font-weight: 700; }
 .confusion-table td { min-width: 3rem; text-align: center; font-variant-numeric: tabular-nums; }
 .report-chart { display: block; width: 100%; max-height: 90mm; border: 1px solid #e2e8f0; background: #fff; }
 .report-chart text { fill: #334155; font: 11px Arial, sans-serif; }
+.chart-export { margin-top: 0.5rem; }
+.chart-export summary { cursor: pointer; color: #0369a1; font-size: 0.8rem; font-weight: 700; }
+.chart-export-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 0.5rem; }
 .chart-grid { stroke: #e2e8f0; stroke-width: 1; }
 .chart-reference { stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: 6 5; }
 .chart-pair { display: grid; grid-template-columns: 1fr; gap: 1rem; }

@@ -12,6 +12,7 @@ def create_builtin_model(algorithm_id, task_type, parameters=None):
 
     effective_parameters = {
         **metadata.get("default_parameters", {}),
+        **metadata.get("parameters", {}),
         **(parameters or {}),
     }
     created = module.create_model(**effective_parameters)

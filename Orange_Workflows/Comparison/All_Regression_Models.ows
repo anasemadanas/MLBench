@@ -10,7 +10,7 @@
 		<node id="6" name="Tree" qualified_name="Orange.widgets.model.owtree.OWTreeLearner" project_name="Orange3" version="" title="Decision Tree Regressor" position="(740.0, 100.0)" />
 		<node id="7" name="Linear Regression" qualified_name="Orange.widgets.model.owlinearregression.OWLinearRegression" project_name="Orange3" version="" title="Linear Regression" position="(740.0, 205.0)" />
 		<node id="8" name="Random Forest" qualified_name="Orange.widgets.model.owrandomforest.OWRandomForest" project_name="Orange3" version="" title="Random Forest Regressor" position="(740.0, 310.0)" />
-		<node id="9" name="Linear Regression" qualified_name="Orange.widgets.model.owlinearregression.OWLinearRegression" project_name="Orange3" version="" title="Ridge Regression" position="(740.0, 415.0)" />
+		<node id="9" name="Linear Regression" qualified_name="Orange.widgets.model.owlinearregression.OWLinearRegression" project_name="Orange3" version="" title="Linear Regression (select L2 for Ridge)" position="(740.0, 415.0)" />
 		<node id="10" name="Test and Score" qualified_name="Orange.widgets.evaluate.owtestandscore.OWTestAndScore" project_name="Orange3" version="" title="5-fold cross-validation" position="(1000.0, 200.0)" />
 		<node id="11" name="Predictions" qualified_name="Orange.widgets.evaluate.owpredictions.OWPredictions" project_name="Orange3" version="" title="Row-level predictions" position="(1000.0, 510.0)" />
 		<node id="12" name="Scatter Plot" qualified_name="Orange.widgets.visualize.owscatterplot.OWScatterPlot" project_name="Orange3" version="" title="Explore feature relationships" position="(1210.0, 510.0)" />
@@ -45,6 +45,6 @@
 	<thumbnail />
 	<node_properties>
 		<properties node_id="5" format="pickle">gASVlgAAAAAAAAB9lIwOc3RvcmVkc2V0dGluZ3OUfZQojARuYW1llIwiTUxCZW5jaC1zdHlsZSBpbXB1dGUgYW5kIG5vcm1hbGl6ZZSMDXByZXByb2Nlc3NvcnOUXZQojBhvcmFuZ2UucHJlcHJvY2Vzcy5pbXB1dGWUfZSGlIwXb3JhbmdlLnByZXByb2Nlc3Muc2NhbGWUfZSGlGV1cy4=</properties>
-		<properties node_id="10" format="pickle">gASVMQAAAAAAAAB9lCiMCnJlc2FtcGxpbmeUSwCMB25fZm9sZHOUSwKMDWN2X3N0cmF0aWZpZWSUiXUu</properties>
+		<properties node_id="10" format="pickle">gASVMQAAAAAAAAB9lCiMCnJlc2FtcGxpbmeUSwCMB25fZm9sZHOUSwWMDWN2X3N0cmF0aWZpZWSUiXUu</properties>
 	</node_properties>
 </scheme>

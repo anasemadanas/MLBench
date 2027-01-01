@@ -1,3 +1,4 @@
+import inspect
 from sklearn.cluster import AgglomerativeClustering
 
 ALGORITHM = {
@@ -7,7 +8,7 @@ ALGORITHM = {
     "learning_paradigm": "unsupervised",
     "task_type": "clustering",
     "built_in": True,
-    "default_parameters": {"n_clusters": 3},
+    "default_parameters": {"n_clusters": 2},
     "parameter_schema": {
         "n_clusters": {"type": "integer", "minimum": 1, "maximum": "samples"},
     },
@@ -17,4 +18,6 @@ ALGORITHM = {
 
 def create_estimator(parameters=None):
     parameters = dict(parameters or {})
-    return AgglomerativeClustering(n_clusters=int(parameters.get("n_clusters", 3)))
+    accepted = inspect.signature(AgglomerativeClustering.__init__).parameters
+    parameters["n_clusters"] = int(parameters.get("n_clusters", 2))
+    return AgglomerativeClustering(**{key: value for key, value in parameters.items() if key in accepted})

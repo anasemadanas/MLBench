@@ -1,1 +1,10 @@
 uploads/
+__pycache__/
+*.py[cod]
+*$py.class
+.env
+.env.*
+!.env.example
+*.log
+dist/
+instance/

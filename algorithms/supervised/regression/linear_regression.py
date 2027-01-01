@@ -11,5 +11,5 @@ ALGORITHM = {
 }
 
 
-def create_model():
-    return LinearRegression(), False
+def create_model(**parameters):
+    return LinearRegression(**parameters), False

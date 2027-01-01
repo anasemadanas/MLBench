@@ -1,0 +1,31 @@
+.stat-controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(165px,1fr)); align-items:start; gap:.7rem; margin:1rem 0; }
+.stat-controls label { display:grid; gap:.3rem; color:#94a3b8; font-size:.72rem; }
+.stat-controls select { min-width:0; width:100%; font-size:.76rem; }
+.stat-controls select[multiple] { min-height:9rem; }
+.acknowledgements { display:grid; gap:.6rem; margin:1rem 0; }
+.acknowledgements label { display:flex; align-items:flex-start; gap:.5rem; color:#fde68a; font-size:.76rem; line-height:1.45; }
+.acknowledgements input { accent-color:#38bdf8; margin-top:.12rem; }
+.learn-link { display:inline-block; margin:0 0 1rem .7rem; font-size:.75rem; }
+#runAnalysis { margin-bottom:.2rem; }
+#measurementMatrix { min-width:650px; }
+#measurementMatrix td.missing { color:#fda4af; font-weight:700; }
+#measurementMatrix td.ambiguous { color:#fbbf24; font-weight:700; }
+.warning-list { display:grid; gap:.4rem; margin:.7rem 0; }
+.warning-list p { margin:0; border-left:3px solid #f59e0b; background:#451a034d; padding:.65rem .8rem; color:#fde68a; font-size:.76rem; }
+.stat-result-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:.6rem; }
+.stat-result-grid article { border:1px solid #263449; background:#02061766; border-radius:.65rem; padding:.65rem; }
+.stat-result-grid span { display:block; color:#94a3b8; font-size:.67rem; }
+.stat-result-grid strong { display:block; overflow-wrap:anywhere; margin-top:.25rem; color:#f8fafc; font-size:1rem; }
+.stat-result-grid small { display:block; color:#64748b; margin-top:.25rem; font-size:.65rem; line-height:1.4; }
+.stat-significant { color:#86efac!important; }.stat-not-significant { color:#fbbf24!important; }
+.stat-table-scroll { overflow:auto; max-height:440px; margin-top:.7rem; }
+.stat-table-scroll table { min-width:640px; }
+.stat-chart-note { color:#94a3b8; font-size:.69rem; }
+.stat-chart-card .chart-wrap { min-height:280px; }
+.stat-chart-card svg { width:100%; height:auto; min-height:220px; }
+@media(max-width:700px){.stat-controls{grid-template-columns:1fr 1fr}.stat-controls label:nth-child(2){grid-column:1/-1}.learn-link{display:block;margin:.8rem 0}}
+@media print {
+  .stat-controls,.acknowledgements,#runAnalysis,.learn-link,.source-panel,.intro-actions,#exportMatrix,#exportPairs,#exportRanks { display:none!important; }
+  .stat-chart-card,.stat-result-grid article,.panel { break-inside:avoid; }
+  .warning-list p { color:#713f12!important; background:#fff7ed!important; }
+}

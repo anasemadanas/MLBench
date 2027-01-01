@@ -92,10 +92,48 @@ test("classification reports include run comparison, failures, metrics, confusio
   assert.match(html, /Broken Model/);
   assert.match(html, /Confusion Matrix/);
   assert.match(html, /ROC Curve/);
+  assert.match(html, /Precision-Recall/);
+  assert.match(html, /Calibration \(10 uniform bins\)/);
+  assert.match(html, /Download SVG/);
+  assert.match(html, /Download PNG/);
   assert.match(html, /Prediction Details/);
   assert.match(html, /Fitted tree — Fold 1/);
   assert.match(html, /Criterion: gini/);
   assert.match(html, /Fit failed/);
+});
+
+test("binary score charts follow the configured positive class, not label display order", () => {
+  const bundle = classificationBundle();
+  const model = bundle.report.result.models[0];
+  model.details.labels = ["yes", "no"];
+  model.metrics.positive_class = "yes";
+  model.debug_predictions = [
+    { actual: "yes", probabilities: { yes: 0.8, no: 0.2 } },
+    { actual: "no", probabilities: { yes: 0.1, no: 0.9 } },
+  ];
+  const html = renderBenchmarkReport(bundle, {}, svg);
+  assert.match(html, /yes vs rest/);
+  assert.doesNotMatch(html, /no vs rest/);
+});
+
+test("tree report sections support deferred artifact loading", () => {
+  const bundle = classificationBundle();
+  bundle.report.result.models.push({
+    algorithm: "random_forest_clf",
+    name: "Random Forest",
+    status: "success",
+    metrics: {},
+    details: {},
+  });
+  const html = renderBenchmarkReport(bundle, {
+    decision_tree_clf: { contexts: [{ repeat: 0, fold: 1 }] },
+    random_forest_clf: { contexts: [{ repeat: 0, fold: 1 }] },
+  }, svg);
+
+  assert.match(html, /data-tree-algorithm="decision_tree_clf"/);
+  assert.match(html, /data-tree-context="decision_tree_clf"/);
+  assert.match(html, /loads when this section is viewed/);
+  assert.match(html, /data-tree-algorithm="random_forest_clf"/);
 });
 
 test("regression reports use exact predictions for actual-versus-predicted and residual charts", () => {
@@ -109,7 +147,7 @@ test("regression reports use exact predictions for actual-versus-predicted and r
     status: "success",
     metrics: { r2: 0.8, mae: 1.2, mse: 2, rmse: Math.sqrt(2), mape: 12.5 },
     details: { actual: [2, 4, 8], predicted: [3, 3, 7] },
-    fold_results: [{ fold: 1, metrics: { r2: 0.7, mae: 1.5 } }],
+    fold_results: [{ fold: 1, metrics: { r2: 0.7, mae: 1.5 } }, { fold: 2, metrics: { r2: 0.9, mae: 0.9 } }],
   }];
   const html = renderBenchmarkReport(bundle, {}, svg);
 
@@ -118,6 +156,9 @@ test("regression reports use exact predictions for actual-versus-predicted and r
   assert.match(html, /MAPE \(%\)/);
   assert.match(html, /12\.50%/);
   assert.match(html, /Individual Fold Results/);
+  assert.match(html, /Mean ± SD \(valid folds\)/);
+  assert.match(html, /Cross-Validation Score Distribution/);
+  assert.match(html, /Residual Analysis/);
 });
 
 test("all supported evaluation strategies are identified from the stored result", () => {
@@ -203,6 +244,34 @@ test("random forest report distinguishes one selected tree and ranks feature imp
   assert.match(html, /Feature Importance/);
   assert.match(html, /data-tree="1"/);
   assert.doesNotMatch(html, /treeSvgBuilder is not a function/);
+});
+
+test("report distinguishes native importance, signed linear coefficients, and held-out permutation", () => {
+  const bundle = classificationBundle();
+  bundle.report.result.models = [{
+    algorithm: "logistic_regression", name: "Logistic Regression", status: "success",
+    metrics: { accuracy: 0.9 }, details: {},
+    explainability: {
+      scoring: "accuracy", folds_used: 5,
+      native_importance: { available: false, reason: "No feature_importances_ attribute." },
+      linear_coefficients: { available: true, interpretation: "Signed coefficients.", outputs: [{ output: "yes", features: [
+        { feature: "numeric__signal", mean_coefficient: 1.25, mean_absolute_coefficient: 1.25 },
+      ] }] },
+      permutation_importance: { available: true, interpretation: "Held-out shuffling.", features: [
+        { feature: "numeric__signal", mean_importance: 0.4, folds_used: 5 },
+      ] },
+    },
+    fold_results: [{ fold: 1, feature_selection: {
+      method: "k_best", selected_features: ["numeric__signal"], selected_features_total: 1,
+    } }],
+  }];
+  const html = renderBenchmarkReport(bundle, {}, svg);
+  assert.match(html, /Native estimator feature importance/);
+  assert.match(html, /Linear coefficients · yes/);
+  assert.match(html, /Held-out permutation importance/);
+  assert.match(html, /5 held-out fold/);
+  assert.match(html, /Selected Feature Mapping/);
+  assert.match(html, /numeric__signal/);
 });
 
 test("report rendering escapes user-provided strings and exposes exact prediction CSV data", () => {

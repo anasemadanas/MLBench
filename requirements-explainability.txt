@@ -1,0 +1,3 @@
+# Optional Phase 19 explainability libraries. Core MLBench does not require these.
+shap>=0.54.1,<0.55
+lime==0.2.0.1

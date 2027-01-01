@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Statistical Analysis · MLBench</title>
+  <link rel="stylesheet" href="/css/dashboard.css">
+  <link rel="stylesheet" href="/css/statistical-analysis.css">
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script type="module" src="/js/statistical-analysis-page.mjs"></script>
+  <link rel="stylesheet" href="/css/top-navigation.css">
+  <script type="module" src="/js/top-navigation.mjs"></script>
+  <link rel="stylesheet" href="/css/theme.css">
+</head>
+<body>
+  <nav class="topbar"><a class="brand" href="/">MLBench</a><span>Statistical Analysis</span><a href="/account.html">Account</a><a class="back-link" href="/dashboard.html">Analytics Dashboard</a></nav>
+  <main class="dashboard">
+    <header class="intro">
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script>
+      <div><p class="eyebrow">Dataset-level inference · no model fitting</p><h1>Statistical Analysis</h1><p>Compare saved results across independent dataset blocks. Cross-validation folds and repeated runs on the same dataset never increase the independent sample count.</p></div>
+      <div class="intro-actions"><button id="exportReport" type="button">Export JSON report</button><button id="printReport" type="button">Print report</button></div>
+    </header>
+    <section class="panel source-panel">
+      <div class="section-title"><div><p class="eyebrow">Browser-local records</p><h2>Experiments</h2></div><button id="loadRecords" class="primary" type="button">Load selected records</button></div>
+      <p id="status" class="status" role="status" aria-live="polite">Reading local experiment summaries…</p>
+      <div id="recordChoices" class="source-list"></div>
+    </section>
+    <section class="panel">
+      <div class="section-title"><div><p class="eyebrow">Comparison design</p><h2>Measurement matrix</h2></div><button id="exportMatrix" type="button">Export matrix CSV</button></div>
+      <p class="muted">One row is one dataset identity. Repeated experiments for the same dataset do not count as extra observations. Duplicate measurements for the same algorithm and dataset are marked ambiguous.</p>
+      <div class="stat-controls">
+        <label>Metric<select id="metric"></select></label>
+        <label>Algorithms<select id="algorithmSelect" multiple size="6" aria-label="Algorithms to compare"></select></label>
+        <label>Test<select id="test"><option value="wilcoxon">Wilcoxon signed-rank · 2 algorithms</option><option value="paired_t">Paired t-test · 2 algorithms</option><option value="pairwise_wilcoxon">Pairwise Wilcoxon + Holm</option><option value="pairwise_t">Pairwise paired t-tests + Holm</option><option value="friedman_nemenyi">Friedman + Nemenyi</option></select></label>
+        <label>α<select id="alpha"><option value="0.01">0.01</option><option value="0.05" selected>0.05</option><option value="0.10">0.10</option></select></label>
+        <label>Alternative<select id="alternative"><option value="two-sided">Two-sided</option><option value="greater">A > B</option><option value="less">A &lt; B</option></select></label>
+        <label>Pairwise correction<select id="correction"><option value="holm" selected>Holm</option><option value="none">None</option></select></label>
+      </div>
+      <div id="compatibility" class="warning" hidden></div>
+      <div class="acknowledgements">
+        <label><input id="independenceAck" type="checkbox"> I reviewed the dataset identities and attest that distinct rows are independent datasets, not renamed copies, repeated cross-validation, or resamples from the same source.</label>
+        <label id="exclusionAckRow" hidden><input id="exclusionAck" type="checkbox"> I reviewed the missing/failed observations and accept their explicit exclusion from complete-pair or complete-block inference.</label>
+        <label id="normalityAckRow" hidden><input id="normalityAck" type="checkbox"> I understand paired t-tests assume approximately normal independent dataset-level differences; this assumption is not automatically verified.</label>
+      </div>
+      <p id="testGuidance" class="muted">Choose a test to see its assumptions and availability. Selecting records or changing settings performs no network request.</p>
+      <button id="runAnalysis" type="button" class="primary">Run statistical analysis</button>
+      <a class="learn-link" href="/knowledge-center.html#topic/evaluation">Learn about independent observations, p-values, confidence intervals, and multiple comparisons</a>
+      <div id="matrixWrap" class="table-scroll"><table id="measurementMatrix"><thead></thead><tbody></tbody></table></div>
+    </section>
+    <section id="resultSection" hidden>
+      <div class="section-title"><div><p class="eyebrow">Descriptive and inferential results</p><h2>Analysis results</h2></div><div class="intro-actions"><button id="exportPairs" type="button">Pairwise CSV</button><button id="exportRanks" type="button">Ranks CSV</button></div></div>
+      <div id="resultSummary" class="panel"></div>
+      <div id="resultWarnings" class="warning-list"></div>
+      <div id="analysisTables" class="panel"></div>
+      <div id="charts" class="chart-grid"></div>
+    </section>
+  </main>
+  <footer>Statistical significance is conditional on the stated design and assumptions. It does not prove equivalence, practical importance, or universal algorithm superiority.</footer>
+</body>
+</html>

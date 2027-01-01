@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Analytics Dashboard · MLBench</title>
+  <link rel="stylesheet" href="/css/dashboard.css" />
+  <script defer src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script type="module" src="/js/dashboard-page.mjs"></script>
+  <link rel="stylesheet" href="/css/top-navigation.css">
+  <script type="module" src="/js/top-navigation.mjs"></script>
+  <link rel="stylesheet" href="/css/theme.css">
+</head>
+<body>
+  <nav class="topbar"><a class="brand" href="/">MLBench</a><span>Interactive Analytics Dashboard</span><a href="/statistical-analysis.html">Statistical Analysis</a><a href="/account.html">Account</a><a class="back-link" href="/">Back to Benchmark</a></nav>
+  <main class="dashboard">
+    <header class="intro">
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script><div><p class="eyebrow">Results only · no model fitting</p><h1>Analytics Dashboard</h1><p>Explore the current browser session and locally saved experiments. Charts use retained result data; unavailable predictions and artifacts are never reconstructed.</p></div><div class="intro-actions"><button id="dashboardPrint" type="button">Print</button><button id="dashboardExportJson" type="button">Export summary JSON</button><button id="dashboardReset" type="button">Reset layout</button></div></header>
+
+    <section class="source-panel" aria-labelledby="sourceHeading">
+      <div class="section-title"><div><p class="eyebrow">Local data sources</p><h2 id="sourceHeading">Choose experiments</h2></div><button id="loadExperiments" type="button" class="primary">Load selected</button></div>
+      <p id="dashboardStatus" class="status" role="status" aria-live="polite">Loading local experiment summaries…</p>
+      <div id="sourceList" class="source-list"></div>
+    </section>
+
+    <section aria-label="Dashboard summary" class="kpi-grid" id="kpis"></section>
+    <div id="compatibilityWarning" class="warning" hidden></div>
+
+    <section class="toolbar" aria-label="Dashboard filters">
+      <label>Metric<select id="metricSelect"></select></label>
+      <label>Algorithm family<select id="familySelect"><option value="">All families</option></select></label>
+      <label>Search<input id="leaderboardSearch" type="search" placeholder="Algorithm or experiment" /></label>
+      <label>Top N<select id="topN"><option value="0">All</option><option>5</option><option>10</option><option>25</option><option>50</option></select></label>
+      <label>Bar/line charts<select id="chartType"><option value="default">Default type</option><option value="bar">Bars</option><option value="line">Lines</option></select></label>
+      <label>Sort order<select id="sortDirection"><option value="default">Metric direction</option><option value="higher">Descending</option><option value="lower">Ascending</option><option value="training_time">Fastest training</option><option value="prediction_time">Fastest prediction</option></select></label>
+      <label>Layout<select id="layoutMode"><option value="detailed">Detailed</option><option value="compact">Compact</option></select></label>
+      <details class="filter-details"><summary>Algorithms and series</summary><div id="algorithmFilter" class="check-list"></div><div id="seriesControls" class="check-list"></div></details>
+    </section>
+
+    <section id="leaderboardSection" class="panel">
+      <div class="section-title"><div><p class="eyebrow">Comparable metrics only</p><h2>Algorithm leaderboard</h2></div><button id="exportLeaderboard" type="button">Export leaderboard CSV</button></div>
+      <div class="table-scroll"><table id="leaderboard"><thead></thead><tbody></tbody></table></div>
+      <p class="muted">Ranks use the existing metric direction rules and omit undefined values. Incompatible experiments receive no cross-experiment rank. No statistical significance is inferred.</p>
+    </section>
+
+    <section id="retainedDetailsSection" class="panel">
+      <div class="section-title"><div><p class="eyebrow">Existing result data only</p><h2>Experiment and model details</h2></div></div>
+      <div id="retainedDetails" class="details-grid"></div>
+      <p class="muted">Details are bounded and use saved experiment summaries or the current retained result. Prediction rows are shown only when saved in that result. Model inspection links appear only while an owned fitted artifact is available.</p>
+    </section>
+
+    <section id="layoutPreferences" class="panel">
+      <div class="section-title"><div><p class="eyebrow">Local preferences</p><h2>Dashboard sections</h2></div><button id="exportComparison" type="button">Export comparison CSV</button></div>
+      <div id="sectionPreferences" class="section-preferences"></div>
+      <p class="muted">Preferences stay in this browser and do not store experiment results.</p>
+    </section>
+    <section id="chartSections" class="chart-grid" aria-label="Result visualizations"></section>
+  </main>
+  <footer>Recorded training time is the sum of model training times; it is not total benchmark execution time. Diagnostic points are labeled when sampled.</footer>
+</body>
+</html>

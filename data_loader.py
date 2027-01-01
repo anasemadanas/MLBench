@@ -1,9 +1,17 @@
 import io
 import json
 import csv
+import logging
 import re
 import pandas as pd
 from core.common.data_formats import dataset_extension
+
+logger = logging.getLogger(__name__)
+
+
+def _read_error(format_name, exc):
+    logger.exception("Dataset parser rejected a %s upload", format_name)
+    raise ValueError(f"Unable to read {format_name} dataset. Check that the file is valid and contains supported tabular data.") from exc
 
 
 def load_dataset(file_object, filename):
@@ -15,7 +23,7 @@ def load_dataset(file_object, filename):
                 file_object.seek(0)
             frame = pd.read_excel(file_object, engine="openpyxl")
         except Exception as exc:
-            raise ValueError(f"Unable to read Excel workbook. Check that the .xlsx file is valid and contains a worksheet: {exc}") from exc
+            _read_error("Excel workbook", exc)
         if frame.empty:
             raise ValueError("The Excel workbook contains no data rows. Add a header row and at least one data row.")
     else:
@@ -38,16 +46,22 @@ def load_dataset(file_object, filename):
             try:
                 frame = pd.read_json(io.StringIO(text), lines=True)
             except ValueError as exc:
-                raise ValueError(f"Unable to parse JSON dataset: {exc}") from exc
+                _read_error("JSON", exc)
     elif extension == ".txt":
         # Detect common delimited text formats such as tab, comma, semicolon, or pipe.
         try:
             delimiter = csv.Sniffer().sniff(text[:8192], delimiters=",;\t|").delimiter
             frame = pd.read_csv(io.StringIO(text), sep=re.escape(delimiter), engine="python")
         except (csv.Error, ValueError):
-            frame = pd.read_fwf(io.StringIO(text))
+            try:
+                frame = pd.read_fwf(io.StringIO(text))
+            except Exception as exc:
+                _read_error("text", exc)
     elif extension == ".csv":
-        frame = pd.read_csv(io.StringIO(text))
+        try:
+            frame = pd.read_csv(io.StringIO(text))
+        except Exception as exc:
+            _read_error("CSV", exc)
 
     if frame.empty or len(frame.columns) < 2:
         raise ValueError("The dataset must contain at least one feature column and one target column.")

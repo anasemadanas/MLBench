@@ -93,19 +93,22 @@ class BenchmarkReportTests(unittest.TestCase):
         report.close()
 
     def test_report_visualization_contexts_are_scoped_to_the_exact_run(self):
+        with self.client.session_transaction() as session_data:
+            owner = "c" * 32
+            session_data["mlbench_model_owner"] = owner
         tree_visualization.save(
             "report-run",
             "decision_tree_clf",
             2,
             3,
-            {"trees": [{"root": 0, "nodes": []}]},
+            {"trees": [{"root": 0, "nodes": []}]}, owner=owner,
         )
         tree_visualization.save(
             "another-run",
             "decision_tree_clf",
             0,
             1,
-            {"trees": [{"root": 0, "nodes": []}]},
+            {"trees": [{"root": 0, "nodes": []}]}, owner=owner,
         )
         response = self.client.post(
             "/reports",

@@ -77,8 +77,17 @@ class SharedExecutionUtilitiesTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "error")
         self.assertEqual(result["algorithm_id"], "invalid_algo")
+        self.assertEqual(result["algorithm_name"], "invalid_algo")
         self.assertEqual(result["error"], "invalid interface")
         self.assertEqual(result["execution_time"], 0.25)
+
+    def test_failed_registered_algorithm_keeps_its_discovery_display_name(self):
+        result = failed_result(
+            "supervised", "classification", "random_forest_clf",
+            0.1, {}, RuntimeError("fit failed"),
+        )
+        self.assertEqual(result["algorithm_name"], "Random Forest")
+        self.assertEqual(result["name"], result["algorithm_name"])
 
     def test_random_state_validation_is_shared_and_rejects_non_integer_values(self):
         self.assertEqual(read_random_state({"random_state": "7"}), 7)

@@ -25,7 +25,8 @@ export function buildKnowledgeCatalog(registry = [], sections = [], educationalE
       const stableId = `topic:${section.id}:${slug(family.name)}:${slug(entry.name)}`;
       if (!educational.has(stableId)) educational.set(stableId, {
         identity: stableId, kind: "topic", educationalId: stableId, runtimeId: null, name: entry.name,
-        paradigm: section.id, task: section.id, family: family.name, scientificFamily: family.name,
+        paradigm: ["classification", "regression"].includes(section.id) ? "supervised" : section.id,
+        task: section.id, family: family.name, scientificFamily: family.name,
         support: entry.support_status || "not_applicable", article: entry, sourceEntry: entry, sourceSection: section,
         variants: [], options: [], implementations: [entry.implementation].filter(Boolean),
         sourceEntry: entry, sourceSection: section,
@@ -64,6 +65,13 @@ export function buildKnowledgeCatalog(registry = [], sections = [], educationalE
     }
   }
   for (const entry of educationalEntries) {
+    if (entry.canonical_article_id) {
+      const canonical = [...educational.values()].find((record) => record.educationalId === entry.canonical_article_id);
+      if (canonical) {
+        canonical.crossReferences = [...(canonical.crossReferences || []), entry];
+        continue;
+      }
+    }
     if (entry.registry_id && runtime.has(entry.registry_id)) {
       const record = runtime.get(entry.registry_id);
       record.crossReferences = [...(record.crossReferences || []), entry];
@@ -136,6 +144,62 @@ export function knowledgeCatalogCounts(catalog, registeredCount) {
   const educational = catalog.filter((item) => item.kind === "educational");
   return Object.freeze({ registered: registeredCount, selectable: runtime.length, scientificIdentities: catalog.length,
     educationalOnly: educational.length, independentArticles: new Set([...runtime, ...educational].map((item) => item.identity)).size });
+}
+
+function normalizedSearchText(value) {
+  return String(value ?? "").normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, " ").replace(/[^a-z0-9]+/g, " ").trim().replace(/\s+/g, " ");
+}
+
+/** Build one local, immutable-per-catalog search index for both Knowledge Center views. */
+export function buildKnowledgeSearchIndex(catalog) {
+  const index = new Map();
+  for (const record of catalog) {
+    const searchable = normalizedSearchText(JSON.stringify(record));
+    index.set(record.identity, Object.freeze({ text: searchable, compact: searchable.replaceAll(" ", "") }));
+  }
+  return index;
+}
+
+/** Match phrases, partial names, and multiword queries against canonical identities. */
+export function searchKnowledgeCatalog(index, query) {
+  const phrase = normalizedSearchText(query);
+  if (!phrase) return null;
+  const compact = phrase.replaceAll(" ", "");
+  const terms = phrase.split(" ").filter(Boolean);
+  const matches = new Set();
+  for (const [identity, item] of index) {
+    if (item.text.includes(phrase) || item.compact.includes(compact) || terms.every((term) => item.text.includes(term))) matches.add(identity);
+  }
+  return matches;
+}
+
+/** Shared input binding; the page owns rendering and reapplies filters in its callback. */
+export function bindKnowledgeSearch(input, render) {
+  const onInput = () => render(input.value);
+  input.addEventListener("input", onInput);
+  return () => input.removeEventListener("input", onInput);
+}
+
+export function bindKnowledgeViewTabs(tabs, panels, render) {
+  const cleanups = [];
+  for (const tab of tabs) {
+    const onClick = () => {
+      const selected = tab.dataset.knowledgeView;
+      for (const candidate of tabs) candidate.setAttribute("aria-selected", String(candidate === tab));
+      for (const [name, panel] of Object.entries(panels)) for (const element of Array.isArray(panel) ? panel : [panel]) element.hidden = name !== selected;
+      render({ view: selected });
+    };
+    tab.addEventListener("click", onClick);
+    cleanups.push(() => tab.removeEventListener("click", onClick));
+  }
+  return () => cleanups.forEach((cleanup) => cleanup());
+}
+
+/** Records that belong in the compact taxonomy alongside executable algorithms. */
+export function catalogTaxonomyEntries(catalog) {
+  const taxonomyKinds = /algorithm|family|method|variant|solver|optimizer|estimator|regression model|factorization/i;
+  return catalog.filter((record) => record.kind === "educational" || record.kind === "option" ||
+    (record.kind === "topic" && taxonomyKinds.test(record.sourceEntry?.kind || "")));
 }
 
 /** A–S view structure is derived only from canonical records, not source arrays. */

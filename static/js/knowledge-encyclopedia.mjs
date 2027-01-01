@@ -477,6 +477,7 @@ const baseEncyclopediaSections = Object.freeze([
 const supervisedFamilyTargets = Object.freeze({
   "Decision Trees": "Decision trees and rules",
   "Rule-Based Learning": "Decision trees and rules",
+  "Linear Classifiers": "Linear and discriminant classifiers",
   "Bayesian Classifiers": "Naive Bayes and Bayesian networks",
   "Instance-Based and Prototype Learning": "Neighbors, margins, Gaussian processes and neural classifiers",
   "Support Vector Methods": "Neighbors, margins, Gaussian processes and neural classifiers",
@@ -494,6 +495,17 @@ const supervisedFamilyTargets = Object.freeze({
   "Local and Nonparametric Regression": "Kernel, tree, Gaussian-process and neural regression",
 });
 
+const supervisedSourceAliases = Object.freeze({
+  clf_c45: Object.freeze(["C4.5 and J48"]),
+  clf_c50: Object.freeze(["C5.0"]),
+  clf_xgboost: Object.freeze(["XGBoost"]),
+  clf_lightgbm: Object.freeze(["LightGBM"]),
+  clf_catboost: Object.freeze(["CatBoost"]),
+  reg_wls: Object.freeze(["Weighted Least Squares"]),
+  reg_gls: Object.freeze(["Generalized Least Squares"]),
+  clf_passive_aggressive: Object.freeze(["Passive-Aggressive"]),
+});
+
 export const encyclopediaSections = Object.freeze(baseEncyclopediaSections.map((section) => {
   if (!new Set(["classification", "regression"]).has(section.id)) return section;
   const articles = supervisedEducationalArticles.filter((item) => item.category === section.id);
@@ -502,21 +514,21 @@ export const encyclopediaSections = Object.freeze(baseEncyclopediaSections.map((
     if (!additions.length) return group;
     const entries = [...group.entries];
     for (const item of additions) {
-      const matching = entries.findIndex((entry) => {
-        const existingName = entry.name.toLowerCase();
-        const newName = item.name.toLowerCase();
-        return existingName === newName || existingName.startsWith(`${newName} `) || newName.startsWith(`${existingName} `);
-      });
+      const acceptedNames = new Set([item.name, ...(supervisedSourceAliases[item.id] || [])]);
+      const legacySources = entries.filter((entry) => acceptedNames.has(entry.name)).map((entry) => Object.freeze({
+        ...entry, originalFamily: group.name, originalSection: section.title, originalSectionId: section.id, originalLetter: section.letter,
+      }));
       const record = Object.freeze({
         name: item.name, kind: "algorithm", description: item.definition, aliases: [],
         runtime_id: null, runtime_ids: [], implementation: item.implementations.join(" "),
         variants: item.options.map((value) => value.name).join("; "), objective: item.objective,
         cost: item.complexity, support_status: item.support_status,
         library_availability: "External or research implementations only; no executable MLBench record.",
-        references: item.references, article: item,
+        references: item.references, article: item, legacySources: Object.freeze(legacySources),
       });
-      if (matching >= 0) entries[matching] = record;
-      else entries.push(record);
+      const remainingEntries = entries.filter((entry) => !acceptedNames.has(entry.name));
+      remainingEntries.push(record);
+      entries.splice(0, entries.length, ...remainingEntries);
     }
     return Object.freeze({ ...group, entries: Object.freeze(entries) });
   });
@@ -578,11 +590,14 @@ export function matchesEncyclopediaType(entry, selected) {
   return kind === selected;
 }
 
-export function encyclopediaSearchText(section, group, entry) {
+export function encyclopediaSearchText(section, group, entry, relatedRecords = []) {
   return [section.letter, section.title, section.summary, group.name, group.discipline, group.purpose, group.math,
     group.process, group.assumptions, group.complexity, group.strengths, group.limits, group.inputs, group.example,
     group.related, entry.name, entry.kind, entry.description, entry.aliases.join(" "), entry.implementation,
     entry.variants, entry.objective, entry.cost, entry.support_status, entry.library_availability,
+    ...(entry.legacySources || []).flatMap((source) => [source.name, source.kind, source.description, source.aliases?.join(" "),
+      source.variants, source.objective, source.implementation, source.library_availability, source.cost, ...(source.references || [])]),
+    ...relatedRecords.flatMap((source) => [source.name, source.explanation, source.implementation, source.reason, ...(source.references || [])]),
     ...(entry.article ? [entry.article.definition, entry.article.formulation, entry.article.symbols,
       entry.article.training, entry.article.prediction, entry.article.preprocessing, entry.article.evaluation,
       ...entry.article.options.flatMap((item) => [item.name, item.category, item.operation, item.compatibility, item.availability])] : [])].join(" ").toLowerCase();

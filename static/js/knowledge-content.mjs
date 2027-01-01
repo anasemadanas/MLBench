@@ -1034,9 +1034,9 @@ export const unimplementedReferences = Object.freeze([
 
 // Educational-only material is deliberately separate from runtime discovery.
 // These entries never receive MLBench IDs and are not accepted by execution.
-const educationalEntry = (category, paradigm, family, name, explanation, implementation, reason, reference, kind = "algorithm", status = "unsupported") => Object.freeze({
+const educationalEntry = (category, paradigm, family, name, explanation, implementation, reason, reference, kind = "algorithm", status = "unsupported", canonicalArticleId = null) => Object.freeze({
   category, paradigm, family_name: family, name, official_name: name, kind, support_status: status,
-  explanation, implementation, reason, references: [reference],
+  explanation, implementation, reason, references: [reference], canonical_article_id: canonicalArticleId,
 });
 
 export const knowledgeSupportStatuses = Object.freeze({
@@ -1049,18 +1049,85 @@ export const knowledgeSupportStatuses = Object.freeze({
   not_applicable: Object.freeze({ label: "Not applicable", className: "support-gray" }),
 });
 
+const knowledgeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[character]));
+
+/** Compact expandable rendering shared by canonical educational and source-topic records. */
+export function renderKnowledgeEntryHtml(item) {
+  const status = item.support_status || "not_applicable";
+  const metadata = knowledgeSupportStatuses[status] || knowledgeSupportStatuses.not_applicable;
+  const source = item.source_record || {};
+  const article = source.article?.definition ? source.article : item.article?.definition ? item.article : null;
+  const references = [...new Set([...(item.references || []), ...(source.references || [])])];
+  const detailRows = [
+    ["Scientific kind", item.source_kind || source.kind],
+    ["Aliases", Array.isArray(source.aliases) ? source.aliases.join(", ") : source.aliases],
+    ["Description", item.explanation || source.description || source.definition],
+    ["Variants and options", item.variants || source.variants],
+    ["Objective", item.objective || source.objective],
+    ["Implementation", item.implementation || source.implementation],
+    ["Availability", item.library_availability || source.library_availability],
+    ["Computational cost", item.cost || source.cost],
+  ].filter(([, value]) => value);
+  const details = detailRows.map(([label, value]) => `<p><strong>${knowledgeHtml(label)}:</strong> ${knowledgeHtml(value)}</p>`).join("");
+  const links = references.map((reference) => `<li><a href="${knowledgeHtml(reference)}" target="_blank" rel="noopener noreferrer">${knowledgeHtml(reference)}</a></li>`).join("");
+  const support = status === "not_applicable" ? "" : `<span class="status-pill ${metadata.className}" aria-label="${knowledgeHtml(metadata.label)}">${knowledgeHtml(metadata.label)}</span>`;
+  const runtimeIds = [...new Set([item.runtime_id, ...(item.runtime_ids || []), source.runtime_id, ...(source.runtime_ids || [])].filter(Boolean))];
+  const runtimeLinks = runtimeIds.map((id) => `<a href="#algorithm/${knowledgeHtml(id)}">${knowledgeHtml(id)}</a>`).join(", ");
+  const articleRows = article ? [
+    ["Scientific definition", article.definition], ["Formulation", article.formulation], ["Symbols", article.symbols],
+    ["Objective / learning principle", article.objective], ["Training", article.training], ["Prediction", article.prediction],
+    ["Worked example", article.workedExample], ["Assumptions", article.assumptions], ["Advantages", article.strengths],
+    ["Limitations", article.limitations], ["Computational complexity", article.complexity], ["Preprocessing", article.preprocessing],
+    ["Evaluation", article.evaluation], ["Library implementations", article.implementations?.join(" ")],
+  ].filter(([, value]) => value).map(([label, value]) => `<dt>${knowledgeHtml(label)}</dt><dd>${knowledgeHtml(value)}</dd>`).join("") : "";
+  const articleOptions = article?.options?.length ? `<details><summary>Variants and scientific options (${article.options.length})</summary>${article.options.map((option) => `<details><summary>${knowledgeHtml(option.name)} · ${knowledgeHtml(option.category)}</summary><p>${knowledgeHtml(option.operation)}</p><p><strong>Compatibility:</strong> ${knowledgeHtml(option.compatibility)}</p><p><strong>Native availability:</strong> ${knowledgeHtml(option.availability)}</p><p><strong>Native default:</strong> ${knowledgeHtml(option.nativeDefault)}</p><p><strong>MLBench effective default:</strong> ${knowledgeHtml(option.mlbenchDefault)}</p><p><strong>Cost:</strong> ${knowledgeHtml(option.cost)}</p><p><strong>Support:</strong> ${knowledgeHtml(option.supportStatus)}</p><a href="${knowledgeHtml(option.reference)}" target="_blank" rel="noopener noreferrer">Scientific reference</a></details>`).join("")}</details>` : "";
+  const articleDetails = article ? `<details class="supervised-article-details"><summary>Independent scientific article</summary><dl>${articleRows}</dl>${articleOptions}</details>` : "";
+  return `<details class="educational-entry" data-educational-entry data-canonical-id="${knowledgeHtml(item.canonical_id || "")}" data-source-kind="${knowledgeHtml(item.source_kind || "")}" data-support="${knowledgeHtml(status)}"><summary><span>${knowledgeHtml(item.official_name || item.name)}</span>${support}</summary><div>${details}${item.reason ? `<p><strong>${status === "supported" ? "MLBench status" : "Support details"}:</strong> ${knowledgeHtml(item.reason)}</p>` : ""}${runtimeLinks ? `<p><strong>Related executable articles:</strong> ${runtimeLinks}</p>` : ""}${articleDetails}${links ? `<details><summary>References</summary><ul class="reference-list">${links}</ul></details>` : ""}${renderLegacyKnowledgeSources(item.legacy_sources || source.legacySources || [])}</div></details>`;
+}
+
+export function renderLegacyKnowledgeSources(sources = []) {
+  if (!sources.length) return "";
+  const rows = sources.map((source) => {
+    const fields = [
+      ["Original kind", source.kind], ["Original description", source.description || source.explanation], ["Aliases", Array.isArray(source.aliases) ? source.aliases.join(", ") : source.aliases],
+      ["Original source family", source.originalFamily], ["Original A–S section", source.originalSection],
+      ["Variants and options", source.variants || source.article?.options?.map((option) => `${option.name}: ${option.operation} (${option.compatibility})`).join("; ")],
+      ["Objective", source.objective || source.article?.objective], ["Implementation", source.implementation || source.article?.implementations?.join(" ")],
+      ["Availability", source.library_availability], ["Computational cost", source.cost], ["Original support status", source.support_status], ["Original support details", source.reason],
+    ].filter(([, value]) => value);
+    const detail = fields.map(([label, value]) => `<p><strong>${knowledgeHtml(label)}:</strong> ${knowledgeHtml(value)}</p>`).join("");
+    const refs = (source.references || []).map((reference) => `<li><a href="${knowledgeHtml(reference)}" target="_blank" rel="noopener noreferrer">${knowledgeHtml(reference)}</a></li>`).join("");
+    return `<details><summary>${knowledgeHtml(source.name || "Original source record")}</summary>${detail}${refs ? `<ul class="reference-list">${refs}</ul>` : ""}</details>`;
+  }).join("");
+  return `<details class="legacy-knowledge-sources"><summary>Preserved original family material (${sources.length})</summary>${rows}</details>`;
+}
+
+export function knowledgeEntrySearchText(item) {
+  const source = item.source_record || {};
+  const article = source.article || item.article || {};
+  return [item.name, item.official_name, item.family_name, item.category, item.source_kind, item.explanation, item.implementation,
+    item.reason, item.variants, item.objective, item.cost, item.library_availability, ...(item.references || []),
+    source.name, source.description, ...(source.aliases || []), source.variants, source.objective, source.cost,
+    ...(source.references || []), article.definition, article.formulation, article.training, article.prediction,
+    ...(article.options || []).flatMap((option) => [option.name, option.category, option.operation, option.compatibility, option.availability, option.nativeDefault, option.mlbenchDefault]),
+    ...(item.legacy_sources || []).flatMap((source) => [source.name, source.description, source.explanation, source.variants,
+      source.objective, source.implementation, source.reason, source.library_availability, ...(source.references || [])])].join(" ").toLowerCase();
+}
+
 export const educationalEntries = Object.freeze([
   // Classification: decision trees and ensembles.
-  educationalEntry("classification", "supervised", "Decision Tree", "C4.5", "A supervised decision tree using information gain, gain ratio, continuous-threshold handling, and post-pruning.", "Quinlan C4.5; Weka exposes the related J48 implementation.", "MLBench exposes categorical ID3 and sklearn CART-style trees; C4.5/J48 has no registered estimator or matching pruning contract.", "https://weka.sourceforge.io/doc.dev/weka/classifiers/trees/J48.html"),
-  educationalEntry("classification", "supervised", "Decision Tree", "C5.0", "A commercial successor to C4.5 with boosting and improved resource use in some implementations.", "C5.0 / R package C50.", "No C5.0 implementation or dependency is registered; sklearn criteria do not make CART equivalent to C5.0.", "https://cran.r-project.org/package=C50"),
-  educationalEntry("classification", "supervised", "Decision Tree", "CHAID", "A multiway tree that selects splits using chi-square tests and can use adjusted significance tests.", "R CHAID package and statistical decision-tree literature.", "MLBench's multiway Categorical ID3 uses information gain, not CHAID tests; the CHAID algorithm is not implemented.", "https://cran.r-project.org/package=CHAID"),
-  educationalEntry("classification", "supervised", "Decision Tree", "QUEST", "A statistically motivated tree method designed to reduce variable-selection bias and use binary splits.", "QUEST decision-tree method (Loh and Shih, 1997).", "No QUEST estimator is registered; sklearn CART and Categorical ID3 have different split-selection rules.", "https://doi.org/10.1080/10618600.1997.10474754"),
+  educationalEntry("classification", "supervised", "Decision Tree", "C4.5", "A supervised decision tree using information gain, gain ratio, continuous-threshold handling, and post-pruning.", "Quinlan C4.5; Weka exposes the related J48 implementation.", "MLBench exposes categorical ID3 and sklearn CART-style trees; C4.5/J48 has no registered estimator or matching pruning contract.", "https://weka.sourceforge.io/doc.dev/weka/classifiers/trees/J48.html", "algorithm", "unsupported", "clf_c45"),
+  educationalEntry("classification", "supervised", "Decision Tree", "C5.0", "A commercial successor to C4.5 with boosting and improved resource use in some implementations.", "C5.0 / R package C50.", "No C5.0 implementation or dependency is registered; sklearn criteria do not make CART equivalent to C5.0.", "https://cran.r-project.org/package=C50", "algorithm", "unsupported", "clf_c50"),
+  educationalEntry("classification", "supervised", "Decision Tree", "CHAID", "A multiway tree that selects splits using chi-square tests and can use adjusted significance tests.", "R CHAID package and statistical decision-tree literature.", "MLBench's multiway Categorical ID3 uses information gain, not CHAID tests; the CHAID algorithm is not implemented.", "https://cran.r-project.org/package=CHAID", "algorithm", "unsupported", "clf_chaid"),
+  educationalEntry("classification", "supervised", "Decision Tree", "QUEST", "A statistically motivated tree method designed to reduce variable-selection bias and use binary splits.", "QUEST decision-tree method (Loh and Shih, 1997).", "No QUEST estimator is registered; sklearn CART and Categorical ID3 have different split-selection rules.", "https://doi.org/10.1080/10618600.1997.10474754", "algorithm", "unsupported", "clf_quest"),
   educationalEntry("classification", "supervised", "Decision Tree", "Legacy decision_tree_id3 alias", "The historical compatibility identifier resolves to sklearn CART; it does not identify categorical ID3.", "MLBench compatibility alias for `decision_tree_clf`.", "Deprecated for new configuration selection because it is hidden and maps to CART; the supported categorical ID3 is `categorical_id3`.", "https://scikit-learn.org/1.10/modules/tree.html", "legacy", "deprecated"),
   Object.freeze({ ...educationalEntry("classification", "supervised", "Decision Tree", "ExtraTreeClassifier", "An extremely randomized decision tree samples candidate split thresholds rather than selecting each threshold by exhaustive optimization.", "MLBench registry `extra_tree_clf`; native scikit-learn `ExtraTreeClassifier`.", "Implemented in MLBench. This family cross-reference points to the executable registry card; it is not a second algorithm or registry ID.", "https://scikit-learn.org/1.10/modules/generated/sklearn.tree.ExtraTreeClassifier.html", "implementation-reference", "supported"), registry_id: "extra_tree_clf"}),
-  educationalEntry("classification", "supervised", "Bagging and Boosting", "XGBoost Classifier", "Regularized gradient tree boosting with sparsity-aware split finding and system-level optimizations.", "XGBoost library; not installed as an MLBench runtime dependency.", "No XGBoost adapter, registry entry, parameter contract, or optional dependency is included.", "https://xgboost.readthedocs.io/en/stable/tutorials/model.html"),
-  educationalEntry("classification", "supervised", "Bagging and Boosting", "LightGBM Classifier", "Gradient boosting with histogram-based split search and leaf-wise tree growth.", "LightGBM library; not installed as an MLBench runtime dependency.", "No LightGBM adapter or resource/parameter contract is registered; sklearn histogram boosting is a distinct implementation.", "https://lightgbm.readthedocs.io/en/stable/Features.html"),
-  educationalEntry("classification", "supervised", "Bagging and Boosting", "CatBoost Classifier", "Gradient boosting designed to handle categorical predictors through ordered target statistics and symmetric trees.", "CatBoost library; not installed as an MLBench runtime dependency.", "No CatBoost adapter or native categorical training path is registered.", "https://catboost.ai/docs/en/concepts/algorithm-main-stages"),
-  educationalEntry("classification", "supervised", "Imbalance-aware ensembles", "RUSBoost", "Combines random undersampling with boosting to emphasize difficult examples while changing class balance per stage.", "imbalanced-learn RUSBoostClassifier; package is not installed.", "No imbalanced-learn adapter or resampling pipeline is registered; no hidden resampling is applied by MLBench.", "https://imbalanced-learn.org/stable/references/generated/imblearn.ensemble.RUSBoostClassifier.html"),
+  educationalEntry("classification", "supervised", "Bagging and Boosting", "XGBoost Classifier", "Regularized gradient tree boosting with sparsity-aware split finding and system-level optimizations.", "XGBoost library; not installed as an MLBench runtime dependency.", "No XGBoost adapter, registry entry, parameter contract, or optional dependency is included.", "https://xgboost.readthedocs.io/en/stable/tutorials/model.html", "algorithm", "unsupported", "clf_xgboost"),
+  educationalEntry("classification", "supervised", "Bagging and Boosting", "LightGBM Classifier", "Gradient boosting with histogram-based split search and leaf-wise tree growth.", "LightGBM library; not installed as an MLBench runtime dependency.", "No LightGBM adapter or resource/parameter contract is registered; sklearn histogram boosting is a distinct implementation.", "https://lightgbm.readthedocs.io/en/stable/Features.html", "algorithm", "unsupported", "clf_lightgbm"),
+  educationalEntry("classification", "supervised", "Bagging and Boosting", "CatBoost Classifier", "Gradient boosting designed to handle categorical predictors through ordered target statistics and symmetric trees.", "CatBoost library; not installed as an MLBench runtime dependency.", "No CatBoost adapter or native categorical training path is registered.", "https://catboost.ai/docs/en/concepts/algorithm-main-stages", "algorithm", "unsupported", "clf_catboost"),
+  educationalEntry("classification", "supervised", "Imbalance-aware ensembles", "RUSBoost", "Combines random undersampling with boosting to emphasize difficult examples while changing class balance per stage.", "imbalanced-learn RUSBoostClassifier; package is not installed.", "No imbalanced-learn adapter or resampling pipeline is registered; no hidden resampling is applied by MLBench.", "https://imbalanced-learn.org/stable/references/generated/imblearn.ensemble.RUSBoostClassifier.html", "algorithm", "unsupported", "clf_rusboost"),
   educationalEntry("classification", "supervised", "Support Vector Machines", "Callable SVC kernel", "The native SVC can accept a Python callable that computes a custom Gram matrix.", "scikit-learn 1.10 `sklearn.svm.SVC.kernel` callable option.", "MLBench restricts kernel selection to named serializable choices and its explicit precomputed-kernel data contract; arbitrary callables are not accepted.", "https://scikit-learn.org/1.10/modules/generated/sklearn.svm.SVC.html", "option"),
   educationalEntry("classification", "supervised", "Linear and Regularized Models", "LogisticRegression liblinear solver (deprecated)", "The liblinear solver remains callable in the installed scikit-learn 1.10.0 environment but is deprecated and emits a removal warning.", "scikit-learn 1.10 `LogisticRegression.solver='liblinear'`.", "It is retained for compatibility in the current runtime; new configurations should choose a non-deprecated supported solver.", "https://scikit-learn.org/1.10/modules/generated/sklearn.linear_model.LogisticRegression.html", "option", "deprecated"),
   educationalEntry("classification", "supervised", "Support Vector Machines", "SVC probability calibration (deprecated)", "Native SVC probability calibration remains callable in scikit-learn 1.10.0, but the `probability` constructor parameter has been deprecated since 1.9 and is scheduled for removal in 1.11.", "scikit-learn 1.10 `sklearn.svm.SVC.probability=True`.", "The MLBench schema keeps this deprecated option disabled; enabling it also introduces internal calibration fits and a separate probability contract.", "https://scikit-learn.org/1.10/modules/generated/sklearn.svm.SVC.html", "option", "deprecated"),
@@ -1069,7 +1136,7 @@ export const educationalEntries = Object.freeze([
   educationalEntry("classification", "supervised", "Gaussian Processes", "Composite or callable kernel", "Native Gaussian-process kernels can be composed by sums/products and custom kernel classes expose covariance functions.", "scikit-learn 1.10 `sklearn.gaussian_process.kernels`.", "The MLBench contract offers bounded named single-kernel choices; composite kernel objects and callables are not serializable via the safe configuration format.", "https://scikit-learn.org/1.10/modules/gaussian_process.html", "option"),
 
   // Regression: distinct linear, monotone and generalized objectives.
-  educationalEntry("regression", "supervised", "Generalized Additive Models", "Generalized Additive Model (GAM)", "Adds smooth functions of individual predictors to a generalized linear predictor, allowing nonlinear effects while retaining additive structure.", "pyGAM is an external library and is not installed as an MLBench runtime dependency.", "No pyGAM adapter, smooth-term configuration contract, or bounded basis-expansion resource guard is registered.", "https://pygam.readthedocs.io/en/latest/"),
+  educationalEntry("regression", "supervised", "Generalized Additive Models", "Generalized Additive Model (GAM)", "Adds smooth functions of individual predictors to a generalized linear predictor, allowing nonlinear effects while retaining additive structure.", "pyGAM is an external library and is not installed as an MLBench runtime dependency.", "No pyGAM adapter, smooth-term configuration contract, or bounded basis-expansion resource guard is registered.", "https://pygam.readthedocs.io/en/latest/", "algorithm", "unsupported", "reg_gam"),
   educationalEntry("regression", "supervised", "Robust Regression", "RANSAC with custom callable loss", "Native RANSAC permits a callable residual loss in addition to named losses.", "scikit-learn 1.10 `RANSACRegressor.loss`.", "The MLBench JSON contract accepts safe named loss choices only; Python callables cannot be serialized or accepted from users.", "https://scikit-learn.org/1.10/modules/generated/sklearn.linear_model.RANSACRegressor.html", "option"),
 
   // Clustering: graph, medoid, fuzzy, and message-passing alternatives.
@@ -1186,6 +1253,8 @@ export function groupKnowledgeCatalog(catalog, educational = educationalEntries)
 }
 
 export function algorithmSupportStatus(item) {
+  const explicit = item?.support_status;
+  if (["supported", "unsupported", "deprecated", "restricted", "partially_supported", "unavailable_in_version", "not_applicable"].includes(explicit)) return explicit;
   if (item?.status === "deprecated" || item?.implementation_status === "deprecated") return "deprecated";
   if (item?.implementation_status === "unimplemented" || item?.availability === "unavailable" || item?.status === "invalid") return "unsupported";
   if (["restricted", "confirmation_required"].includes(item?.availability)) return "restricted";

@@ -7,9 +7,10 @@ import {
   demoDefinitions, datasetTutorials, selectableAlgorithms, validateKnowledgeCoverage, parameterExplanation,
   nativeEstimatorReference, formatKnowledgeValue, parameterDefaultDisclosure, knowledgeCatalogNeedsNativeDefaultRefresh, parameterOptionRecords, duplicateTopicIds, knowledgeCatalogIsFresh,
   groupKnowledgeCatalog, algorithmSupportStatus, parameterOptionStatus, parameterOptionDescription, unimplementedReferences,
+  renderKnowledgeEntryHtml, knowledgeEntrySearchText,
   educationalEntries, knowledgeCoverageCounts, categoryCoverage, matchesSupportFilter, knowledgeSupportStatuses,
 } from "../static/js/knowledge-content.mjs";
-import { buildKnowledgeCatalog, catalogEncyclopediaSections, knowledgeCatalogCounts } from "../static/js/knowledge-catalog.mjs";
+import { bindKnowledgeSearch, bindKnowledgeViewTabs, buildKnowledgeCatalog, buildKnowledgeSearchIndex, catalogEncyclopediaSections, catalogTaxonomyEntries, knowledgeCatalogCounts, searchKnowledgeCatalog } from "../static/js/knowledge-catalog.mjs";
 import { sharedSupervisedOptionGroups, supervisedOptionMappings } from "../static/js/supervised-options.mjs";
 import { encyclopediaSections, encyclopediaCounts, learningPaths, comparisonGuides, matchesEncyclopediaType, encyclopediaSearchText } from "../static/js/knowledge-encyclopedia.mjs";
 import { supervisedEducationalArticles } from "../static/js/supervised-encyclopedia.mjs";
@@ -713,17 +714,21 @@ test("support filtering exposes explicit runtime option states and does not coun
 test("Knowledge Center status filter and registry-derived variant/parameter indicators are rendered locally", async () => {
   const page = await readFile(new URL("../static/knowledge-center.html", import.meta.url), "utf8");
   const renderer = await readFile(new URL("../static/js/knowledge-center-page.mjs", import.meta.url), "utf8");
+  const content = await readFile(new URL("../static/js/knowledge-content.mjs", import.meta.url), "utf8");
   assert.match(page, /id="supportFilter"/);
   for (const status of ["all", "supported", "partially_supported", "restricted", "unsupported", "deprecated", "unavailable_in_version", "not_applicable"]) assert.match(page, new RegExp(`value="${status}"`));
   assert.match(renderer, /matchesSupportFilter/);
   assert.match(renderer, /parameterOptionStatus/);
-  assert.match(renderer, /canonicalCatalog\.filter\(\(record\) => \["educational", "option"\]\.includes\(record\.kind\)\)/);
+  assert.match(renderer, /catalogTaxonomyEntries\(canonicalCatalog\)/);
   assert.match(renderer, /knowledgeCatalogCounts\(canonicalCatalog/);
   assert.match(renderer, /buildKnowledgeCatalog\(state.catalog, allSections, educationalEntries, runtimeArticles, unimplementedReferences, sharedSupervisedOptionGroups, supervisedOptionMappings\)/);
   assert.match(renderer, /catalogEncyclopediaSections\(canonicalCatalog\)/);
   assert.match(renderer, /catalogEncyclopediaSections\(canonicalCatalog\)/);
   assert.match(renderer, /groupKnowledgeCatalog\(filteredCanonical/);
-  assert.match(renderer, /educational-entry/);
+  assert.match(content, /renderKnowledgeEntryHtml/);
+  assert.match(content, /renderLegacyKnowledgeSources/);
+  assert.match(renderer, /renderKnowledgeEntryHtml\(item\)/);
+  assert.match(renderer, /renderLegacyKnowledgeSources\(preservedSources\)/);
   assert.match(renderer, /#algorithm\//);
   assert.doesNotMatch(renderer, /benchmark\s*\(|fetch\s*\(/);
 });
@@ -779,13 +784,14 @@ test("all knowledge sources enter the canonical catalog and the A–S renderer d
   const stableIds = new Set(catalog.map((record) => record.identity));
   for (const entry of educationalEntries) {
     if (entry.registry_id) assert.ok(catalog.find((record) => record.runtimeId === entry.registry_id)?.crossReferences?.includes(entry));
+    else if (entry.canonical_article_id) assert.ok(catalog.find((record) => record.educationalId === entry.canonical_article_id)?.crossReferences?.includes(entry));
     else assert.ok(catalog.some((record) => record.sourceEntry === entry));
   }
   for (const reference of unimplementedReferences) assert.ok(catalog.some((record) => record.sourceEntry?.name === reference.title), `legacy reference missing: ${reference.title}`);
-  for (const item of educationalEntries.filter((entry) => entry.kind === "algorithm" && !entry.registry_id)) {
+  for (const item of educationalEntries.filter((entry) => entry.kind === "algorithm" && !entry.registry_id && !entry.canonical_article_id)) {
     assert.ok(catalog.some((record) => record.sourceEntry === item && record.kind === "educational"), `unsupported educational record missing: ${item.name}`);
   }
-  const taxonomyAlgorithms = catalog.filter((record) => record.kind === "runtime" || record.kind === "educational");
+  const taxonomyAlgorithms = catalogTaxonomyEntries(catalog);
   assert.ok(taxonomyAlgorithms.some((record) => record.support === "unsupported"));
   const renderedSections = catalogEncyclopediaSections(catalog);
   for (const reference of unimplementedReferences) {
@@ -795,11 +801,13 @@ test("all knowledge sources enter the canonical catalog and the A–S renderer d
   }
   const unsupportedNames = educationalEntries.filter((entry) => entry.kind === "algorithm" && entry.support_status === "unsupported").map((entry) => entry.name);
   for (const name of unsupportedNames) {
-    assert.ok(catalog.some((record) => record.kind === "educational" && record.name === name));
-    assert.ok(taxonomyAlgorithms.some((record) => record.kind === "educational" && record.name === name));
+    assert.ok(catalog.some((record) => record.kind === "educational" && (record.name === name || record.crossReferences?.some((entry) => entry.name === name))));
+    assert.ok(taxonomyAlgorithms.some((record) => record.kind === "educational" && (record.name === name || record.crossReferences?.some((entry) => entry.name === name))));
   }
   const options = catalog.filter((record) => record.kind === "option");
   assert.equal(options.length, educationalEntries.filter((entry) => entry.kind === "option" && !entry.registry_id).length);
+  assert.equal(taxonomyAlgorithms.filter((record) => record.kind === "topic").length, 144);
+  assert.equal(new Set(taxonomyAlgorithms.map((record) => record.identity)).size, taxonomyAlgorithms.length);
   const view = catalogEncyclopediaSections(catalog);
   assert.equal(view.length, 19);
   assert.ok(view.every((section) => section.groups.length > 0));
@@ -810,6 +818,173 @@ test("all knowledge sources enter the canonical catalog and the A–S renderer d
   const withFuture = buildKnowledgeCatalog(registry, extended, educationalEntries);
   assert.ok(withFuture.some((record) => record.educationalId === "future_method_id"));
   assert.ok(catalogEncyclopediaSections(withFuture).find((section) => section.id === "classification").groups.some((group) => group.entries.includes(future)));
+  assert.ok(catalogTaxonomyEntries(withFuture).some((record) => record.name === "Future Method"), "future family method must enter the taxonomy automatically");
+});
+
+test("A–S family records are searchable and render their original details and support state", () => {
+  const registry = expectedIds.map((id) => ({ id, name: id, category: "classification" }));
+  const catalog = buildKnowledgeCatalog(registry, encyclopediaSections, educationalEntries, {}, unimplementedReferences);
+  const sourceEntries = encyclopediaSections.flatMap((section) => section.groups.flatMap((family) => family.entries));
+  assert.equal(sourceEntries.length, 363);
+  assert.ok(catalog.every((record) => record.identity));
+  const sourceBackedRecords = catalog.filter((record) => record.sourceEntry);
+  const renderedSections = catalogEncyclopediaSections(catalog);
+  const renderedEntries = renderedSections.flatMap((section) => section.groups.flatMap((family) => family.entries));
+  for (const source of sourceEntries) {
+    assert.ok(sourceBackedRecords.some((record) => record.sourceEntry === source), `missing canonical source mapping for ${source.name}`);
+    assert.ok(renderedEntries.includes(source), `missing Encyclopedia rendering path for ${source.name}`);
+  }
+  const taxonomy = catalogTaxonomyEntries(catalog);
+  for (const record of taxonomy) {
+    const item = { canonical_id: record.identity, name: record.name, official_name: record.name, family_name: record.family,
+      source_kind: record.sourceEntry?.kind || record.article?.kind, support_status: record.support,
+      source_record: record.sourceEntry || record.article, legacy_sources: [...(record.sourceEntry?.legacySources || []), ...(record.crossReferences || [])] };
+    const html = renderKnowledgeEntryHtml(item);
+    assert.ok(html.includes(`data-canonical-id="${record.identity}"`), `${record.name} lacks a rendered canonical identity`);
+    assert.ok(knowledgeEntrySearchText(item).includes(record.name.toLowerCase()), `${record.name} is not searchable`);
+  }
+  const c45 = taxonomy.find((record) => record.name === "C4.5" && record.kind === "educational");
+  assert.ok(c45);
+  assert.equal(c45.family, "Decision trees and rules");
+  assert.equal(c45.support, "unsupported");
+  assert.equal(c45.crossReferences.length, 1);
+  assert.equal(c45.crossReferences[0].canonical_article_id, c45.educationalId);
+  assert.ok(c45.sourceEntry.legacySources.some((source) => source.name === "C4.5 and J48"));
+  assert.equal(taxonomy.filter((record) => record.name === "C4.5").length, 1);
+  assert.ok(matchesSupportFilter({ support_status: c45.support }, "unsupported"));
+  assert.equal(matchesSupportFilter({ support_status: c45.support }, "supported"), false);
+  const item = {
+    canonical_id: c45.identity, name: c45.name, family_name: c45.family, source_kind: c45.sourceEntry.kind,
+    support_status: c45.support, explanation: c45.sourceEntry.description, variants: c45.sourceEntry.variants,
+    implementation: c45.sourceEntry.implementation, reason: c45.sourceEntry.library_availability,
+    references: c45.sourceEntry.references, source_record: c45.sourceEntry,
+  };
+  const html = renderKnowledgeEntryHtml(item);
+  assert.match(html, /data-canonical-id=/);
+  assert.match(html, /data-support="unsupported"/);
+  assert.match(html, /C4\.5/);
+  assert.match(html, /gain ratio/);
+  assert.match(html, /J48/);
+  assert.match(html, /Preserved original family material/);
+  assert.match(html, /confidenceFactor \/ pruning confidence/);
+  assert.match(html, /weka\.sourceforge\.io/);
+  assert.match(knowledgeEntrySearchText(item), /gain-ratio/);
+  assert.match(knowledgeEntrySearchText(item), /decision tree/);
+  assert.ok(html.indexOf("data-canonical-id") < html.indexOf("gain ratio"), "rendered canonical row must lead into its expandable source details");
+  const section = encyclopediaSections.find((part) => part.id === c45.sectionId);
+  const family = section.groups.find((group) => group.name === c45.family);
+  assert.match(encyclopediaSearchText(section, family, c45.sourceEntry, c45.crossReferences), /no registered estimator/);
+});
+
+test("Knowledge Center input events search canonical records and render matching hierarchy in both views", async () => {
+  const registry = expectedIds.map((id) => ({
+    id, name: id.replaceAll("_", " "), category: "classification",
+    parameter_schema: id === "logistic_regression" ? { solver: { options: ["lbfgs", "newton-cg", "sag", "saga"] } } : {},
+  }));
+  const articleMap = Object.fromEntries(expectedIds.map((id) => [id, topics[algorithmTopics[id]]]));
+  const catalog = buildKnowledgeCatalog(registry, encyclopediaSections, educationalEntries, articleMap, unimplementedReferences, sharedSupervisedOptionGroups, supervisedOptionMappings);
+  const index = buildKnowledgeSearchIndex(catalog);
+  const input = {
+    value: "", listeners: new Map(),
+    addEventListener(type, callback) { this.listeners.set(type, callback); },
+    removeEventListener(type) { this.listeners.delete(type); },
+    dispatch(type) { this.listeners.get(type)?.(); },
+  };
+  let rendered = "";
+  let currentResults = [];
+  let selectedStatus = "";
+  const render = (query) => {
+    const matches = searchKnowledgeCatalog(index, query);
+    currentResults = catalog.filter((record) => (!matches || matches.has(record.identity)) && (!selectedStatus || record.support === selectedStatus));
+    rendered = currentResults.map((record) => record.kind === "runtime"
+      ? `<details id="algorithm-${record.runtimeId}"><summary>${record.name}</summary></details>`
+      : renderKnowledgeEntryHtml({ canonical_id: record.identity, name: record.name, official_name: record.name,
+        family_name: record.family, source_kind: record.sourceEntry?.kind, support_status: record.support,
+        explanation: record.article?.description || record.article?.explanation || "", source_record: record.sourceEntry || record.article,
+        legacy_sources: record.crossReferences || [], references: record.article?.references || [] })).join("");
+  };
+  bindKnowledgeSearch(input, render);
+  for (const query of ["Random Forest", "ID3", "C4.5", "Naive Bayes", "Laplace", "LBFGS", "SAGA", "RBF", "XGBoost", "Passive-Aggressive", "Gaussian Process", "PCA", "DBSCAN", "PPO", "scikit-learn"]) {
+    input.value = query;
+    input.dispatch("input");
+    assert.ok(currentResults.length, `no canonical search result for ${query}`);
+    assert.ok(rendered, `no rendered result for ${query}`);
+    assert.ok(currentResults.every((record) => record.identity && rendered.includes(record.name) || record.kind === "runtime"), `render dropped canonical result for ${query}`);
+  }
+  input.value = "C4.5";
+  input.dispatch("input");
+  assert.ok(currentResults.some((record) => record.name === "C4.5" && record.support === "unsupported"));
+  assert.match(rendered, /C4\.5/);
+  selectedStatus = "supported";
+  input.dispatch("input");
+  assert.ok(!currentResults.some((record) => record.name === "C4.5"), "support status combines with the current search query");
+  selectedStatus = "unsupported";
+  input.dispatch("input");
+  assert.ok(currentResults.some((record) => record.name === "C4.5"));
+  const xgboost = catalog.find((record) => record.name === "XGBoost Classifier");
+  selectedStatus = "";
+  input.value = "XGBoost";
+  input.dispatch("input");
+  assert.ok(xgboost && rendered.includes(xgboost.name), "recovered educational content renders from canonical results");
+  input.value = "no-such-scientific-method-xyz";
+  input.dispatch("input");
+  assert.equal(currentResults.length, 0);
+  assert.equal(rendered, "");
+  input.value = "";
+  input.dispatch("input");
+  assert.equal(currentResults.length, catalog.length, "clearing restores the full hierarchy");
+
+  const tabs = [
+    { dataset: { knowledgeView: "encyclopedia" }, attributes: {}, listeners: new Map(), addEventListener(type, cb) { this.listeners.set(type, cb); }, setAttribute(name, value) { this.attributes[name] = value; } },
+    { dataset: { knowledgeView: "taxonomy" }, attributes: {}, listeners: new Map(), addEventListener(type, cb) { this.listeners.set(type, cb); }, setAttribute(name, value) { this.attributes[name] = value; } },
+  ];
+  const encyclopediaPanel = { hidden: false };
+  const taxonomyPanel = { hidden: true };
+  let tabRenderCount = 0;
+  bindKnowledgeViewTabs(tabs, { encyclopedia: [encyclopediaPanel], taxonomy: taxonomyPanel }, () => { tabRenderCount += 1; render(input.value); });
+  input.value = "C4.5";
+  tabs[1].listeners.get("click")();
+  assert.equal(taxonomyPanel.hidden, false);
+  assert.equal(encyclopediaPanel.hidden, true);
+  assert.equal(tabs[1].attributes["aria-selected"], "true");
+  assert.ok(rendered.includes("C4.5"), "view switch preserves and reapplies the active query");
+  tabs[0].listeners.get("click")();
+  assert.equal(encyclopediaPanel.hidden, false);
+  assert.equal(taxonomyPanel.hidden, true);
+  assert.equal(tabRenderCount, 2);
+
+  const page = await readFile(new URL("../static/js/knowledge-center-page.mjs", import.meta.url), "utf8");
+  assert.match(page, /bindKnowledgeSearch\(\$\("#knowledgeSearch"\), renderAndLoadDetails\)/);
+  assert.match(page, /matchesCatalogSearch\(canonicalSearchRecords\.get\(item\.canonical_id\)\)/);
+  assert.match(page, /matchesCatalogSearch\(encyclopediaSearchRecord\(part, entry\)\)/);
+  assert.match(page, /if \(activeKnowledgeView === "taxonomy"\)/);
+  assert.match(page, /if \(activeKnowledgeView === "encyclopedia"\) renderEncyclopedia\(search\)/);
+});
+
+test("source family methods, educational algorithms, and options remain distinct and reachable", () => {
+  const registry = expectedIds.map((id) => ({ id, name: id, category: "classification" }));
+  const catalog = buildKnowledgeCatalog(registry, encyclopediaSections, educationalEntries);
+  const taxonomy = catalogTaxonomyEntries(catalog);
+  const ridgeFamily = taxonomy.find((record) => record.name === "RidgeClassifier and RidgeClassifierCV");
+  const xgboost = taxonomy.find((record) => record.name === "XGBoost Classifier");
+  const callableKernel = taxonomy.find((record) => record.name === "Callable SVC kernel");
+  assert.equal(ridgeFamily.kind, "topic");
+  assert.equal(ridgeFamily.support, "supported");
+  assert.equal(xgboost.kind, "educational");
+  assert.equal(xgboost.support, "unsupported");
+  assert.equal(callableKernel.kind, "option");
+  assert.equal(callableKernel.support, "unsupported");
+  assert.notEqual(xgboost.identity, callableKernel.identity);
+  assert.equal(taxonomy.filter((record) => record.name === "C4.5").length, 1, "explicit article identity prevents duplicate family cards");
+  assert.ok(catalog.find((record) => record.educationalId === "clf_c45")?.crossReferences?.some((entry) => entry.name === "C4.5"));
+  for (const record of [ridgeFamily, xgboost, callableKernel]) {
+    assert.ok(record.sourceEntry, `${record.name} needs its original content source`);
+    const html = renderKnowledgeEntryHtml({ canonical_id: record.identity, name: record.name, support_status: record.support,
+      source_kind: record.sourceEntry.kind, source_record: record.sourceEntry });
+    assert.ok(html.includes(record.name), `${record.name} must be present in rendered HTML`);
+  }
+  assert.match(renderKnowledgeEntryHtml({ canonical_id: callableKernel.identity, name: callableKernel.name,
+    support_status: callableKernel.support, source_kind: callableKernel.sourceEntry.kind, source_record: callableKernel.sourceEntry }), /data-source-kind="option"/);
 });
 
 test("shared supervised options resolve under explicit algorithm parents with native and MLBench defaults separated", () => {

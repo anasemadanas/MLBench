@@ -2,6 +2,14 @@
 
 Updated: 2027-01-01. Counts were measured from live discovery and the existing Knowledge Center modules in this working tree; they are not a claim of exhaustive coverage of machine learning research.
 
+## Critical family-content reconciliation (current correction)
+
+The tracked pre-correction Knowledge Center source at `b61f4db` exposed **19 sections / 54 families / 364 A–S topics**. Each of those **364** records now maps to a canonical identity; the reconciliation check found **0 missing**. The current A–S presentation has **19 sections / 53 families / 363 rows** because one duplicate alias row, `Passive-Aggressive`, is nested under the canonical `Passive-Aggressive Classifier` article. Its original description and variant text remain expandable and searchable. Ten pre-overlay source records are retained under article details with their original family/section, variants, implementation, cost, availability, and references.
+
+The taxonomy now consumes **144** previously omitted A–S family/method/variant topic records from the same canonical catalog as the Encyclopedia. It also retains the **50** new supervised articles, all **62** educational source records (including nine explicit cross-references to those stable article IDs), and all **four** legacy reference records. `KNOWLEDGE_FAMILY_RECONCILIATION.md` lists every available A–S record, each educational source record, every restored nested source record, its canonical identity, rendering path, and accessibility status.
+
+Focused regression verification: `node --test tests/knowledge-center.test.mjs` passed **37/37**. The added rendered-output checks exercise every canonical taxonomy entry, all 363 current A–S rows, search text, support state, stable identities, and preservation of the original 364 baseline mappings. Content older than source baseline `b61f4db` remains unverifiable; the targeted Codex-session search found no separate recoverable source snapshot.
+
 ## Phase 16.6-A — Supervised scientific inventory (current; PARTIAL)
 
 Live discovery: **110 registered / 109 selectable / one hidden compatibility alias / zero diagnostics**; scikit-learn **1.10.0**. The 109 selectable executable algorithms retain **109/109 independent article mappings**. The supervised executable subset is **33 classification + 37 regression = 70**; the other three discovered classification-category records are semi-supervised entries and one registry record is the hidden alias.
@@ -305,8 +313,8 @@ Phase 17's 17 newly executable scikit-learn constructors/options were checked ag
 
 The Knowledge Center had two simultaneously rendered algorithm presentations: the A–S encyclopedia and a separate runtime/educational family list. They were fed by different sources, and the latter emitted the stale-looking 91/90/90/43/134 counter from its current session snapshot. Live core.discovery.discover(refresh=True) in this checkout returned **110 registered IDs, 109 selectable IDs, and 1 compatibility alias**. The existing API snapshot refresh policy remains unchanged.
 
-The page now offers mutually exclusive Encyclopedia and Taxonomy Tree tabs, removes the redundant family section heading/intro/count, and keeps compact taxonomy rows. Existing article anchors and encyclopedia content remain in place. Focused 
-ode --test tests/knowledge-center.test.mjs passed **29/29**; 
+The page now offers mutually exclusive Encyclopedia and Taxonomy Tree tabs, removes the redundant family section heading/intro/count, and keeps compact taxonomy rows. Existing article anchors and encyclopedia content remain in place. Focused
+ode --test tests/knowledge-center.test.mjs passed **29/29**;
 ode --check static/js/knowledge-center-page.mjs passed. Browser rendering was not verified in this environment. The tabs currently use the existing encyclopedia metadata and runtime/educational hierarchy renderers respectively; full canonical metadata unification, browser acceptance, and the original A.1 exhaustive scientific-option verification remain open and are not claimed complete.
 
 ## Phase 16.6-A.1 continuation — consolidation follow-up
@@ -319,8 +327,8 @@ Browser verification is blocked by the environment: cua.getState() reported Brow
 
 Added static/js/knowledge-catalog.mjs as the normalization boundary. Runtime records are keyed only by authoritative registry ID; hidden aliases/unavailable/invalid records are excluded from selectable identities. Encyclopedia runtime links join only through explicit untime_id/untime_ids. Entries with no runtime IDs remain separate educational identities based on their explicit article ID or stable section/family slug; no name-similarity join is used in this layer. Encyclopedia and taxonomy counters now use the normalized collection. Taxonomy rows are expandable by paradigm/task and family, support expand/collapse all, auto-expand matching ancestors for search, and include educational-only entries in the family hierarchy. Educational entries use compact expandable rows. No discovery request, runtime endpoint, estimator, or dependency was added/changed.
 
-Focused regression coverage now includes explicit identity separation, alias exclusion, ID mapping, unique identities, dynamic counts and live 109-ID coverage. 
-ode --test tests/knowledge-center.test.mjs: **31 passed, 0 failed**. 
+Focused regression coverage now includes explicit identity separation, alias exclusion, ID mapping, unique identities, dynamic counts and live 109-ID coverage.
+ode --test tests/knowledge-center.test.mjs: **31 passed, 0 failed**.
 ode --check passed for knowledge-catalog.mjs, knowledge-center-page.mjs, and the test module. Browser verification remains pending because the browser host and Windows native pipe were unavailable in the previous attempt. The original scientific option expansion remains outside A.2 and Phase 16.6-B remains unstarted.
 
 ## Phase 16.6-A.3 — Content reconciliation and responsive article repair
@@ -330,7 +338,7 @@ Reconciliation evidence: the current source contains 109 stable runtime article 
 Responsive root cause: .supervised-option-table forced a 70rem minimum inside article content without a containing scroll rule; table cells used large minimum widths, while broad wrapping rules could split long scientific strings. The stylesheet now places wide option tables in a local bounded horizontal scroller, constrains article containers, sets ordinary word wrapping, and makes the article directory a single-column hierarchy. Narrow screens use stacked definition lists; all table columns remain available through local scrolling. Source-level CSS tests cover these rules. Actual browser rendering/screenshots remain unavailable (browser host and Windows native pipe unavailable).
 
 
-ode --test tests/knowledge-center.test.mjs: **32 passed, 0 failed**. 
+ode --test tests/knowledge-center.test.mjs: **32 passed, 0 failed**.
 ode --check passed for knowledge-catalog.mjs, knowledge-center-page.mjs, and knowledge-center.test.mjs. No scientific option claims were expanded or reverified in this phase. Remaining A.3 limitation: the encyclopedia's detailed section renderer still traverses the source sections to retain unique family narratives; the canonical catalog now supplies runtime identity/status/counts and the Taxonomy hierarchy, but the detailed article DOM is not yet fully generated from catalog records alone. Therefore shared-catalog rendering and visual acceptance remain partial.
 
 ## Phase 16.6-A.4 — Canonical renderer migration

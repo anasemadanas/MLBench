@@ -5,9 +5,10 @@ import {
   selectableAlgorithms, validateKnowledgeCoverage, parameterExplanation, knowledgeCatalogIsFresh,
   groupKnowledgeCatalog, algorithmSupportStatus,
   parameterOptionDescription, parameterOptionStatus, parameterOptionRecords, educationalEntries, unimplementedReferences, matchesSupportFilter, knowledgeSupportStatuses,
+  renderKnowledgeEntryHtml, renderLegacyKnowledgeSources,
 } from "./knowledge-content.mjs";
 import { algorithms as fetchAlgorithms } from "./api/benchmark-api.js";
-import { buildKnowledgeCatalog, catalogEncyclopediaSections, knowledgeCatalogCounts } from "./knowledge-catalog.mjs";
+import { bindKnowledgeSearch, bindKnowledgeViewTabs, buildKnowledgeCatalog, buildKnowledgeSearchIndex, catalogEncyclopediaSections, catalogTaxonomyEntries, knowledgeCatalogCounts, searchKnowledgeCatalog } from "./knowledge-catalog.mjs";
 import { sharedSupervisedOptionGroups, supervisedOptionMappings } from "./supervised-options.mjs";
 
 const $ = (selector) => document.querySelector(selector);
@@ -15,9 +16,15 @@ const escapeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (c) => ({ 
 const state = { catalog: [], registryCount: 0, installedVersions: {}, mode: "beginner" };
 let canonicalCatalog = [];
 let encyclopediaSections = [];
-let encyclopediaSearchText = () => "";
 let matchesEncyclopediaType = () => true;
 let encyclopediaModulePromise = null;
+let knowledgeSearchIndex = new Map();
+let searchResultIds = null;
+let runtimeSearchRecords = new Map();
+let educationalSearchRecords = new Map();
+let canonicalSearchRecords = new Map();
+let sourceSearchRecords = new WeakMap();
+let activeKnowledgeView = "encyclopedia";
 const legacyResourceDestinations = new Map();
 const legacyGuideDestinations = new Map([
   ["topic/metrics", "/mathematical-foundations.html"], ["topic/evaluation", "/mathematical-foundations.html"],
@@ -51,14 +58,6 @@ function readInstalledVersions() {
   } catch { return {}; }
 }
 
-function algorithmSearchText(item) {
-  const params = Object.entries(item.parameter_schema || {}).map(([name, schema]) => `${name} ${[...(schema.options || []), ...(schema.restricted_options || []), ...(schema.unsupported_options || []), ...(schema.deprecated_options || [])].join(" ")} ${schema.help || ""} ${schema.description || ""} ${parameterExplanation(name, schema)}`).join(" ");
-  const topic = canonicalCatalog.find((record) => record.runtimeId === item.id)?.articleContent || topics[algorithmTopics[item.id]];
-  const implementation = item.implementation_metadata || {};
-  const cost = item.cost_metadata || {};
-  return `${item.id} ${item.name} ${item.variant_name} ${item.family_name} ${item.description} ${item.paradigm} ${item.category} ${implementation.library} ${implementation.module} ${implementation.class} ${topic?.title} ${topic?.beginner} ${topic?.advanced} ${topic?.math} ${topic?.objective} ${JSON.stringify(cost)} ${params}`.toLowerCase();
-}
-
 const categoryNames = Object.freeze({
   classification: "Classification", regression: "Regression", clustering: "Clustering",
   dimensionality_reduction: "Dimensionality Reduction", anomaly_detection: "Anomaly Detection",
@@ -68,11 +67,6 @@ const categoryNames = Object.freeze({
 function categoryLabel(category, paradigm) {
   if (["semi_supervised", "self_supervised", "reinforcement"].includes(paradigm)) return categoryNames[paradigm] || paradigm.replaceAll("_", " ");
   return categoryNames[category] || categoryNames[paradigm] || String(category || "Algorithms").replaceAll("_", " ");
-}
-
-function entrySearchText(item) {
-  return [item.name, item.official_name, item.family_name, item.category, item.explanation, item.implementation, item.reason,
-    ...(item.references || [])].join(" ").toLowerCase();
 }
 
 function familyLabel(item) {
@@ -85,6 +79,18 @@ function encyclopediaSlug(value) {
 
 let encyclopediaTopicLookup = new Map();
 
+function encyclopediaSearchRecord(section, entry) {
+  const runtimeId = entry.runtime_id || entry.runtime_ids?.[0];
+  if (runtimeId && runtimeSearchRecords.has(runtimeId)) return runtimeSearchRecords.get(runtimeId);
+  const articleId = entry.article?.id;
+  if (articleId && educationalSearchRecords.has(articleId)) return educationalSearchRecords.get(articleId);
+  return sourceSearchRecords.get(entry) || null;
+}
+
+function matchesCatalogSearch(record) {
+  return !searchResultIds || Boolean(record && searchResultIds.has(record.identity));
+}
+
 async function ensureEncyclopedia() {
   if (!encyclopediaModulePromise) {
     encyclopediaModulePromise = import("./knowledge-encyclopedia.mjs").then((module) => {
@@ -94,6 +100,11 @@ async function ensureEncyclopedia() {
         workedExample: topics[topicId].workedExample || classificationWorkedExamples[topicId],
       }]));
       canonicalCatalog = buildKnowledgeCatalog(state.catalog, allSections, educationalEntries, runtimeArticles, unimplementedReferences, sharedSupervisedOptionGroups, supervisedOptionMappings);
+      knowledgeSearchIndex = buildKnowledgeSearchIndex(canonicalCatalog);
+      runtimeSearchRecords = new Map(canonicalCatalog.filter((record) => record.runtimeId).map((record) => [record.runtimeId, record]));
+      educationalSearchRecords = new Map(canonicalCatalog.filter((record) => record.educationalId).map((record) => [record.educationalId, record]));
+      canonicalSearchRecords = new Map(canonicalCatalog.map((record) => [record.identity, record]));
+      sourceSearchRecords = new WeakMap(canonicalCatalog.filter((record) => record.sourceEntry && typeof record.sourceEntry === "object").map((record) => [record.sourceEntry, record]));
       encyclopediaSections = catalogEncyclopediaSections(canonicalCatalog).sort((a, b) => a.letter.localeCompare(b.letter));
       for (const section of encyclopediaSections.filter((item) => !["classification", "regression", "clustering", "representation", "anomaly", "semi", "self", "reinforcement"].includes(item.id))) {
         const destination = ["foundations", "evaluation", "optimization"].includes(section.id) ? "/mathematical-foundations.html" : "/advanced-methods.html";
@@ -104,14 +115,12 @@ async function ensureEncyclopedia() {
         }
         for (const group of section.groups) legacyResourceDestinations.set(`encyclopedia-family-${section.id}-${encyclopediaSlug(group.name)}`, `${destination}#resource-family-${section.id}-${encyclopediaSlug(group.name)}`);
       }
-      encyclopediaSearchText = module.encyclopediaSearchText;
       matchesEncyclopediaType = module.matchesEncyclopediaType;
       encyclopediaTopicLookup = new Map(encyclopediaSections.flatMap((part) => part.groups.flatMap((familyItem) => familyItem.entries.map((entry) => [entry.name.toLowerCase(), {
         id: `${part.id}-${encyclopediaSlug(familyItem.name)}-${encyclopediaSlug(entry.name)}`,
       }]))));
       updateEncyclopediaFilters();
       updateFamilyFilter();
-      renderEncyclopedia($("#knowledgeSearch").value.trim());
       renderAlgorithms();
       return module;
     }).catch((error) => {
@@ -152,12 +161,14 @@ function encyclopediaEntryHtml(section, group, entry) {
     return match ? `<a href="#encyclopedia-topic-${escapeHtml(match.id)}">${escapeHtml(name)}</a>` : escapeHtml(name);
   }).join(", ");
   const refs = [...new Set([...(entry.references || []), ...(group.references || [])])];
+  const canonicalArticleRecord = entry.article?.id ? canonicalCatalog.find((record) => record.educationalId === entry.article.id) : null;
+  const preservedSources = [...(entry.legacySources || []), ...(canonicalArticleRecord?.crossReferences || [])];
   const refHtml = refs.map((url) => `<li><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(new URL(url).hostname)}</a></li>`).join("");
   const aliasHtml = entry.aliases?.length ? `<p><strong>Aliases:</strong> ${entry.aliases.map(escapeHtml).join(", ")}</p>` : "";
   const optionRecord = canonicalCatalog.find((item) => item.runtimeId === entry.runtime_id);
   const scientificOptions = scientificOptionsHtml(optionRecord);
   const registry = entry.runtime_id ? `<p><strong>MLBench executable:</strong> <a href="#algorithm/${escapeHtml(entry.runtime_id)}">Open discovered estimator</a></p><p><strong>Configuration reference:</strong> the executable card is the source of truth for the installed constructor, native/discovery default values, supported options and declared restrictions. Educational descriptions do not override that live schema.</p>` : `<p><strong>MLBench usage:</strong> educational reference only; this entry has no executable registry ID and cannot be selected, configured, or run in benchmark workflows. Consult the linked external implementation documentation for its own API and requirements.</p>`;
-  return `<details class="encyclopedia-entry" id="encyclopedia-topic-${escapeHtml(id)}" data-encyclopedia-entry data-kind="${escapeHtml(entry.kind)}" data-status="${escapeHtml(entry.support_status)}" data-library-text="${escapeHtml(`${entry.implementation} ${entry.library_availability}`.toLowerCase())}"><summary><span>${escapeHtml(entry.name)}</span><span class="status-pill ${status.className}">${escapeHtml(status.label)}</span></summary><div class="encyclopedia-body"><nav class="knowledge-breadcrumb" aria-label="Knowledge hierarchy"><a href="#encyclopedia-${escapeHtml(section.id)}">${escapeHtml(section.title)}</a><span aria-hidden="true">›</span><a href="#${escapeHtml(familyId)}">${escapeHtml(group.name)}</a><span aria-hidden="true">›</span><span>${escapeHtml(entry.name)}</span></nav><p><strong>Category and family:</strong> ${escapeHtml(section.title)} → ${escapeHtml(group.name)} · ${escapeHtml(entry.kind)}</p>${aliasHtml}<p><strong>Purpose:</strong> ${escapeHtml(entry.description || group.purpose)}</p>${supervisedArticleDetails(entry.article)}${scientificOptions}<p><strong>Mathematical foundation:</strong> <code>${escapeHtml(group.math)}</code></p><p><strong>Operating principle:</strong> ${escapeHtml(group.process)}</p><p><strong>Assumptions:</strong> ${escapeHtml(group.assumptions)}</p><p><strong>Variants and options:</strong> ${escapeHtml(entry.variants)}</p><p><strong>Objective:</strong> ${escapeHtml(entry.objective)}</p><p><strong>Complexity:</strong> ${escapeHtml(group.complexity)}</p><p><strong>Suitable use:</strong> ${escapeHtml(group.strengths)}</p><p><strong>Avoid / caution:</strong> ${escapeHtml(group.limits)}</p><p><strong>Input requirements:</strong> ${escapeHtml(group.inputs)}</p><p><strong>Practical example:</strong> ${escapeHtml(group.example)}</p><p><strong>Relevant visual explanations:</strong> <a href="#demoSection">local interactive demonstrations</a> and <a href="#visualGuideSection">visual workflow guides</a> (illustrative; no model is fitted).</p><p><strong>Related topics:</strong> ${related || escapeHtml(group.related)}</p><p><strong>Implementation and availability:</strong> ${escapeHtml(entry.implementation)} Availability: ${escapeHtml(entry.library_availability)}.</p>${registry}<p><strong>Computational cost:</strong> ${escapeHtml(entry.cost)} Family context: ${escapeHtml(group.complexity)}</p>${refHtml ? `<details><summary>Official and scientific references</summary><ul>${refHtml}</ul></details>` : ""}</div></details>`;
+  return `<details class="encyclopedia-entry" id="encyclopedia-topic-${escapeHtml(id)}" data-encyclopedia-entry data-kind="${escapeHtml(entry.kind)}" data-status="${escapeHtml(entry.support_status)}" data-library-text="${escapeHtml(`${entry.implementation} ${entry.library_availability}`.toLowerCase())}"><summary><span>${escapeHtml(entry.name)}</span><span class="status-pill ${status.className}">${escapeHtml(status.label)}</span></summary><div class="encyclopedia-body"><nav class="knowledge-breadcrumb" aria-label="Knowledge hierarchy"><a href="#encyclopedia-${escapeHtml(section.id)}">${escapeHtml(section.title)}</a><span aria-hidden="true">›</span><a href="#${escapeHtml(familyId)}">${escapeHtml(group.name)}</a><span aria-hidden="true">›</span><span>${escapeHtml(entry.name)}</span></nav><p><strong>Category and family:</strong> ${escapeHtml(section.title)} → ${escapeHtml(group.name)} · ${escapeHtml(entry.kind)}</p>${aliasHtml}<p><strong>Purpose:</strong> ${escapeHtml(entry.description || group.purpose)}</p>${supervisedArticleDetails(entry.article)}${scientificOptions}<p><strong>Mathematical foundation:</strong> <code>${escapeHtml(group.math)}</code></p><p><strong>Operating principle:</strong> ${escapeHtml(group.process)}</p><p><strong>Assumptions:</strong> ${escapeHtml(group.assumptions)}</p><p><strong>Variants and options:</strong> ${escapeHtml(entry.variants)}</p><p><strong>Objective:</strong> ${escapeHtml(entry.objective)}</p><p><strong>Complexity:</strong> ${escapeHtml(group.complexity)}</p><p><strong>Suitable use:</strong> ${escapeHtml(group.strengths)}</p><p><strong>Avoid / caution:</strong> ${escapeHtml(group.limits)}</p><p><strong>Input requirements:</strong> ${escapeHtml(group.inputs)}</p><p><strong>Practical example:</strong> ${escapeHtml(group.example)}</p><p><strong>Relevant visual explanations:</strong> <a href="#demoSection">local interactive demonstrations</a> and <a href="#visualGuideSection">visual workflow guides</a> (illustrative; no model is fitted).</p><p><strong>Related topics:</strong> ${related || escapeHtml(group.related)}</p><p><strong>Implementation and availability:</strong> ${escapeHtml(entry.implementation)} Availability: ${escapeHtml(entry.library_availability)}.</p>${registry}<p><strong>Computational cost:</strong> ${escapeHtml(entry.cost)} Family context: ${escapeHtml(group.complexity)}</p>${renderLegacyKnowledgeSources(preservedSources)}${refHtml ? `<details><summary>Official and scientific references</summary><ul>${refHtml}</ul></details>` : ""}</div></details>`;
 }
 
 function updateEncyclopediaFilters() {
@@ -175,17 +186,16 @@ function renderEncyclopedia(search = "") {
   const statusFilter = $("#supportFilter").value;
   const paradigmFilter = $("#paradigmFilter").value;
   const familyFilter = $("#familyFilter").value;
-  const needle = search.trim().toLowerCase();
   const visibleSections = encyclopediaSections.map((part) => ({
     ...part,
     groups: part.groups.map((group) => ({ ...group, entries: group.entries.filter((entry) =>
       matchesEncyclopediaType(entry, typeFilter) && (!familyFilter || group.name === familyFilter) &&
       (!paradigmFilter || (entry.runtime_id ? canonicalCatalog.find((record) => record.runtimeId === entry.runtime_id)?.paradigm === paradigmFilter : (["classification", "regression"].includes(part.id) ? paradigmFilter === "supervised" : part.id === paradigmFilter))) &&
       (!statusFilter || statusFilter === "all" || (entry.runtime_id ? canonicalCatalog.find((record) => record.runtimeId === entry.runtime_id)?.support : entry.support_status) === statusFilter) &&
-      (!needle || encyclopediaSearchText(part, group, entry).includes(needle))) })).filter((group) => group.entries.length),
+      matchesCatalogSearch(encyclopediaSearchRecord(part, entry))) })).filter((group) => group.entries.length),
   })).filter((part) => (!categoryFilter || part.id === categoryFilter) && part.groups.length).sort((a, b) => a.letter.localeCompare(b.letter));
   $("#encyclopediaNavigation").innerHTML = (visibleSections.length ? visibleSections : [...encyclopediaSections].sort((a, b) => a.letter.localeCompare(b.letter))).map((part) => `<a href="#encyclopedia-${escapeHtml(part.id)}">${escapeHtml(part.letter)} · ${escapeHtml(part.title)}</a>`).join("");
-  const expandFamilies = Boolean(needle || typeFilter || (statusFilter && statusFilter !== "all"));
+  const expandFamilies = Boolean(search.trim() || typeFilter || (statusFilter && statusFilter !== "all"));
   $("#encyclopediaList").innerHTML = visibleSections.map((part) => `<section class="encyclopedia-category" id="encyclopedia-${escapeHtml(part.id)}"><h3><span>${escapeHtml(part.letter)}.</span> ${escapeHtml(part.title)}</h3><p>${escapeHtml(part.summary)}</p>${part.groups.map((group) => `<details class="encyclopedia-family" id="encyclopedia-family-${escapeHtml(part.id)}-${escapeHtml(encyclopediaSlug(group.name))}" ${expandFamilies ? "open" : ""}><summary>${escapeHtml(group.name)} <small>${group.entries.length} topics</small></summary><div class="encyclopedia-family-summary"><p><strong>Definition:</strong> ${escapeHtml(group.purpose)}</p><p><strong>Assumptions:</strong> ${escapeHtml(group.assumptions)}</p><p><strong>Complexity:</strong> ${escapeHtml(group.complexity)}</p></div><div class="encyclopedia-entry-grid">${group.entries.map((entry) => encyclopediaEntryHtml(part, group, entry)).join("")}</div></details>`).join("")}</section>`).join("") || `<p class="empty">No encyclopedia topic matches these filters.</p>`;
   const counts = knowledgeCatalogCounts(canonicalCatalog, state.registryCount);
   const visibleCount = visibleSections.reduce((sum, part) => sum + part.groups.reduce((n, group) => n + group.entries.length, 0), 0);
@@ -224,14 +234,7 @@ function parameterHtml(item) {
 }
 
 function educationalHtml(item) {
-  const status = item.support_status || "unsupported";
-  const statusMetadata = knowledgeSupportStatuses[status] || knowledgeSupportStatuses.unsupported;
-  const label = statusMetadata.label;
-  const supportClass = statusMetadata.className;
-  const refs = (item.references || []).map((reference) => `<li><a href="${escapeHtml(reference)}" target="_blank" rel="noopener noreferrer">${escapeHtml(reference)}</a></li>`).join("");
-  const registryLink = item.registry_id ? `<p><a href="#algorithm/${escapeHtml(item.registry_id)}">Open the implemented registry entry</a></p>` : "";
-  const reasonLabel = status === "supported" ? "MLBench status:" : "Why unavailable here:";
-  return `<details class="educational-entry" data-educational-entry data-support="${escapeHtml(status)}"><summary><span>${escapeHtml(item.official_name || item.name)}</span><span class="status-pill ${supportClass}">${escapeHtml(label)}</span></summary><div><p>${escapeHtml(item.explanation)}</p><p><strong>Implementation/library:</strong> ${escapeHtml(item.implementation)}</p><p><strong>${reasonLabel}</strong> ${escapeHtml(item.reason)}</p>${registryLink}${refs ? `<details><summary>Reliable references</summary><ul class="reference-list">${refs}</ul></details>` : ""}</div></details>`;
+  return renderKnowledgeEntryHtml(item);
 }
 
 function articleBodyHtml(item) {
@@ -311,6 +314,7 @@ function hydrateDetails(details) {
 
 function renderAlgorithms() {
   const search = $("#knowledgeSearch").value.trim().toLowerCase();
+  searchResultIds = searchKnowledgeCatalog(knowledgeSearchIndex, search);
   const paradigm = $("#paradigmFilter").value;
   const family = $("#familyFilter").value;
   const difficulty = $("#difficultyFilter").value;
@@ -319,17 +323,24 @@ function renderAlgorithms() {
   const matchesBase = (item) => (!paradigm || (item.paradigm || item.learning_paradigm) === paradigm) &&
     (!family || familyLabel(item) === family) &&
     (!topicFilter || topicFilter === "algorithm");
-  const visible = state.catalog.filter((item) => matchesBase(item) && (!search || algorithmSearchText(item).includes(search)) &&
+  if (activeKnowledgeView === "taxonomy") {
+  const visible = state.catalog.filter((item) => matchesBase(item) && matchesCatalogSearch(runtimeSearchRecords.get(item.id)) &&
     (!difficulty || algorithmDifficulty[item.id] === difficulty) && matchesSupportFilter(item, selectedStatus));
-  const canonicalEducational = canonicalCatalog.filter((record) => ["educational", "option"].includes(record.kind)).map((record) => ({
-    id: record.educationalId, name: record.name, official_name: record.name, paradigm: record.paradigm, category: record.task, kind: record.article.kind,
+  const canonicalEducational = catalogTaxonomyEntries(canonicalCatalog).map((record) => ({
+    canonical_id: record.identity, id: record.educationalId, name: record.name, official_name: record.name,
+    paradigm: record.paradigm, category: record.task, source_kind: record.sourceEntry?.kind || record.article?.kind,
     family_name: record.family, support_status: record.support, explanation: record.article.description || record.article.explanation || record.article.article?.definition || "",
     implementation: record.implementations.join(" · "), reason: record.article.article?.reason || "Educational reference only; no executable registry record.",
-    references: record.article.references || [],
+    variants: record.sourceEntry?.variants || record.article.variants || record.article.article?.options?.map((option) => option.name).join("; "),
+    objective: record.sourceEntry?.objective || record.article.objective || "", cost: record.sourceEntry?.cost || record.article.cost || "",
+    library_availability: record.sourceEntry?.library_availability || "", runtime_id: record.sourceEntry?.runtime_id || record.article.runtime_id || "",
+    runtime_ids: record.sourceEntry?.runtime_ids || record.article.runtime_ids || [],
+    references: record.article.references || [], source_record: record.sourceEntry || record.article,
+    legacy_sources: [...(record.sourceEntry?.legacySources || record.article?.legacySources || []), ...(record.crossReferences || [])],
   }));
   const filteredCanonical = canonicalCatalog.filter((record) => record.kind === "runtime" && visible.some((item) => item.id === record.runtimeId));
   const visibleEducational = canonicalEducational.filter((item) => (!paradigm || item.paradigm === paradigm) && (!family || item.family_name === family) &&
-    (!difficulty || difficulty === "advanced") && (!search || entrySearchText(item).includes(search)) &&
+    (!difficulty || difficulty === "advanced") && matchesCatalogSearch(canonicalSearchRecords.get(item.canonical_id)) &&
     (!selectedStatus || selectedStatus === "all" || item.support_status === selectedStatus));
   const hierarchy = groupKnowledgeCatalog(filteredCanonical.map((record) => ({ ...record.registry, family_name: record.family })), visibleEducational);
   $("#algorithmList").innerHTML = hierarchy.map((category) => `<details class="knowledge-category" ${search ? "open" : ""}><summary><strong>${escapeHtml(category.paradigm.replaceAll("_", " "))}</strong> → ${escapeHtml(categoryLabel(category.category, category.paradigm))}<small>${category.families.reduce((n, group) => n + group.algorithms.length + group.educational.length, 0)} descendants</small></summary>${category.families.map((group) => {
@@ -340,7 +351,8 @@ function renderAlgorithms() {
     const optionBranch = options.length ? `<details class="taxonomy-options" ${search ? "open" : ""}><summary>Scientific options <small>${options.length}</small></summary><div class="educational-list">${options.map(educationalHtml).join("")}</div></details>` : "";
     return `<details class="knowledge-family" ${search ? "open" : ""}><summary>${escapeHtml(group.name)} <small>${group.algorithms.length + educationalAlgorithms.length + options.length} records</small></summary>${algorithms}${references}${optionBranch}</details>`;
   }).join("")}</details>`).join("") || `<p class="empty">No algorithm or option matches these filters. Try clearing a filter or search term.</p>`;
-  renderEncyclopedia(search);
+  }
+  if (activeKnowledgeView === "encyclopedia") renderEncyclopedia(search);
   if (topicFilter && topicFilter !== "algorithm") $("#algorithmSection").hidden = true;
   for (const id of ["guideSection", "demoSection", "datasetSection", "visualGuideSection", "libraryDirectorySection", "learningPathSection", "comparisonSection", "unimplementedSection"]) {
     const section = document.getElementById(id);
@@ -349,24 +361,22 @@ function renderAlgorithms() {
 }
 
 function bindControls() {
-  const renderAndLoadDetails = (event) => {
+  const renderAndLoadDetails = (context) => {
+    if (context?.view) activeKnowledgeView = context.view;
     renderAlgorithms();
-    if (!encyclopediaSections.length && (event.currentTarget.id.startsWith("encyclopedia") || event.currentTarget.id === "knowledgeSearch")) void ensureEncyclopedia();
+    if (!encyclopediaSections.length) void ensureEncyclopedia();
   };
-  for (const selector of ["#knowledgeSearch", "#paradigmFilter", "#familyFilter", "#topicFilter", "#difficultyFilter", "#supportFilter", "#encyclopediaCategoryFilter", "#encyclopediaTypeFilter"]) $(selector).addEventListener("input", renderAndLoadDetails);
+  bindKnowledgeSearch($("#knowledgeSearch"), renderAndLoadDetails);
+  for (const selector of ["#paradigmFilter", "#familyFilter", "#topicFilter", "#difficultyFilter", "#supportFilter", "#encyclopediaCategoryFilter", "#encyclopediaTypeFilter"]) $(selector).addEventListener("input", renderAndLoadDetails);
   for (const selector of ["#difficultyFilter", "#supportFilter", "#encyclopediaCategoryFilter", "#encyclopediaTypeFilter"]) $(selector).addEventListener("change", renderAndLoadDetails);
   document.querySelectorAll("[data-mode]").forEach((button) => button.addEventListener("click", () => {
     state.mode = button.dataset.mode;
     document.querySelectorAll("[data-mode]").forEach((item) => item.setAttribute("aria-pressed", String(item === button)));
     renderAlgorithms();
   }));
-  document.querySelectorAll("[data-knowledge-view]").forEach((button) => button.addEventListener("click", () => {
-    const taxonomy = button.dataset.knowledgeView === "taxonomy";
-    $("#encyclopediaNavigation").hidden = taxonomy;
-    $("#encyclopediaList").hidden = taxonomy;
-    $("#algorithmSection").hidden = !taxonomy;
-    document.querySelectorAll("[data-knowledge-view]").forEach((tab) => tab.setAttribute("aria-selected", String(tab === button)));
-  }));
+  bindKnowledgeViewTabs(document.querySelectorAll("[data-knowledge-view]"), {
+    encyclopedia: [$("#encyclopediaNavigation"), $("#encyclopediaList")], taxonomy: $("#algorithmSection"),
+  }, renderAndLoadDetails);
   $("#taxonomyExpandAll").addEventListener("click", () => document.querySelectorAll("#algorithmList details").forEach((branch) => { branch.open = true; }));
   $("#taxonomyCollapseAll").addEventListener("click", () => document.querySelectorAll("#algorithmList details").forEach((branch) => { branch.open = false; }));
   $("#algorithmList").addEventListener("toggle", (event) => hydrateDetails(event.target), true);

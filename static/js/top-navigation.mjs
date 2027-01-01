@@ -25,6 +25,7 @@ const groups = [
   ["Resources", [
     ["Knowledge Center", "/knowledge-center.html"],
     ["Library Directory", "/library-directory.html"],
+    ["Hyperparameter Search", "/hyperparameter-optimization.html"],
     ["Mathematical Foundations", "/mathematical-foundations.html"],
     ["Interactive Demonstrations", "/interactive-demonstrations.html"],
     ["Dataset Tutorials", "/dataset-tutorials.html"],

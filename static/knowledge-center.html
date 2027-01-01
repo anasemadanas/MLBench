@@ -24,8 +24,11 @@
         <button type="button" data-mode="advanced" aria-pressed="false">Advanced</button>
       </div>
     </section>
-    <section class="search-panel" aria-label="Search educational content">
-      <label>Search <input id="knowledgeSearch" type="search" placeholder="Algorithm, parameter, metric, concept…" /></label>
+    <section class="search-panel knowledge-search-panel" aria-label="Search educational content">
+      <label id="knowledgeSearchModeLabel">Search mode <select id="knowledgeSearchMode" aria-describedby="knowledgeSearchDescription"><option value="quick">Quick Search</option><option value="full-text">Full-Text Search</option></select></label>
+      <label id="knowledgeSearchLabel">Search <input id="knowledgeSearch" type="search" placeholder="Algorithm, family, option, or library…" autocomplete="off" /></label>
+      <p id="knowledgeSearchDescription" class="search-help">Quick Search finds names, aliases, families, options, and libraries.</p>
+      <p id="knowledgeSearchStatus" class="search-results-status" role="status" aria-live="polite" aria-atomic="true"></p>
       <label>Paradigm <select id="paradigmFilter"><option value="">All paradigms</option><option value="supervised">Supervised</option><option value="unsupervised">Unsupervised</option><option value="semi_supervised">Semi-supervised</option><option value="self_supervised">Self-supervised</option><option value="reinforcement">Reinforcement</option></select></label>
       <label>Algorithm family <select id="familyFilter"><option value="">All families</option></select></label>
       <label>Support status <select id="supportFilter"><option value="all">All statuses</option><option value="supported">Supported</option><option value="partially_supported">Partially supported</option><option value="restricted">Restricted</option><option value="unsupported">Unsupported</option><option value="deprecated">Deprecated</option><option value="unavailable_in_version">Unavailable in installed version</option><option value="not_applicable">Not applicable</option></select></label>
@@ -38,17 +41,25 @@
     </section>
     <section id="libraryDirectorySection" class="section-block resource-shortcut"><p class="eyebrow">Dedicated resource</p><h2>Library Directory</h2><p class="muted">Library versions, licenses, upstream documentation, API references and MLBench integration status are maintained on the dedicated directory page.</p><a class="resource-link" href="/library-directory.html">Open the Library Directory</a></section>
     <section id="encyclopediaSection" class="section-block">
-      <div class="section-heading"><div><p class="eyebrow">Educational content · independent of registry execution</p><h2>Encyclopedia A–S</h2></div><span id="encyclopediaCount"></span></div>
-      <div class="knowledge-view-switch" role="tablist" aria-label="Knowledge view"><button type="button" role="tab" id="encyclopediaTab" aria-controls="encyclopediaList" aria-selected="true" data-knowledge-view="encyclopedia">Encyclopedia</button><button type="button" role="tab" id="taxonomyTab" aria-controls="algorithmSection" aria-selected="false" data-knowledge-view="taxonomy">Taxonomy Tree</button></div>
-      <nav id="encyclopediaNavigation" class="encyclopedia-nav" aria-label="Encyclopedia categories"></nav>
-      <div id="encyclopediaList" class="encyclopedia-list"></div>
+      <div class="section-heading"><div><p class="eyebrow">Educational content · independent of registry execution</p><h2>Scientific Knowledge Center</h2></div><span id="encyclopediaCount"></span></div>
+      <div class="knowledge-view-switch" role="tablist" aria-label="Knowledge view"><button type="button" role="tab" id="encyclopediaTab" aria-controls="encyclopediaList" aria-selected="true" data-knowledge-view="encyclopedia">Encyclopedia</button><button type="button" role="tab" id="taxonomyTab" aria-controls="algorithmSection" aria-selected="false" data-knowledge-view="taxonomy">Tree View</button><button type="button" role="tab" id="graphTab" aria-controls="graphSection" aria-selected="false" data-knowledge-view="graph">Graph View</button></div>
+      <nav id="encyclopediaNavigation" class="encyclopedia-nav scientific-navigation" aria-label="Scientific hierarchy"></nav>
+      <div id="encyclopediaList" class="encyclopedia-list" role="tabpanel" aria-labelledby="encyclopediaTab"></div>
     </section>
     <section id="learningPathSection" class="section-block resource-shortcut"><h2>Learning paths and method comparisons</h2><p class="muted">Foundations, evaluation protocols, optimization methods and guided curricula live in Mathematical Foundations.</p><a class="resource-link" href="/mathematical-foundations.html">Open Mathematical Foundations</a></section>
     <section id="algorithmSection" class="section-block" role="tabpanel" aria-labelledby="taxonomyTab" hidden>
-      <div class="section-heading"><div><p class="eyebrow">Compact hierarchy · expand branches to navigate</p><h2>Learning Paradigm → Task → Scientific Family → Algorithm</h2></div></div>
+      <div class="section-heading"><div><p class="eyebrow">Canonical scientific hierarchy · expand branches to navigate</p><h2>Domain → Paradigm → Task → Family → Record</h2></div></div>
       <div class="taxonomy-actions"><button type="button" id="taxonomyExpandAll">Expand all</button><button type="button" id="taxonomyCollapseAll">Collapse all</button></div>
       <div id="algorithmList" class="algorithm-list"></div>
       <p id="catalogNotice" class="notice" hidden></p>
+    </section>
+    <section id="graphSection" class="section-block taxonomy-graph-section" role="tabpanel" aria-labelledby="graphTab" hidden>
+      <div class="section-heading"><div><p class="eyebrow">Progressive, browser-local scientific graph</p><h2>Interactive Taxonomy Graph</h2></div></div>
+      <p class="muted">Select a branch to reveal its direct children. The Tree View remains available as a complete keyboard-friendly alternative.</p>
+      <div class="taxonomy-graph-controls" aria-label="Graph controls"><button type="button" id="graphFit">Fit visible</button><button type="button" id="graphReset">Reset graph</button><button type="button" id="graphZoomOut" aria-label="Zoom out">−</button><button type="button" id="graphZoomIn" aria-label="Zoom in">+</button><button type="button" id="graphShowMore" hidden>Show more matching nodes</button></div>
+      <p id="graphStatus" class="coverage" aria-live="polite">Graph layout is created when this view is opened.</p>
+      <div id="graphCanvas" class="taxonomy-graph-canvas"><svg id="taxonomyGraph" role="group" aria-label="Interactive scientific taxonomy graph" tabindex="0"></svg></div>
+      <section id="graphSelection" class="taxonomy-graph-selection" aria-live="polite"><p>Select a graph node to inspect its scientific path.</p></section>
     </section>
     <section id="guideSection" class="section-block resource-shortcut"><h2>Mathematical and numerical guides</h2><p class="muted">Mathematical Foundations contains definitions, formulas, solver distinctions, evaluation concepts and references.</p><a class="resource-link" href="/mathematical-foundations.html">Open Mathematical Foundations</a></section>
     <section id="datasetSection" class="section-block resource-shortcut"><h2>Dataset tutorials</h2><p class="muted">Recipes use existing repository fixtures and require an explicit user upload or benchmark action.</p><a class="resource-link" href="/dataset-tutorials.html">Open Dataset Tutorials</a></section>

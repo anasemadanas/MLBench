@@ -911,7 +911,7 @@ export const guideTopics = Object.freeze({
     ["Probability metrics", "Log loss penalizes low probability assigned to the true class (lower). Binary Brier is mean (p−y)²; MLBench's multiclass Brier is mean per-row sum of squared one-hot probability errors. Top-3 accuracy is available for multiclass tasks with more than three classes. Probabilities must be valid and class-aligned."],
     ["Regression: squared and absolute errors", "MAE=mean(|y−ŷ|), median absolute error is the median |y−ŷ|, MSE=mean((y−ŷ)²), RMSE=√MSE, and max error=max |y−ŷ|; lower is better and errors use target units except squared errors."],
     ["Regression: fit and percentage losses", "R²=1−SSres/SStot can be negative and is undefined with a constant target in some cases. Explained variance compares residual variance with target variance. MLBench's mape excludes zero targets and reports percent; sklearn mean_absolute_percentage_error keeps zeros (may become very large) and returns a ratio. MSLE is only valid when targets and predictions are nonnegative. Mean pinball loss uses the configured quantile (default median quantile)."],
-    ["Clustering", "Silhouette ranges −1…1 and compares within/between-cluster distance; higher is typically better. Davies–Bouldin is lower-is-better; Calinski–Harabasz is higher-is-better. Internal scores require at least two non-degenerate clusters. Cluster count and noise count are descriptive, not quality scores."],
+    ["Clustering", "Silhouette ranges −1…1 and compares within/between-cluster distance; higher is typically better. Davies–Bouldin is lower-is-better; Calinski–Harabasz is higher-is-better. These internal scores exclude density-clustering noise labels and require at least two clusters with fewer clusters than retained non-noise rows. Cluster count and noise count are descriptive, not quality scores."],
     ["Reference-label clustering", "Adjusted Rand, normalized mutual information, homogeneity, completeness, V-measure and Fowlkes–Mallows compare clusters with provided reference labels. They are evaluation-only labels and must not enter fitting."],
     ["Anomaly and reinforcement", "Anomaly outlier/inlier count and fraction describe detector output; with reference labels MLBench reports clustering-style agreement scores. RL average reward, reward SD, episode length and success rate summarize sampled episodes; their meaning depends on environment and seed."],
     ["Confusion matrix and undefined values", "Rows are actual classes and columns predicted classes in the reported label order. A metric with an invalid mathematical domain is unavailable with a reason; null is not zero."],
@@ -1007,6 +1007,12 @@ export const demoDefinitions = Object.freeze([
   ["dbscan", "DBSCAN neighborhood classification", "Count fixed-point neighborhoods and classify core, border, and noise points."],
   ["hierarchical", "Hierarchical single-link merge", "Compute actual Euclidean cross-cluster distances and the next merge."],
   ["label-propagation", "Graph label propagation", "Perform bounded iterations on a small fixed weighted graph."],
+  ["hpo-grid-random", "Grid Search versus Random Search", "Compare a small Cartesian grid with a fixed-seed sample budget on a synthetic two-parameter objective."],
+  ["hpo-halving", "Successive Halving resource allocation", "Show bounded candidate pruning over three synthetic resource rungs; intermediate scores may misrank candidates."],
+  ["hpo-acquisition", "Bayesian acquisition functions", "Compare EI, PI, and UCB values from a fixed illustrative predictive distribution."],
+  ["hpo-exploration", "Exploration versus exploitation", "Change the uncertainty weight in an illustrative upper confidence bound; no surrogate is fitted."],
+  ["hpo-pareto", "Pareto front identification", "Mark nondominated candidates for two objectives: validation loss and latency."],
+  ["hpo-evolution", "Evolutionary population improvement", "Run a fixed-seed, bounded synthetic mutation and selection example; it is not a global-optimum guarantee."],
 ]);
 
 export function selectableAlgorithms(catalog) {
@@ -1053,11 +1059,25 @@ const knowledgeHtml = (value) => String(value ?? "").replace(/[&<>"']/g, (charac
   "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
 }[character]));
 
+export function highlightKnowledgeText(value, query) {
+  const text = String(value ?? "");
+  const rawQuery = String(query ?? "").trim();
+  const scientificLiteral = /^(?:a\*|c4\.5|k-means|t-sne|l-bfgs)$/i.test(rawQuery) ? rawQuery : null;
+  const terms = scientificLiteral ? [scientificLiteral.toLowerCase()] : [...new Set(rawQuery.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "").match(/[a-z0-9]+/g) || [])];
+  if (!terms.length) return knowledgeHtml(text);
+  const escaped = (term) => term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const matcher = new RegExp(`(${terms.map(escaped).join("|")})`, "giu");
+  return text.split(matcher).map((part) => terms.includes(part.toLowerCase())
+    ? `<mark class="knowledge-search-match">${knowledgeHtml(part)}</mark>`
+    : knowledgeHtml(part)).join("");
+}
+
 /** Compact expandable rendering shared by canonical educational and source-topic records. */
 export function renderKnowledgeEntryHtml(item) {
   const status = item.support_status || "not_applicable";
   const metadata = knowledgeSupportStatuses[status] || knowledgeSupportStatuses.not_applicable;
   const source = item.source_record || {};
+  const highlight = item.search_query ? (value) => highlightKnowledgeText(value, item.search_query) : knowledgeHtml;
   const article = source.article?.definition ? source.article : item.article?.definition ? item.article : null;
   const references = [...new Set([...(item.references || []), ...(source.references || [])])];
   const detailRows = [
@@ -1070,7 +1090,7 @@ export function renderKnowledgeEntryHtml(item) {
     ["Availability", item.library_availability || source.library_availability],
     ["Computational cost", item.cost || source.cost],
   ].filter(([, value]) => value);
-  const details = detailRows.map(([label, value]) => `<p><strong>${knowledgeHtml(label)}:</strong> ${knowledgeHtml(value)}</p>`).join("");
+  const details = detailRows.map(([label, value]) => `<p><strong>${knowledgeHtml(label)}:</strong> ${highlight(value)}</p>`).join("");
   const links = references.map((reference) => `<li><a href="${knowledgeHtml(reference)}" target="_blank" rel="noopener noreferrer">${knowledgeHtml(reference)}</a></li>`).join("");
   const support = status === "not_applicable" ? "" : `<span class="status-pill ${metadata.className}" aria-label="${knowledgeHtml(metadata.label)}">${knowledgeHtml(metadata.label)}</span>`;
   const runtimeIds = [...new Set([item.runtime_id, ...(item.runtime_ids || []), source.runtime_id, ...(source.runtime_ids || [])].filter(Boolean))];
@@ -1081,14 +1101,16 @@ export function renderKnowledgeEntryHtml(item) {
     ["Worked example", article.workedExample], ["Assumptions", article.assumptions], ["Advantages", article.strengths],
     ["Limitations", article.limitations], ["Computational complexity", article.complexity], ["Preprocessing", article.preprocessing],
     ["Evaluation", article.evaluation], ["Library implementations", article.implementations?.join(" ")],
-  ].filter(([, value]) => value).map(([label, value]) => `<dt>${knowledgeHtml(label)}</dt><dd>${knowledgeHtml(value)}</dd>`).join("") : "";
-  const articleOptions = article?.options?.length ? `<details><summary>Variants and scientific options (${article.options.length})</summary>${article.options.map((option) => `<details><summary>${knowledgeHtml(option.name)} · ${knowledgeHtml(option.category)}</summary><p>${knowledgeHtml(option.operation)}</p><p><strong>Compatibility:</strong> ${knowledgeHtml(option.compatibility)}</p><p><strong>Native availability:</strong> ${knowledgeHtml(option.availability)}</p><p><strong>Native default:</strong> ${knowledgeHtml(option.nativeDefault)}</p><p><strong>MLBench effective default:</strong> ${knowledgeHtml(option.mlbenchDefault)}</p><p><strong>Cost:</strong> ${knowledgeHtml(option.cost)}</p><p><strong>Support:</strong> ${knowledgeHtml(option.supportStatus)}</p><a href="${knowledgeHtml(option.reference)}" target="_blank" rel="noopener noreferrer">Scientific reference</a></details>`).join("")}</details>` : "";
+    ["Related methods and learning strategies", article.relatedMethods?.join(" · ")],
+  ].filter(([, value]) => value).map(([label, value]) => `<dt>${knowledgeHtml(label)}</dt><dd>${highlight(value)}</dd>`).join("") : "";
+  const articleOptions = article?.options?.length ? `<details><summary>Variants and scientific options (${article.options.length})</summary>${article.options.map((option) => `<details><summary>${highlight(option.name)} · ${highlight(option.category)}</summary><p>${highlight(option.operation)}</p><p><strong>Compatibility:</strong> ${highlight(option.compatibility)}</p><p><strong>Native availability:</strong> ${highlight(option.availability)}</p><p><strong>Native default:</strong> ${highlight(option.nativeDefault)}</p><p><strong>MLBench effective default:</strong> ${highlight(option.mlbenchDefault)}</p><p><strong>Cost:</strong> ${highlight(option.cost)}</p><p><strong>Support:</strong> ${highlight(option.supportStatus)}</p><a href="${knowledgeHtml(option.reference)}" target="_blank" rel="noopener noreferrer">${highlight(new URL(option.reference).hostname)}</a></details>`).join("")}</details>` : "";
   const articleDetails = article ? `<details class="supervised-article-details"><summary>Independent scientific article</summary><dl>${articleRows}</dl>${articleOptions}</details>` : "";
-  return `<details class="educational-entry" data-educational-entry data-canonical-id="${knowledgeHtml(item.canonical_id || "")}" data-source-kind="${knowledgeHtml(item.source_kind || "")}" data-support="${knowledgeHtml(status)}"><summary><span>${knowledgeHtml(item.official_name || item.name)}</span>${support}</summary><div>${details}${item.reason ? `<p><strong>${status === "supported" ? "MLBench status" : "Support details"}:</strong> ${knowledgeHtml(item.reason)}</p>` : ""}${runtimeLinks ? `<p><strong>Related executable articles:</strong> ${runtimeLinks}</p>` : ""}${articleDetails}${links ? `<details><summary>References</summary><ul class="reference-list">${links}</ul></details>` : ""}${renderLegacyKnowledgeSources(item.legacy_sources || source.legacySources || [])}</div></details>`;
+  return `<details class="educational-entry" data-educational-entry data-canonical-id="${knowledgeHtml(item.canonical_id || "")}" data-source-kind="${knowledgeHtml(item.source_kind || "")}" data-support="${knowledgeHtml(status)}"><summary><span>${highlight(item.official_name || item.name)}</span>${support}</summary><div>${details}${item.reason ? `<p><strong>${status === "supported" ? "MLBench status" : "Support details"}:</strong> ${highlight(item.reason)}</p>` : ""}${runtimeLinks ? `<p><strong>Related executable articles:</strong> ${runtimeLinks}</p>` : ""}${articleDetails}${links ? `<details><summary>References</summary><ul class="reference-list">${links}</ul></details>` : ""}${renderLegacyKnowledgeSources(item.legacy_sources || source.legacySources || [], item.search_query)}</div></details>`;
 }
 
-export function renderLegacyKnowledgeSources(sources = []) {
+export function renderLegacyKnowledgeSources(sources = [], query = "") {
   if (!sources.length) return "";
+  const highlight = query ? (value) => highlightKnowledgeText(value, query) : knowledgeHtml;
   const rows = sources.map((source) => {
     const fields = [
       ["Original kind", source.kind], ["Original description", source.description || source.explanation], ["Aliases", Array.isArray(source.aliases) ? source.aliases.join(", ") : source.aliases],
@@ -1097,9 +1119,9 @@ export function renderLegacyKnowledgeSources(sources = []) {
       ["Objective", source.objective || source.article?.objective], ["Implementation", source.implementation || source.article?.implementations?.join(" ")],
       ["Availability", source.library_availability], ["Computational cost", source.cost], ["Original support status", source.support_status], ["Original support details", source.reason],
     ].filter(([, value]) => value);
-    const detail = fields.map(([label, value]) => `<p><strong>${knowledgeHtml(label)}:</strong> ${knowledgeHtml(value)}</p>`).join("");
+    const detail = fields.map(([label, value]) => `<p><strong>${knowledgeHtml(label)}:</strong> ${highlight(value)}</p>`).join("");
     const refs = (source.references || []).map((reference) => `<li><a href="${knowledgeHtml(reference)}" target="_blank" rel="noopener noreferrer">${knowledgeHtml(reference)}</a></li>`).join("");
-    return `<details><summary>${knowledgeHtml(source.name || "Original source record")}</summary>${detail}${refs ? `<ul class="reference-list">${refs}</ul>` : ""}</details>`;
+    return `<details><summary>${highlight(source.name || "Original source record")}</summary>${detail}${refs ? `<ul class="reference-list">${refs}</ul>` : ""}</details>`;
   }).join("");
   return `<details class="legacy-knowledge-sources"><summary>Preserved original family material (${sources.length})</summary>${rows}</details>`;
 }

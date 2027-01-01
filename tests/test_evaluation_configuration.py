@@ -1,9 +1,14 @@
 import unittest
+import re
+import io
+import json
+from pathlib import Path
 from unittest.mock import patch
 
 import numpy as np
 import pandas as pd
 from sklearn.linear_model import LogisticRegression
+from sklearn.svm import SVC
 from sklearn.impute import KNNImputer
 from sklearn.preprocessing import MinMaxScaler, RobustScaler, MaxAbsScaler, StandardScaler, TargetEncoder
 from sklearn.preprocessing import KBinsDiscretizer
@@ -21,7 +26,7 @@ from sklearn.model_selection import GridSearchCV, TimeSeriesSplit
 from sklearn.model_selection import StratifiedKFold
 from sklearn.pipeline import Pipeline
 
-from benchmark import run_benchmark, _finite_metric_value, _safe_cohen_kappa, _multiclass_decision_auc, _sample_benchmark_rows
+from benchmark import SUPPORTED_EVALUATION_METHODS, run_benchmark, _finite_metric_value, _safe_cohen_kappa, _multiclass_decision_auc, _sample_benchmark_rows
 from algorithms.supervised.classification.categorical_naive_bayes import CategoricalNaiveBayes
 from algorithms.supervised.classification import get_classifier
 from core.common.preprocessing import (
@@ -56,6 +61,13 @@ def run_reg(frame, **options):
 
 
 class EvaluationConfigurationTests(unittest.TestCase):
+    def test_ui_evaluation_protocols_match_backend_supported_inventory(self):
+        template = (Path(__file__).resolve().parents[1] / "static" / "index.html").read_text(encoding="utf-8")
+        selector = template.split('<select id="evaluationMethod"', 1)[1].split("</select>", 1)[0]
+        ui_methods = set(re.findall(r'<option\b[^>]*\bvalue="([^"]+)"', selector))
+        self.assertEqual(len(SUPPORTED_EVALUATION_METHODS), 17)
+        self.assertEqual(ui_methods, set(SUPPORTED_EVALUATION_METHODS))
+
     def test_undefined_metric_values_are_serialized_as_null(self):
         self.assertIsNone(_finite_metric_value(float("nan")))
         self.assertEqual(_finite_metric_value(0.75), 0.75)
@@ -677,27 +689,128 @@ class EvaluationConfigurationTests(unittest.TestCase):
             "successive_halving_random",
         ):
             with self.subTest(method=method):
-                result = run_benchmark(frame, {
-                    "task": "classification",
-                    "roles": {"x": "num", "z": "num", "target": "target_clf"},
-                    "algorithms": ["logistic_regression"],
-                    "evaluation_method": "stratified_kfold",
-                    "n_splits": 3,
-                    "random_state": 13,
-                    "optimization": {
-                        "method": method,
-                        "cv": 2,
-                        "n_iter": 2,
-                        "scoring": "accuracy",
-                        "parameter_spaces": {"logistic_regression": {"C": [0.1, 1.0]}},
-                    },
-                })
+                fit_count = 0
+                original_fit = LogisticRegression.fit
+
+                def counted_fit(estimator, *args, **kwargs):
+                    nonlocal fit_count
+                    fit_count += 1
+                    return original_fit(estimator, *args, **kwargs)
+
+                with patch.object(LogisticRegression, "fit", counted_fit):
+                    result = run_benchmark(frame, {
+                        "task": "classification",
+                        "roles": {"x": "num", "z": "num", "target": "target_clf"},
+                        "algorithms": ["logistic_regression"],
+                        "evaluation_method": "stratified_kfold",
+                        "n_splits": 3,
+                        "random_state": 13,
+                        "optimization": {
+                            "method": method,
+                            "cv": 2,
+                            "n_iter": 2,
+                            "scoring": "accuracy",
+                            "parameter_spaces": {"logistic_regression": {"C": [0.1, 1.0]}},
+                        },
+                    })
                 model = result["models"][0]
                 self.assertEqual(model["status"], "success", model.get("error"))
                 self.assertTrue(result["optimization"]["nested_cross_validation"])
                 self.assertEqual(len(model["fold_results"]), 3)
                 self.assertTrue(all("optimization" in fold for fold in model["fold_results"]))
                 self.assertEqual(result["optimization"]["method"], method)
+                self.assertEqual(fit_count, 15)
+
+    def test_probability_search_scorer_rejects_incompatible_svc_before_any_fit(self):
+        frame = pd.DataFrame({
+            "x": np.r_[np.linspace(-2, -1, 12), np.linspace(1, 2, 12)],
+            "target": ["a"] * 12 + ["b"] * 12,
+        })
+        fit_count = 0
+        original_fit = SVC.fit
+
+        def counted_fit(estimator, *args, **kwargs):
+            nonlocal fit_count
+            fit_count += 1
+            return original_fit(estimator, *args, **kwargs)
+
+        with patch.object(SVC, "fit", counted_fit):
+            result = run_benchmark(frame, {
+                "task": "classification",
+                "roles": {"x": "num", "target": "target_clf"},
+                "algorithms": ["svm"],
+                "evaluation_method": "stratified_kfold",
+                "n_splits": 3,
+                "random_state": 17,
+                "optimization": {
+                    "method": "grid_search", "cv": 2, "n_iter": 1,
+                    "scoring": "neg_log_loss",
+                    "parameter_spaces": {"svm": {"C": [1.0]}},
+                },
+            })
+
+        model = result["models"][0]
+        self.assertEqual(model["status"], "error")
+        self.assertIn("requires predict_proba", model["error"])
+        self.assertEqual(fit_count, 0)
+
+        compatible = run_benchmark(frame, {
+            "task": "classification",
+            "roles": {"x": "num", "target": "target_clf"},
+            "algorithms": ["svm"],
+            "evaluation_method": "stratified_kfold",
+            "n_splits": 3,
+            "random_state": 17,
+            "optimization": {
+                "method": "grid_search", "cv": 2, "n_iter": 1,
+                "scoring": "roc_auc",
+                "parameter_spaces": {"svm": {"C": [1.0]}},
+            },
+        })
+        self.assertEqual(compatible["models"][0]["status"], "success", compatible["models"][0].get("error"))
+
+    def test_probability_search_scorer_api_rejects_before_any_fit(self):
+        from app import app
+
+        csv_text = "x,target\n" + "\n".join(
+            [*(f"{value},a" for value in np.linspace(-2, -1, 12)),
+             *(f"{value},b" for value in np.linspace(1, 2, 12))]
+        )
+        fit_count = 0
+        original_fit = SVC.fit
+
+        def counted_fit(estimator, *args, **kwargs):
+            nonlocal fit_count
+            fit_count += 1
+            return original_fit(estimator, *args, **kwargs)
+
+        with patch.object(SVC, "fit", counted_fit):
+            response = app.test_client().post(
+                "/api/benchmark",
+                data={
+                    "dataset": (io.BytesIO(csv_text.encode("utf-8")), "search.csv"),
+                    "config": json.dumps({
+                        "task": "classification",
+                        "roles": {"x": "num", "target": "target_clf"},
+                        "algorithms": ["svm"],
+                        "evaluation_method": "stratified_kfold",
+                        "n_splits": 3,
+                        "random_state": 17,
+                        "optimization": {
+                            "method": "grid_search", "cv": 2, "n_iter": 1,
+                            "scoring": "neg_log_loss",
+                            "parameter_spaces": {"svm": {"C": [1.0]}},
+                        },
+                    }),
+                },
+                content_type="multipart/form-data",
+            )
+
+        self.assertEqual(response.status_code, 200, response.get_json())
+        model = response.get_json()["models"][0]
+        self.assertEqual(model["status"], "error")
+        self.assertIn("requires predict_proba", model["error"])
+        self.assertEqual(fit_count, 0)
 
     def test_group_search_uses_group_aware_inner_folds(self):
         groups = np.repeat(np.arange(12), 4)

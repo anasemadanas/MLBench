@@ -7,6 +7,7 @@ import uuid
 import logging
 import math
 import platform
+from itertools import product
 from datetime import datetime, timezone
 import pandas as pd
 from sklearn.metrics import (
@@ -59,6 +60,13 @@ from core.result_schema import public_error_message
 
 GAUSSIAN_NB_DENSE_LIMIT_BYTES = 512 * 1024 * 1024
 MAX_CLASSIFICATION_TARGET_CLASSES = 1000
+SUPPORTED_EVALUATION_METHODS = frozenset({
+    "holdout", "external_test", "kfold", "stratified_kfold", "repeated_random_split",
+    "repeated_kfold", "group_kfold", "stratified_group_kfold", "shuffle_split",
+    "stratified_shuffle_split", "group_shuffle_split", "leave_one_group_out",
+    "leave_p_groups_out", "time_series_split", "leave_one_out", "leave_p_out",
+    "predefined_split",
+})
 logger = logging.getLogger(__name__)
 
 
@@ -186,6 +194,35 @@ def _normalize_estimator_search_grid(algorithm_id, parameter_grid, metadata=None
             for parameter, values in result.items()
         }
     return result
+
+
+def _validate_search_scorer_response(scoring, estimator, parameter_grid, algorithm_id):
+    """Reject search candidates whose configured estimator cannot supply the scorer response."""
+    if not scoring:
+        return
+    if scoring in {"neg_log_loss", "neg_brier_score"}:
+        response_requirement = "predict_proba"
+    elif scoring.startswith(("roc_auc", "average_precision", "top_k_accuracy")):
+        response_requirement = "predict_proba or decision_function"
+    else:
+        return
+
+    names = list(parameter_grid)
+    candidates = product(*(parameter_grid[name] for name in names)) if names else [()]
+    for values in candidates:
+        candidate_parameters = dict(zip(names, values))
+        candidate = clone(estimator).set_params(**candidate_parameters)
+        probability_enabled = candidate.get_params(deep=True).get("probability", True)
+        has_probability = callable(getattr(candidate, "predict_proba", None)) and probability_enabled is not False
+        has_decision = callable(getattr(candidate, "decision_function", None))
+        supported = has_probability if response_requirement == "predict_proba" else (has_probability or has_decision)
+        if not supported:
+            rendered = ", ".join(f"{name}={value!r}" for name, value in candidate_parameters.items())
+            candidate_text = f" for candidate ({rendered})" if rendered else ""
+            raise ValueError(
+                f"Search scorer '{scoring}' requires {response_requirement}, but {algorithm_id}"
+                f"{candidate_text} cannot provide it. Enable probability output where supported or choose a compatible scorer."
+            )
 
 
 def _validate_qda_fold(estimator, train_matrix, y_train, fold_number):
@@ -986,14 +1023,7 @@ def run_benchmark(frame, config, external_test_frame=None, _workload_prevalidate
     evaluation_method = config.get(
         "evaluation_method", "stratified_kfold" if task == "classification" else "kfold"
     )
-    supported_methods = {
-        "holdout", "kfold", "stratified_kfold", "repeated_random_split", "repeated_kfold",
-        "group_kfold", "stratified_group_kfold", "group_shuffle_split", "shuffle_split",
-        "stratified_shuffle_split", "leave_one_group_out", "leave_p_groups_out",
-        "time_series_split", "leave_one_out",
-        "leave_p_out", "predefined_split", "external_test",
-    }
-    if evaluation_method not in supported_methods:
+    if evaluation_method not in SUPPORTED_EVALUATION_METHODS:
         raise ValueError("Unsupported evaluation method.")
     if evaluation_method == "stratified_kfold" and task != "classification":
         raise ValueError("Stratified K-Fold is available for classification. Choose K-Fold for regression.")
@@ -1591,6 +1621,9 @@ def run_benchmark(frame, config, external_test_frame=None, _workload_prevalidate
                         f"Optimization parameters for {name} are unsupported by the estimator: "
                         + ", ".join(unsupported)
                     )
+                _validate_search_scorer_response(
+                    optimization.get("scoring"), estimator, search_grid, name,
+                )
                 estimated_candidates = candidate_count(
                     optimization["method"], search_grid, optimization["n_iter"]
                 )

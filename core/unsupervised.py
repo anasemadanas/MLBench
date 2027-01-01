@@ -260,7 +260,8 @@ def run_unsupervised(frame, config, artifact_owner=None):
                     "davies_bouldin_index": None,
                     "calinski_harabasz_index": None,
                 }
-                if cluster_count >= 2 and len(unique) < len(matrix) - noise_count:
+                inlier_count = len(matrix) - noise_count
+                if cluster_count >= 2 and cluster_count < inlier_count:
                     filtered = labels != -1
                     filtered_labels = labels[filtered]
                     filtered_matrix = matrix[filtered]

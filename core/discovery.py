@@ -656,6 +656,9 @@ def _implementation_metadata(algorithm_id, installed_versions):
     native_defaults, native_status = _native_constructor_defaults(result)
     result["native_constructor_defaults"] = native_defaults
     result["native_defaults_status"] = native_status
+    native_constraints, constraint_status = _native_constructor_constraints(result)
+    result["native_parameter_constraints"] = native_constraints
+    result["native_constraints_status"] = constraint_status
     return result
 
 
@@ -701,6 +704,53 @@ def _json_safe_native_default(value):
         if all(safe for safe, _ in converted):
             return True, [item for _, item in converted]
     return False, None
+
+
+def _native_constructor_constraints(implementation):
+    """Expose installed sklearn's validator domains as descriptive metadata only."""
+    if implementation.get("implementation") != "native":
+        return {}, "not_applicable_custom_implementation"
+    if implementation.get("library") != "scikit-learn":
+        return {}, "unverified_library_not_introspected"
+    module_name = implementation.get("module")
+    class_name = str(implementation.get("class", "")).split(" (")[0]
+    try:
+        estimator_class = getattr(importlib.import_module(module_name), class_name)
+        constraints = getattr(estimator_class, "_parameter_constraints", None)
+    except (AttributeError, ImportError, TypeError, ValueError):
+        return {}, "unavailable_parameter_constraints"
+    if not isinstance(constraints, dict):
+        return {}, "unavailable_parameter_constraints"
+    return {
+        name: [_describe_native_constraint(constraint) for constraint in options]
+        for name, options in constraints.items()
+    }, "verified_installed_sklearn_validators"
+
+
+def _describe_native_constraint(constraint):
+    """Convert sklearn's private validator objects to stable, readable domains."""
+    if constraint is None:
+        return "None"
+    if type(constraint).__name__ == "Hidden":
+        return f"hidden validator: {_describe_native_constraint(constraint.constraint)}"
+    if isinstance(constraint, str):
+        return constraint
+    if hasattr(constraint, "left") and hasattr(constraint, "right") and hasattr(constraint, "closed"):
+        return str(constraint)
+    if hasattr(constraint, "options"):
+        options = ", ".join(sorted(map(str, constraint.options)))
+        label = "string" if getattr(constraint, "type", None) is str else "value"
+        deprecated = sorted(map(str, getattr(constraint, "deprecated", set()) or set()))
+        suffix = f"; deprecated: {', '.join(deprecated)}" if deprecated else ""
+        return f"{label} among {{{options}}}{suffix}"
+    methods = getattr(constraint, "methods", None)
+    if methods:
+        return f"object with methods: {', '.join(sorted(methods))}"
+    if isinstance(constraint, type):
+        return f"instance of {constraint.__module__}.{constraint.__name__}"
+    if callable(constraint):
+        return f"callable {getattr(constraint, '__name__', type(constraint).__name__)}"
+    return type(constraint).__name__
 
 
 def load_algorithm(algorithm_id):

@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <script>(function(){try{var p=localStorage.getItem("mlbench.theme.preference.v1");if(!["dark","light","system"].includes(p))p="dark";var d=p==="system"?matchMedia("(prefers-color-scheme: dark)").matches:p==="dark";document.documentElement.dataset.theme=d?"dark":"light";document.documentElement.dataset.themePreference=p}catch(e){document.documentElement.dataset.theme="dark";document.documentElement.dataset.themePreference="dark"}})();</script>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hyperparameter Search and Optimization · MLBench</title>
+  <link rel="stylesheet" href="/css/knowledge-center.css"><link rel="stylesheet" href="/css/resources-page.css"><link rel="stylesheet" href="/css/top-navigation.css"><link rel="stylesheet" href="/css/theme.css">
+  <script type="module" src="/js/top-navigation.mjs"></script><script type="module" src="/js/resources-page.mjs"></script>
+</head>
+<body><header class="topbar"><a href="/" class="brand">MLBench</a><span>Hyperparameter Search and Optimization</span><a href="/account.html">Account</a><a class="back" href="/">Back to Benchmark</a></header>
+<main class="layout" data-resource-page="optimization">
+  <section class="intro"><p class="eyebrow">Scientific methods · educational resource</p><h1>Hyperparameter Search and Optimization</h1><p>Search methods, surrogate models, acquisition functions, schedulers, objectives, AutoML systems and evaluation protocols occupy different scientific roles. The catalog keeps these components distinct and links every article to its canonical Knowledge Center record.</p><p>Hyperparameter selection belongs inside training data. The final evaluation test set must not choose candidates, preprocessing or stopping rules.</p></section>
+  <section class="search-panel"><label>Search methods, components, assumptions, equations and libraries <input id="resourceSearch" type="search" autocomplete="off"></label>
+    <div class="optimization-filters" aria-label="Hyperparameter search filters"><label>Scientific category <select id="optimizationFamilyFilter"><option value="all">All scientific categories</option></select></label><label>Support status <select id="optimizationSupportFilter"><option value="all">All statuses</option><option value="unsupported">Educational only</option><option value="not_applicable">Concept or component</option><option value="supported">Supported in MLBench</option><option value="restricted">Restricted in MLBench</option><option value="deprecated">Deprecated</option></select></label><label>Search depth <select id="optimizationSearchMode"><option value="quick">Quick Search</option><option value="full-text">Full-Text Search</option></select></label></div>
+    <p id="resourceStatus" class="coverage" aria-live="polite">Loading the canonical optimization catalog…</p><p id="resourceEmpty" class="empty" hidden>No optimization records match these search and filter choices.</p>
+  </section><div id="resourceContent" class="resource-content"></div>
+</main><footer>Articles are educational references. Runtime search and workload limits are documented from MLBench's current implementation; no search is run from this page.</footer></body>
+</html>

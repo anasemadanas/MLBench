@@ -10,7 +10,7 @@ import pandas as pd
 from app import validate_paradigm_file
 from benchmark import run_benchmark
 from core.discovery import ALGORITHM_ROOT, PARADIGMS, discover, validate_module
-from core.reinforcement import run_reinforcement
+from core.reinforcement import _run_episodes, run_reinforcement
 from core.parameter_validation import validate_algorithm_parameters
 from core.self_supervised import run_self_supervised
 from core.semi_supervised import run_semi_supervised
@@ -27,6 +27,48 @@ def selected_source_rows(result):
 
 
 class FinalStabilizationTests(unittest.TestCase):
+    def test_reinforcement_evaluation_stops_on_truncation_and_does_not_count_it_as_success(self):
+        class TruncatingEnvironment:
+            def __init__(self):
+                self.reset_seeds = []
+                self.step_count = 0
+
+            def reset(self, seed=None):
+                self.reset_seeds.append(seed)
+                self.step_count = 0
+                return 0, {}
+
+            def step(self, action):
+                self.step_count += 1
+                truncated = self.step_count == 2
+                return self.step_count, 0.5, False, truncated, {}
+
+        class EvaluationAgent:
+            def __init__(self):
+                self.updates = 0
+
+            def select_action(self, state):
+                return 0
+
+            def select_evaluation_action(self, state):
+                return 0
+
+            def update(self, *args):
+                self.updates += 1
+
+        environment = TruncatingEnvironment()
+        agent = EvaluationAgent()
+        result = _run_episodes(
+            environment, agent, episode_count=3, max_steps=10, seed=9,
+            train=False, requires_next_action=False,
+        )
+
+        self.assertEqual(environment.reset_seeds, [9, 10, 11])
+        self.assertEqual(result["episode_lengths"], [2, 2, 2])
+        self.assertEqual(result["episode_rewards"], [1.0, 1.0, 1.0])
+        self.assertEqual(result["successes"], [0.0, 0.0, 0.0])
+        self.assertEqual(agent.updates, 0)
+
     def test_classification_row_limit_is_reproducibly_stratified_before_splitting(self):
         frame = pd.DataFrame({
             "x": np.arange(120),

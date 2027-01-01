@@ -52,6 +52,7 @@ class NativeVariantCoverageTests(unittest.TestCase):
     def test_installed_sklearn_variant_choices_reach_native_factories(self):
         self.assertEqual(sklearn.__version__, "1.10.0")
         cases = [
+            ("nearest_centroid", "priors", ["uniform", "empirical"]),
             ("logistic_regression", "solver", ["auto", "lbfgs", "liblinear", "newton-cg", "newton-cholesky", "newton-cd", "newton-cd-gram", "sag", "saga"]),
             ("logistic_regression", "penalty", ["l1", "l2", "elasticnet", "none"], {"solver": "saga"}),
             ("ridge_regression", "solver", ["auto", "svd", "cholesky", "lsqr", "sparse_cg", "sag", "saga", "lbfgs"]),
@@ -105,6 +106,15 @@ class NativeVariantCoverageTests(unittest.TestCase):
             extra = rest[0] if rest else {}
             with self.subTest(algorithm=algorithm_id, parameter=parameter):
                 self.assert_option_reaches(algorithm_id, parameter, options, **extra)
+
+    def test_nearest_centroid_priors_expose_safe_native_modes_and_restrict_arrays(self):
+        metadata = self.algorithms["nearest_centroid"]
+        self.assertEqual(metadata["implementation_metadata"]["native_constructor_defaults"]["priors"], "uniform")
+        self.assertEqual(metadata["parameters"]["priors"], "uniform")
+        model = self.construct("nearest_centroid", priors="empirical")
+        self.assertEqual(model.get_params(deep=False)["priors"], "empirical")
+        with self.assertRaisesRegex(ValueError, "parameter 'priors'"):
+            self.construct("nearest_centroid", priors=[0.5, 0.5])
 
     def test_extra_tree_catalog_controls_preserve_module_native_defaults(self):
         for algorithm_id, criterion, splitter in (

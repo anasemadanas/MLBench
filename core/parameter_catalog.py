@@ -151,6 +151,7 @@ PARAMETER_CATALOG = {
                    "early_stopping": _boolean(False, "Early stopping"),
                    "validation_fraction": _number(0.1, "Validation fraction", 0.0, 0.5, exclusive=True)},
     "nearest_centroid": {"metric": _choice("euclidean", "Distance metric", ["euclidean", "manhattan"]),
+                         "priors": _choice("uniform", "Class prior probabilities", ["uniform", "empirical"]),
                          "shrink_threshold": _number(None, "Shrink threshold", 0.0, nullable=True)},
     "radius_neighbors_clf": {"radius": _number(1.0, "Neighborhood radius", 0.0, exclusive=True),
                              "weights": _choice("uniform", "Neighbor weights", ["uniform", "distance"]),

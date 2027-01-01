@@ -13,6 +13,67 @@ function draw(host, controls, render) {
 }
 
 export function renderDemo(id, host) {
+  if (id === "hpo-grid-random") return draw(host, "", () => {
+    const objective = (x, y) => (x - .68) ** 2 + .7 * (y - .31) ** 2 + .03 * Math.sin(11 * x + 3 * y);
+    const grid = Array.from({ length: 25 }, (_, i) => [i % 5 / 4, Math.floor(i / 5) / 4]);
+    let seed = 0x51f15e;
+    const random = () => { seed = (1664525 * seed + 1013904223) >>> 0; return seed / 0x100000000; };
+    const sampled = Array.from({ length: 10 }, () => [random(), random()]);
+    const best = (items) => items.reduce((winner, point) => objective(...point) < objective(...winner) ? point : winner);
+    const gridBest = best(grid); const randomBest = best(sampled);
+    return `Synthetic objective only. Grid evaluated ${grid.length} predetermined points and found x=${fixed(gridBest[0], 2)}, y=${fixed(gridBest[1], 2)}, loss=${fixed(objective(...gridBest), 4)}. Fixed-seed random search evaluated ${sampled.length} points and found x=${fixed(randomBest[0], 3)}, y=${fixed(randomBest[1], 3)}, loss=${fixed(objective(...randomBest), 4)}. These finite samples do not establish a global optimum.`;
+  });
+  if (id === "hpo-halving") return draw(host, "", () => {
+    const candidates = Array.from({ length: 9 }, (_, id) => ({ id: id + 1, quality: (id * 7 % 11) / 10, earlyBias: (id * 3 % 5) / 10 }));
+    const rungs = [1, 3, 9];
+    const report = [];
+    let active = candidates;
+    for (const resource of rungs) {
+      const ranked = active.map((candidate) => ({ ...candidate, score: candidate.quality + candidate.earlyBias / resource }));
+      ranked.sort((a, b) => a.score - b.score || a.id - b.id);
+      const keep = resource === rungs.at(-1) ? ranked.length : Math.max(1, Math.ceil(ranked.length / 3));
+      report.push(`resource ${resource}: ${ranked.length} candidates → survivors [${ranked.slice(0, keep).map((item) => item.id).join(", ")}]`);
+      active = ranked.slice(0, keep);
+    }
+    return `${report.join("; ")}. Score is a fabricated deterministic function of candidate quality and an early-resource bias, not model performance; early ranking can mislead.`;
+  });
+  if (id === "hpo-acquisition") return draw(host, "", () => {
+    const erf = (x) => { const sign = x < 0 ? -1 : 1; x = Math.abs(x); const t = 1 / (1 + .3275911 * x); return sign * (1 - (((((1.061405429*t - 1.453152027)*t + 1.421413741)*t - .284496736)*t + .254829592)*t) * Math.exp(-x*x)); };
+    const cdf = (z) => .5 * (1 + erf(z / Math.SQRT2));
+    const incumbent = .5; const margin = .01;
+    const points = [{ name:"A", mean:.43, sd:.08 }, { name:"B", mean:.46, sd:.20 }, { name:"C", mean:.35, sd:.03 }];
+    const values = points.map(({ name, mean, sd }) => { const z = (incumbent - margin - mean) / sd; const ei = (incumbent - margin - mean) * cdf(z) + sd * Math.exp(-z*z/2) / Math.sqrt(2*Math.PI); return `${name}: EI≈${fixed(Math.max(0, ei), 3)}, PI≈${fixed(cdf(z), 3)}, LCB(κ=1)=${fixed(mean-sd, 2)}`; });
+    return `Illustrative minimization with incumbent ${incumbent} and improvement margin ${margin}. ${values.join("; ")}. LCB is μ−κσ; acquisition rankings depend on objective direction, predictive assumptions and chosen κ.`;
+  });
+  if (id === "hpo-exploration") return draw(host, number(host, "uncertainty weight κ", 1, 0, 4, .1), (root) => {
+    const kappa = Number(root.querySelector("[data-value='uncertainty weight κ']").value);
+    const candidates = [{ name:"A (lower predicted loss)", mean:.32, sd:.05 }, { name:"B (uncertain region)", mean:.40, sd:.24 }];
+    return `For a minimization lower confidence bound μ−κσ with κ=${fixed(kappa, 1)}: ${candidates.map((point) => `${point.name} → ${fixed(point.mean-kappa*point.sd, 3)}`).join("; ")}. The values are fixed teaching inputs, not a fitted surrogate or recommendation.`;
+  });
+  if (id === "hpo-pareto") return draw(host, "", () => {
+    const candidates = [{ id:"A", loss:.12, latency:90 }, { id:"B", loss:.16, latency:45 }, { id:"C", loss:.10, latency:130 }, { id:"D", loss:.19, latency:100 }, { id:"E", loss:.14, latency:70 }];
+    const dominates = (a, b) => a.loss <= b.loss && a.latency <= b.latency && (a.loss < b.loss || a.latency < b.latency);
+    const front = candidates.filter((candidate) => !candidates.some((other) => dominates(other, candidate)));
+    return `Minimize synthetic validation loss and latency; nondominated candidates: ${front.map((item) => `${item.id}(loss=${item.loss}, latency=${item.latency} ms)`).join(", ")}. Candidate D is dominated. Values are illustrative, not measured MLBench results.`;
+  });
+  if (id === "hpo-evolution") return draw(host, "", () => {
+    let seed = 0x6d2b79f5;
+    const random = () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 0x100000000; };
+    const loss = (x) => (x - .73) ** 2 + .04 * Math.sin(19 * x);
+    let population = Array.from({ length: 8 }, () => random());
+    const history = [];
+    for (let generation = 0; generation < 5; generation += 1) {
+      population.sort((a, b) => loss(a) - loss(b));
+      history.push(`g${generation}: best x=${fixed(population[0], 3)}, loss=${fixed(loss(population[0]), 4)}`);
+      const next = population.slice(0, 2);
+      while (next.length < 8) {
+        const parent = population[Math.floor(random() * 4)];
+        next.push(Math.max(0, Math.min(1, parent + (random() - .5) * .28)));
+      }
+      population = next;
+    }
+    return `${history.join("; ")}. Fixed-seed one-dimensional synthetic mutation/selection, 8 candidates × 5 generations; no crossover, ML fit, or global guarantee is implied.`;
+  });
   if (id === "knn") return draw(host, number(host, "k", 3, 1, 5), (root) => {
     const k = Math.round(Number(root.querySelector("[data-value=k]").value));
     const points = [[0, 0, "A"], [1, 1, "A"], [2, 0, "B"], [3, 2, "B"], [4, 1, "B"]];

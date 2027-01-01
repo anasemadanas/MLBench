@@ -148,7 +148,7 @@ ALGORITHM = {
             "random_state": 42,
         })
         model = result["models"][0]
-        self.assertIn(model["status"], ("success", "error"))
+        self.assertEqual(model["status"], "success", model.get("error"))
         self.assertGreaterEqual(result["labeled_sample_count"], 1)
         self.assertGreater(result["unlabeled_sample_count"], 0)
         if model["status"] == "success":

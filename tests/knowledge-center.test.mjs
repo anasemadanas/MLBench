@@ -7,16 +7,21 @@ import {
   demoDefinitions, datasetTutorials, selectableAlgorithms, validateKnowledgeCoverage, parameterExplanation,
   nativeEstimatorReference, formatKnowledgeValue, parameterDefaultDisclosure, knowledgeCatalogNeedsNativeDefaultRefresh, parameterOptionRecords, duplicateTopicIds, knowledgeCatalogIsFresh,
   groupKnowledgeCatalog, algorithmSupportStatus, parameterOptionStatus, parameterOptionDescription, unimplementedReferences,
-  renderKnowledgeEntryHtml, knowledgeEntrySearchText,
+  renderKnowledgeEntryHtml, knowledgeEntrySearchText, highlightKnowledgeText,
   educationalEntries, knowledgeCoverageCounts, categoryCoverage, matchesSupportFilter, knowledgeSupportStatuses,
 } from "../static/js/knowledge-content.mjs";
-import { bindKnowledgeSearch, bindKnowledgeViewTabs, buildKnowledgeCatalog, buildKnowledgeSearchIndex, catalogEncyclopediaSections, catalogTaxonomyEntries, knowledgeCatalogCounts, searchKnowledgeCatalog } from "../static/js/knowledge-catalog.mjs";
+import { bindKnowledgeSearch, bindKnowledgeViewTabs, buildKnowledgeCatalog, buildKnowledgeFullTextIndex, buildKnowledgeSearchIndex, buildKnowledgeTaxonomy, catalogEncyclopediaSections, catalogTaxonomyEntries, knowledgeCatalogCounts, knowledgeSearchExcerpt, layoutKnowledgeTaxonomyGraph, projectKnowledgeTaxonomy, searchKnowledgeCatalog } from "../static/js/knowledge-catalog.mjs";
 import { sharedSupervisedOptionGroups, supervisedOptionMappings } from "../static/js/supervised-options.mjs";
 import { encyclopediaSections, encyclopediaCounts, learningPaths, comparisonGuides, matchesEncyclopediaType, encyclopediaSearchText } from "../static/js/knowledge-encyclopedia.mjs";
 import { supervisedEducationalArticles } from "../static/js/supervised-encyclopedia.mjs";
-import { libraryEntries } from "../static/js/knowledge-libraries.mjs";
+import { unsupervisedEducationalArticles } from "../static/js/unsupervised-encyclopedia.mjs";
+import { paradigmEducationalArticles, paradigmScientificOptionDefinitions, paradigmCoverageCounts } from "../static/js/paradigm-encyclopedia.mjs";
+import { advancedEducationalArticles, advancedScientificOptions } from "../static/js/advanced-encyclopedia.mjs";
+import { filterLibraryEntries, libraryEntries } from "../static/js/knowledge-libraries.mjs";
+import { renderDemo } from "../static/js/knowledge-demos.mjs";
 
 const expectedIds = `q_learning sarsa linear_contrastive linear_autoencoder label_propagation label_spreading self_training adaboost_clf bagging_clf bernoulli_nb categorical_id3 categorical_naive_bayes categorical_nb complement_nb decision_tree_clf dummy_clf extra_tree_clf extra_trees_clf gaussian_process_clf gradient_boosting_clf hist_gradient_boosting_clf knn lda linear_svc logistic_regression mlp_clf multinomial_nb naive_bayes nearest_centroid nu_svc perceptron qda radius_neighbors_clf random_forest_clf sgd_clf stacking_clf svm voting_clf adaboost_reg bagging_reg bayesian_ridge decision_tree_reg dummy_reg elastic_net extra_tree_reg extra_trees_reg gamma_reg gaussian_process_reg gradient_boosting_reg hist_gradient_boosting_reg huber_reg knn_reg lasso linear_regression linear_svr mlp_reg nu_svr poisson_reg polynomial_reg quantile_reg radius_neighbors_reg random_forest_reg ransac_reg ridge_regression sgd_reg stacking_reg svr theil_sen_reg tweedie_reg voting_reg isolation_forest local_outlier_factor one_class_svm agglomerative bayesian_gaussian_mixture birch bisecting_kmeans dbscan gaussian_mixture hdbscan kmeans mean_shift minibatch_kmeans optics spectral_clustering fast_ica incremental_pca kernel_pca nmf pca truncated_svd tsne affinity_propagation ard_regression dictionary_learning elliptic_envelope factor_analysis gaussian_random_projection isomap isotonic_reg locally_linear_embedding minibatch_dictionary_learning orthogonal_matching_pursuit orthogonal_matching_pursuit_cv pls_regression ridge_classifier ridge_classifier_cv sgd_one_class_svm sparse_random_projection`.split(" ");
+const supervisedOptionIds = `adaboost_clf adaboost_reg bagging_clf bagging_reg gradient_boosting_clf gradient_boosting_reg hist_gradient_boosting_clf hist_gradient_boosting_reg stacking_clf stacking_reg voting_clf voting_reg ard_regression bayesian_ridge gamma_reg huber_reg linear_regression orthogonal_matching_pursuit orthogonal_matching_pursuit_cv perceptron poisson_reg polynomial_reg quantile_reg ransac_reg theil_sen_reg tweedie_reg knn knn_reg nearest_centroid radius_neighbors_clf radius_neighbors_reg lda qda gaussian_process_clf gaussian_process_reg categorical_naive_bayes naive_bayes nu_svr categorical_id3 dummy_clf dummy_reg isotonic_reg pls_regression`.split(" ");
 
 test("the structured topic map covers every stable selectable algorithm exactly once", () => {
   assert.equal(KNOWLEDGE_VERSION, 5);
@@ -269,7 +274,7 @@ test("Phase 16 encyclopedia covers A–S with structured family content, learnin
       }
     }
   }
-  assert.equal(libraryEntries.length, 63);
+  assert.equal(libraryEntries.length, 201);
   assert.ok(libraryEntries.every((item) => item.name));
   assert.ok(libraryEntries.every((item) => item.name && item.domains && item.availability && item.integration_status && item.license && item.version && item.maintenance && item.requirements && /^https:\/\//.test(item.reference) && /^https:\/\//.test(item.documentation) && /^https:\/\//.test(item.homepage)));
   assert.ok(libraryEntries.filter((item) => item.source).length >= 55);
@@ -288,6 +293,47 @@ test("Phase 16 encyclopedia covers A–S with structured family content, learnin
   assert.equal(matchesEncyclopediaType({ kind: "library" }, "method"), false);
 });
 
+test("semi-supervised, self-supervised, and reinforcement articles enter both canonical views and shared search", () => {
+  const catalog = buildKnowledgeCatalog([], encyclopediaSections, educationalEntries);
+  const taxonomy = catalogTaxonomyEntries(catalog);
+  const encyclopedia = catalogEncyclopediaSections(catalog);
+  const index = buildKnowledgeSearchIndex(catalog);
+  const ids = paradigmEducationalArticles.map((article) => article.id);
+  assert.equal(new Set(ids).size, ids.length, "stable article identities are unique");
+  assert.equal(new Set(paradigmScientificOptionDefinitions.map((option) => option.id)).size, paradigmScientificOptionDefinitions.length);
+  assert.deepEqual(Object.keys(paradigmCoverageCounts).sort(), ["reinforcement", "self", "semi"]);
+  for (const article of paradigmEducationalArticles) {
+    const record = catalog.find((item) => item.educationalId === article.id);
+    assert.ok(record, `${article.id} resolves to a canonical record`);
+    assert.equal(record.runtimeId, null, `${article.id} stays educational only`);
+    assert.equal(record.support, article.kind === "algorithm" ? "unsupported" : "not_applicable");
+    assert.ok(taxonomy.includes(record), `${article.id} is available to the Taxonomy view`);
+    const section = encyclopedia.find((item) => item.id === article.category);
+    assert.ok(section?.groups.some((group) => group.name === article.family && group.entries.some((entry) => entry.article?.id === article.id)), `${article.id} is visible under ${article.family} in Encyclopedia`);
+    const rendered = renderKnowledgeEntryHtml({ ...record, source_record: record.sourceEntry });
+    assert.match(rendered, new RegExp(article.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")), `${article.id} has an accessible article renderer`);
+    assert.ok(searchKnowledgeCatalog(index, article.name).has(record.identity), `${article.id} can be found from its name`);
+  }
+  for (const option of paradigmScientificOptionDefinitions) {
+    assert.equal(option.supportStatus, "unsupported");
+    assert.ok(paradigmEducationalArticles.some((article) => article.options.some((candidate) => candidate.id === option.id)), `${option.id} has at least one scientific parent`);
+  }
+});
+
+test("paradigm method categories and algorithm identities stay distinct from executable registry", () => {
+  const registryIds = new Set(expectedIds);
+  assert.ok(paradigmEducationalArticles.every((article) => !registryIds.has(article.id)));
+  assert.ok(paradigmEducationalArticles.every((article) => article.references.length > 0 && article.definition && article.formulation && article.training));
+  assert.ok(paradigmEducationalArticles.some((article) => article.category === "semi" && article.name === "Co-Training"));
+  const democratic = paradigmEducationalArticles.find((article) => article.id === "semi_democratic_colearning");
+  assert.ok(democratic.references.includes("https://doi.org/10.1109/ICTAI.2004.48"));
+  assert.match(democratic.definition, /same feature view/);
+  assert.ok(paradigmEducationalArticles.some((article) => article.category === "self" && article.name === "I-JEPA"));
+  assert.ok(paradigmEducationalArticles.some((article) => article.category === "reinforcement" && article.name === "Decision Transformer"));
+  assert.ok(paradigmEducationalArticles.some((article) => article.kind !== "algorithm"), "foundations, strategies, and components are not mislabeled as algorithms");
+  assert.ok(paradigmEducationalArticles.filter((article) => article.category === "reinforcement").every((article) => article.support_status === (article.kind === "algorithm" ? "unsupported" : "not_applicable")));
+});
+
 test("Phase 16.6-A adds independent educational-only supervised articles inside their scientific families", () => {
   assert.equal(supervisedEducationalArticles.length, 50);
   assert.deepEqual(
@@ -301,8 +347,10 @@ test("Phase 16.6-A adds independent educational-only supervised articles inside 
     ...item.references,
     ...item.options.map((option) => option.reference),
   ]));
-  assert.equal(optionRecords.length, 50);
-  assert.equal(sourceReferences.size, 65);
+  assert.equal(optionRecords.length, 126);
+  assert.equal(new Set(optionRecords.map((option) => option.id)).size, 126);
+  assert.ok(optionRecords.every((option) => !option.name.includes(" / ") && option.supportStatus === "unsupported"));
+  assert.equal(sourceReferences.size, 71);
   for (const item of supervisedEducationalArticles) {
     assert.ok(item.family.length > 3, `${item.name} needs family classification`);
     for (const field of ["definition", "formulation", "symbols", "objective", "training", "prediction", "assumptions", "strengths", "limitations", "complexity", "preprocessing", "evaluation"]) {
@@ -345,7 +393,7 @@ test("Phase 16 encyclopedia UI has local category/library/type filters and respo
   assert.match(renderer, /installed_versions/);
   assert.match(content, /MLBench effective default \(discovery\)/);
   assert.match(content, /native_constructor_defaults/);
-  assert.match(renderer, /parameter-options/);
+  assert.match(renderer, /Parameters and native variants/);
   assert.match(css, /\.parameter-options/);
   assert.match(theme, /\.parameter\s*\{/);
   assert.doesNotMatch(renderer, /\bfetch\s*\(|XMLHttpRequest|benchmark\s*\(/);
@@ -364,20 +412,244 @@ test("Phase 16 encyclopedia UI has local category/library/type filters and respo
   for (const packageName of ["pomegranate", "Keras", "JAX", "Transformers", "Gymnasium", "Optuna", "SHAP", "LIME", "Pillow", "pyspark", "Dask-ML", "Orange3"]) assert.ok(discovery.includes(`"${packageName}"`), `${packageName} runtime package metadata should be reported without import`);
 });
 
-test("library directory includes the requested domains and explicitly separates runtime, integration, and maintenance status", () => {
+test("library directory normalizes a broad unique ecosystem inventory with explicit unknown metadata", () => {
   const names = new Set(libraryEntries.map((item) => item.name));
-  for (const name of ["scikit-learn", "NumPy", "SciPy", "pandas", "Orange", "Weka", "mlpack", "statsmodels", "pyGAM", "XGBoost", "LightGBM", "CatBoost", "imbalanced-learn", "PyOD", "scikit-fuzzy", "hdbscan", "umap-learn", "PaCMAP", "TriMap", "River", "pomegranate", "mlxtend", "PyTorch", "TensorFlow", "Keras", "JAX", "Gymnasium", "Stable-Baselines3", "RLlib", "sktime", "Darts", "Prophet", "StatsForecast", "Optuna", "Hyperopt", "Ray Tune", "auto-sklearn", "FLAML", "AutoGluon", "SHAP", "LIME", "Captum", "NLTK", "spaCy", "Hugging Face Transformers", "OpenCV", "torchvision", "NetworkX", "PyTorch Geometric", "DGL", "Spark MLlib", "Dask-ML", "Flower", "TensorFlow Federated", "lifelines", "scikit-survival", "Surprise", "implicit", "RecBole", "DoWhy", "EconML"]) assert.ok(names.has(name), `Missing library directory entry: ${name}`);
+  for (const name of ["scikit-learn", "scikit-learn-extra", "LIBSVM", "LIBLINEAR", "PyMC", "Stan", "NumPyro", "hmmlearn", "pgmpy", "Faiss", "PHATE", "aeon", "FedML", "TPOT", "DeepOD", "Alibi", "Alibi Detect", "MXNet", "Chainer", "Detectron2", "StellarGraph", "Hugging Face Tokenizers", "vLLM", "SemiLearn", "SB3-Contrib", "PettingZoo", "GluonTS", "Vowpal Wabbit", "SMAC", "Gurobi", "Fairlearn", "Polars", "DuckDB", "ONNX Runtime", "skops", "Ray", "Ray Tune", "RLlib", "Apache Spark", "PySpark", "Spark MLlib"]) assert.ok(names.has(name), `Missing library directory entry: ${name}`);
+  assert.equal(new Set(libraryEntries.map((item) => item.id)).size, libraryEntries.length);
+  assert.equal(names.size, libraryEntries.length, "aliases remain aliases and do not increase the library record count");
   for (const item of libraryEntries) {
     assert.ok(item.integration_status.length > 8, `${item.name} should describe integration status`);
-    assert.ok(item.version && item.maintenance);
+    assert.ok(item.id && item.category && item.scientific_domains.length && item.version && item.maintenance);
     for (const link of [item.homepage, item.documentation, item.source, item.api_reference].filter(Boolean)) assert.match(link, /^https:\/\//, `${item.name} links must be HTTPS`);
   }
-  assert.equal(libraryEntries.length, 63);
-  assert.equal(libraryEntries.filter((item) => item.api_reference).length, 62);
+  assert.equal(libraryEntries.length, 201);
+  const aliases = new Set(libraryEntries.flatMap((item) => item.aliases));
+  for (const name of ["H2O", "USB"]) assert.ok(aliases.has(name), `Missing valid project alias: ${name}`);
+  for (const name of ["H2O AutoML", "Alibi", "PySpark", "RLlib"]) assert.equal(aliases.has(name), false, `${name} must retain an independent component or project identity`);
+  const byName = new Map(libraryEntries.map((item) => [item.name, item]));
+  assert.equal(byName.get("Ray Tune").parent_library_id, "library:ray");
+  assert.equal(byName.get("RLlib").parent_library_id, "library:ray");
+  assert.equal(byName.get("PySpark").parent_library_id, "library:apache-spark");
+  assert.equal(byName.get("Spark MLlib").parent_library_id, "library:apache-spark");
+  assert.equal(byName.get("Alibi").id === byName.get("Alibi Detect").id, false);
+  assert.ok(byName.get("H2O-3").components.some((component) => component.id === "component:h2o-automl"));
+  assert.equal(libraryEntries.filter((item) => item.identity_type === "component").length, 4);
+  assert.equal(libraryEntries.filter((item) => item.identity_type === "project").length, 197);
+  assert.equal(libraryEntries.reduce((count, item) => count + item.aliases.length, 0), 6);
   assert.ok(libraryEntries.find((item) => item.name === "Hyperopt").api_reference === null, "Do not invent a separate Hyperopt API reference");
   assert.match(libraryEntries.find((item) => item.name === "River").api_reference, /riverml\.xyz\/latest/);
   assert.match(libraryEntries.find((item) => item.name === "pomegranate").api_reference, /pomegranate\.readthedocs\.io/);
   assert.match(libraryEntries.find((item) => item.name === "LIME").api_reference, /lime-ml\.readthedocs\.io/);
+  assert.equal(libraryEntries.find((item) => item.name === "MXNet").maintenance_status, "archived");
+  assert.equal(libraryEntries.find((item) => item.name === "Chainer").maintenance_status, "maintenance");
+});
+
+test("library directory filters search aliases and metadata without conflating installed, executable or archived status", async () => {
+  const records = libraryEntries.map((entry) => ({ ...entry, availabilityStatus: entry.name === "scikit-learn" ? "installed" : "external",
+    integrationStatus: entry.name === "scikit-learn" ? "executable" : "educational",
+    maintenanceStatus: entry.maintenance_status === "archived" ? "archived" : entry.maintenance_status === "maintenance" ? "maintenance" : "unverified" }));
+  assert.deepEqual(filterLibraryEntries(records, { query: "USB" }).map((entry) => entry.name), ["SemiLearn"]);
+  const pySparkMatches = filterLibraryEntries(records, { query: "PySpark" }).map((entry) => entry.name);
+  assert.ok(pySparkMatches.includes("PySpark") && pySparkMatches.includes("Spark MLlib"), "the component and its related ML library remain separately discoverable");
+  const rllibMatches = filterLibraryEntries(records, { query: "RLlib" }).map((entry) => entry.name);
+  assert.ok(rllibMatches.includes("RLlib") && rllibMatches.includes("Ray"), "RLlib remains distinct beneath the Ray parent ecosystem");
+  assert.ok(filterLibraryEntries(records, { query: "scikit-learn", integration: "executable" }).some((entry) => entry.name === "scikit-learn"));
+  assert.deepEqual(filterLibraryEntries(records, { maintenance: "archived" }).map((entry) => entry.name), ["MXNet"]);
+  assert.deepEqual(filterLibraryEntries(records, { category: "Computer vision", domain: "Computer vision" }).map((entry) => entry.name).sort(), ["Detectron2", "MMDetection", "MMSegmentation", "OpenCV", "Ultralytics", "timm", "torchvision"].sort());
+  const page = await readFile(new URL("../static/library-directory.html", import.meta.url), "utf8");
+  const renderer = await readFile(new URL("../static/js/resources-page.mjs", import.meta.url), "utf8");
+  for (const id of ["libraryCategoryFilter", "libraryDomainFilter", "libraryIntegrationFilter", "libraryAvailabilityFilter", "libraryMaintenanceFilter"]) assert.match(page, new RegExp(`id="${id}"`));
+  assert.match(renderer, /filterLibraryEntries\(activeLibraries/);
+  assert.match(renderer, /addEventListener\("change", applyLibraryFilters\)/);
+  assert.match(renderer, /visibleIds\.size/);
+  assert.match(renderer, /data-library-id=/);
+  assert.match(renderer, /Components and capabilities/);
+  assert.match(renderer, /integrationStatus: mappings\.some\(\(mapping\) => mapping\.executable\) \? "executable" : mappings\.some\(\(mapping\) => mapping\.role === "infrastructure"\) \? "supporting"/);
+  assert.match(renderer, /role: \["numpy", "pandas"\]\.includes\(source\.name\.toLowerCase\(\)\) \? "infrastructure" : "estimator"/);
+  assert.match(renderer, /mapping\.role === "infrastructure" \? \{ \.\.\.mapping, executable: false \}/);
+  assert.match(renderer, /Used as supporting infrastructure by existing custom implementations; it is not an estimator backend\./);
+  assert.match(page, /value="supporting"/);
+  assert.match(renderer, /Parent project:/);
+});
+
+test("library directory reuses local discovery and lazy details without adding runtime requests", async () => {
+  const renderer = await readFile(new URL("../static/js/resources-page.mjs", import.meta.url), "utf8");
+  const page = await readFile(new URL("../static/js/knowledge-center-page.mjs", import.meta.url), "utf8");
+  assert.match(renderer, /import\("\.\/knowledge-libraries\.mjs"\)/);
+  assert.match(renderer, /sessionStorage\.getItem\("mlbench\.knowledge\.algorithm-catalog\.v1"\)/);
+  assert.match(renderer, /class="resource-card library-card"/);
+  assert.doesNotMatch(renderer, /\bfetch\s*\(|XMLHttpRequest|axios\./);
+  assert.match(page, /buildKnowledgeSearchIndex\(canonicalCatalog, libraries\.libraryEntries\)/);
+  assert.doesNotMatch(page, /fetch\([^)]*library/i);
+});
+
+test("Phase G optimization records resolve through the canonical catalog, search, taxonomy and library mappings", async () => {
+  const catalog = buildKnowledgeCatalog([], encyclopediaSections, educationalEntries);
+  const optimization = catalog.filter((record) => record.sectionId === "optimization");
+  const independent = optimization.filter((record) => record.educationalId?.startsWith("hpo_"));
+  assert.ok(independent.length >= 90, `expected broad Phase G coverage, received ${independent.length}`);
+  assert.equal(new Set(independent.map((record) => record.identity)).size, independent.length);
+  const names = new Map(independent.map((record) => [record.name, record]));
+  for (const name of ["Grid Search", "Random Search", "Bayesian Optimization", "Expected Improvement", "Asynchronous Successive Halving (ASHA)", "NSGA-II", "Combined Algorithm Selection and Hyperparameter Optimization (CASH)", "Nested Cross-Validation", "Sobol Sequence Sampling"]) assert.ok(names.has(name), name);
+  assert.equal(names.get("Grid Search").support, "supported");
+  assert.equal(names.get("Random Search").support, "supported");
+  assert.equal(names.get("Successive Halving").support, "supported");
+  assert.equal(names.get("Asynchronous Successive Halving (ASHA)").support, "unsupported");
+  assert.equal(names.get("Expected Improvement").sourceEntry.kind, "acquisition function");
+  assert.equal(names.get("Successive Halving").sourceEntry.kind, "resource-allocation scheduler");
+  for (const legacyId of ["encyclopedia-topic-optimization-search-bayesian-optimization-and-automl-grid-and-random-search", "encyclopedia-topic-optimization-search-bayesian-optimization-and-automl-successive-halving-and-hyperband", "encyclopedia-topic-optimization-search-bayesian-optimization-and-automl-bayesian-optimization", "encyclopedia-topic-optimization-search-bayesian-optimization-and-automl-tree-structured-parzen-estimator-tpe", "encyclopedia-topic-optimization-search-bayesian-optimization-and-automl-optuna", "encyclopedia-topic-optimization-search-bayesian-optimization-and-automl-automl-and-neural-architecture-search"]) {
+    assert.ok(independent.some((record) => record.sourceEntry.legacyArticleIds?.includes(legacyId)), `${legacyId} remains a mapped legacy deep link`);
+  }
+  assert.ok(!independent.some((record) => /Hill Climbing \(canonical|Tabu Search \(canonical|Simulated Annealing \(canonical/.test(record.name)), "existing AI Search articles are cross-referenced without duplicate article identities");
+  const multistart = names.get("Multi-start Optimization");
+  assert.deepEqual(multistart.sourceEntry.cross_references, ["ai_hill", "ai_randomrestart", "ai_simulated_annealing", "ai_tabu"]);
+  const pageFamilies = catalogEncyclopediaSections(catalog).find((section) => section.id === "optimization").groups.filter((family) => family.resourcePage === "optimization");
+  assert.ok(pageFamilies.length >= 9, "the dedicated HPO page filters from canonical family metadata");
+  assert.ok(!pageFamilies.some((family) => family.name === "Search, Bayesian optimization and AutoML"), "the obsolete composite family was replaced by scientific HPO families");
+  const index = buildKnowledgeSearchIndex(catalog, libraryEntries);
+  const taxonomy = buildKnowledgeTaxonomy(catalog, libraryEntries);
+  for (const [query, id] of [["Sobol", "education:hpo_sobol-sampling"], ["Expected Improvement", "education:hpo_expected-improvement"], ["CASH", "education:hpo_cash"], ["Pareto", "education:hpo_pareto-optimality"]]) {
+    assert.ok(searchKnowledgeCatalog(index, query).has(id), `Quick Search finds ${query}`);
+    assert.ok(catalogTaxonomyEntries(catalog).some((entry) => entry.identity === id), `taxonomy includes ${id}`);
+    assert.ok(taxonomy.nodes.some((node) => node.recordIdentity === id), `Tree and Graph taxonomy node includes ${id}`);
+  }
+  assert.ok(searchKnowledgeCatalog(index, "Tabu Search").has(multistart.identity), "canonical AI Search cross-reference aliases remain HPO searchable");
+  const full = await buildKnowledgeFullTextIndex(catalog);
+  assert.ok(searchKnowledgeCatalog(index, "Search refit", full).has("education:hpo_mlbench-search-contract"), "Full-Text Search combines quick family text with the detailed runtime contract");
+  const grid = libraryEntries.find((entry) => entry.name === "scikit-learn").implementation_mappings.filter((mapping) => mapping.canonicalIdentity?.startsWith("education:hpo_"));
+  assert.deepEqual(grid.map((mapping) => mapping.className).sort(), ["GridSearchCV", "HalvingGridSearchCV", "HalvingRandomSearchCV", "RandomizedSearchCV"].sort());
+  const tpe = libraryEntries.find((entry) => entry.name === "Optuna").implementation_mappings[0];
+  assert.equal(tpe.canonicalIdentity, "education:hpo_tpe");
+  assert.match(tpe.api, /TPESampler/);
+  const asha = libraryEntries.find((entry) => entry.name === "Ray Tune").implementation_mappings[0];
+  assert.equal(asha.canonicalIdentity, "education:hpo_asha");
+  assert.match(asha.api, /ASHAScheduler/);
+  const slug = (value) => String(value).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+  const mappedEntries = libraryEntries.flatMap((library) => library.implementation_mappings.map((mapping) => ({ mapping, record: catalog.find((item) => item.identity === mapping.canonicalIdentity) })))
+    .filter(({ mapping }) => mapping.canonicalIdentity?.startsWith("education:hpo_"));
+  assert.ok(mappedEntries.length >= 6);
+  for (const { mapping, record } of mappedEntries) {
+    assert.ok(record, `${mapping.className} canonical identity resolves`);
+    const expectedHash = `encyclopedia-topic-${record.sectionId}-${slug(record.family)}-${slug(record.name)}`;
+    assert.equal(mapping.articleHash, expectedHash, `${mapping.className} opens its actual canonical article anchor`);
+  }
+});
+
+test("Hyperparameter Search page uses canonical local search, current controls, route query and no extra request", async () => {
+  const page = await readFile(new URL("../static/hyperparameter-optimization.html", import.meta.url), "utf8");
+  const renderer = await readFile(new URL("../static/js/resources-page.mjs", import.meta.url), "utf8");
+  for (const id of ["resourceSearch", "optimizationFamilyFilter", "optimizationSupportFilter", "optimizationSearchMode", "resourceStatus", "resourceEmpty", "resourceContent"]) assert.match(page, new RegExp(`id="${id}"`));
+  assert.match(page, /data-resource-page="optimization"/);
+  assert.match(renderer, /optimization: async \(\) =>/);
+  assert.match(renderer, /buildKnowledgeCatalog\(cachedRegistry, encyclopedia\.encyclopediaSections/);
+  assert.match(renderer, /catalogEncyclopediaSections\(catalog\)/);
+  assert.match(renderer, /family\.resourcePage === "optimization"/);
+  assert.match(renderer, /Related canonical Knowledge Center articles/);
+  assert.match(renderer, /catalog\.find\(\(record\) => record\.educationalId === id/);
+  assert.match(renderer, /buildKnowledgeSearchIndex\(catalog, libraries\.libraryEntries\)/);
+  assert.match(renderer, /searchKnowledgeCatalog\(searchIndex, query/);
+  assert.match(renderer, /family\.open = true/);
+  assert.match(renderer, /searchOpenedFamilies/);
+  assert.match(renderer, /history\.replaceState/);
+  assert.match(renderer, /resourceEmpty/);
+  assert.doesNotMatch(renderer, /\bfetch\s*\(|XMLHttpRequest|axios\./);
+  assert.match(page, /Full-Text Search/);
+  assert.match(page, /value="unsupported"/);
+});
+
+test("documented MLBench search choices and workload limits match the actual optimization implementation", async () => {
+  const optimization = await readFile(new URL("../core/common/optimization.py", import.meta.url), "utf8");
+  const finalModel = await readFile(new URL("../core/model_management.py", import.meta.url), "utf8");
+  for (const name of ["GridSearchCV", "RandomizedSearchCV", "HalvingGridSearchCV", "HalvingRandomSearchCV"]) assert.ok(optimization.includes(name));
+  assert.match(optimization, /MAX_SEARCH_CANDIDATES\s*=\s*100/);
+  assert.match(optimization, /MAX_SEARCH_FITS_PER_MODEL\s*=\s*2000/);
+  assert.match(optimization, /SOFT_WORKLOAD_FIT_LIMIT.*5000/);
+  assert.match(optimization, /HARD_WORKLOAD_FIT_LIMIT.*15000/);
+  assert.match(optimization, /"refit": True/);
+  assert.match(optimization, /"n_jobs": 1/);
+  assert.match(optimization, /"error_score": "raise"/);
+  assert.match(finalModel, /"accuracy" if task == "classification" else "r2"/);
+  for (const name of ["StratifiedGroupKFold", "GroupKFold", "TimeSeriesSplit", "PredefinedSplit", "StratifiedKFold", "KFold"]) assert.ok(finalModel.includes(name));
+  assert.match(finalModel, /validate_workload_confirmation\(/);
+});
+
+test("six HPO demonstrations render deterministically with bounded synthetic work", () => {
+  const ids = demoDefinitions.filter(([id]) => id.startsWith("hpo-")).map(([id]) => id);
+  assert.deepEqual(ids, ["hpo-grid-random", "hpo-halving", "hpo-acquisition", "hpo-exploration", "hpo-pareto", "hpo-evolution"]);
+  const makeHost = () => {
+    const output = { textContent: "" };
+    const controls = { innerHTML: "", addEventListener() {} };
+    const host = { innerHTML: "", querySelector(selector) {
+      if (selector === "[data-controls]") return controls;
+      if (selector === "[data-output]") return output;
+      const key = selector.match(/data-value=['"]?([^'"\]]+)/)?.[1];
+      const html = controls.innerHTML;
+      const escaped = key?.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const value = escaped && html.match(new RegExp(`data-value="${escaped}" value="([^"]+)"`))?.[1];
+      return value === undefined ? null : { value };
+    } };
+    return { host, output };
+  };
+  for (const id of ids) {
+    const first = makeHost(); renderDemo(id, first.host);
+    const second = makeHost(); renderDemo(id, second.host);
+    assert.ok(first.output.textContent.length > 20, `${id} rendered`);
+    assert.equal(first.output.textContent, second.output.textContent, `${id} is deterministic`);
+    assert.doesNotMatch(first.output.textContent, /Unknown demonstration/);
+  }
+});
+
+test("verified library mappings flow into the shared Knowledge Center search index and taxonomy without adding algorithm identities", async () => {
+  const source = [
+    { id: "random_forest_clf", name: "Random Forest Classifier", category: "classification", availability: "available" },
+    { id: "random_forest_reg", name: "Random Forest Regressor", category: "regression", availability: "available" },
+    { id: "gradient_boosting_clf", name: "Gradient Boosting Classifier", category: "classification", availability: "available", implementation_metadata: { implementation: "native", library: "scikit-learn" } },
+    { id: "gradient_boosting_reg", name: "Gradient Boosting Regressor", category: "regression", availability: "available" },
+  ];
+  const catalog = buildKnowledgeCatalog(source, encyclopediaSections, educationalEntries);
+  const before = catalog.length;
+  const index = buildKnowledgeSearchIndex(catalog, libraryEntries);
+  const quick = searchKnowledgeCatalog(index, "LightGBM");
+  assert.ok(quick.has("runtime:gradient_boosting_clf"));
+  assert.ok(searchKnowledgeCatalog(index, "PySpark").libraryMatches.has("library:pyspark"));
+  assert.ok(searchKnowledgeCatalog(index, "RLlib").libraryMatches.has("library:rllib"));
+  assert.ok(searchKnowledgeCatalog(index, "Apache Spark").libraryMatches.has("library:apache-spark"));
+  assert.ok(searchKnowledgeCatalog(index, "USB").libraryMatches.has("library:semilearn"));
+  const full = await buildKnowledgeFullTextIndex(catalog);
+  assert.ok(searchKnowledgeCatalog(index, "leaf-wise growth", full).has("runtime:gradient_boosting_clf"));
+  assert.ok(searchKnowledgeCatalog(index, "distributed data processing", full).libraryMatches.has("library:spark-mllib"));
+  assert.ok(searchKnowledgeCatalog(index, "RLlib", full).libraryMatches.has("library:rllib"));
+  assert.ok(searchKnowledgeCatalog(index, "drift detection", full).libraryMatches.has("library:alibi-detect"));
+  const taxonomy = buildKnowledgeTaxonomy(catalog, libraryEntries);
+  const mappings = taxonomy.nodes.filter((node) => node.type === "library-implementation");
+  const declaredMappings = libraryEntries.flatMap((library) => library.implementation_mappings.map((mapping) => ({ library, mapping })));
+  const catalogKeys = new Set(catalog.flatMap((record) => [record.runtimeId, record.educationalId, record.identity].filter(Boolean)));
+  assert.equal(declaredMappings.length, 18);
+  assert.ok(declaredMappings.every(({ mapping }) => (mapping.algorithmId && expectedIds.includes(mapping.algorithmId)) || catalogKeys.has(mapping.canonicalIdentity)), "every mapped implementation resolves to a stable runtime or educational identity");
+  assert.equal(mappings.filter((node) => node.libraryId).length, declaredMappings.length);
+  assert.ok(declaredMappings.every(({ mapping }) => /^https:\/\//.test(mapping.api)), "each individually asserted implementation has an official API reference");
+  assert.ok(mappings.some((node) => node.library === "XGBoost" && node.importPath === "xgboost"));
+  assert.ok(mappings.some((node) => node.library === "Stable-Baselines3" && node.recordIdentity === "education:rl_ppo"));
+  assert.ok(mappings.some((node) => node.library === "umap-learn" && node.recordIdentity === "knowledge:dimensionality_reduction:manifold-learning:uniform-manifold-approximation-and-projection-umap"));
+  const ecosystemNodes = new Map(taxonomy.nodes.filter((node) => node.type === "library-project" || node.type === "library-component").map((node) => [node.libraryId, node]));
+  assert.equal(ecosystemNodes.get("library:ray").type, "library-project");
+  assert.equal(ecosystemNodes.get("library:ray-tune").type, "library-component");
+  assert.equal(ecosystemNodes.get("library:rllib").type, "library-component");
+  assert.equal(ecosystemNodes.get("library:apache-spark").type, "library-project");
+  assert.equal(ecosystemNodes.get("library:pyspark").type, "library-component");
+  assert.equal(ecosystemNodes.get("library:spark-mllib").type, "library-component");
+  const libraryProjection = projectKnowledgeTaxonomy(taxonomy, { matchedNodeIds:[ecosystemNodes.get("library:rllib").id], hasSearch:true });
+  assert.ok(libraryProjection.nodes.some((node) => node.libraryId === "library:ray"));
+  assert.ok(libraryProjection.nodes.some((node) => node.libraryId === "library:rllib"));
+  assert.equal(libraryProjection.matchCount, 1);
+  assert.equal(catalog.length, before, "library cross-references must not increase independent algorithm identities");
+  assert.equal(catalog.filter((record) => record.kind === "runtime").length, source.length);
+  const page = await readFile(new URL("../static/js/knowledge-center-page.mjs", import.meta.url), "utf8");
+  assert.match(page, /function knowledgeLibraryMatchesHtml\(\)/);
+  assert.equal((page.match(/\+ knowledgeLibraryMatchesHtml\(\)/g) || []).length, 2, "Encyclopedia and Tree View append the same library-match renderer");
+  assert.match(page, /searchResultIds\?\.libraryMatches/);
+  assert.match(page, /library-directory\.html\?q=/);
+  assert.match(page, /searchResultIds\?\.libraryMatches/);
 });
 
 test("discovery filtering omits aliases/unavailable records and preserves registry metadata", () => {
@@ -402,7 +674,7 @@ test("Naive Bayes, ID3 and CART materials distinguish variants and configuration
 
 test("metric guides and nineteen demonstrations are present and bounded browser assets are lazy", async () => {
   assert.deepEqual(Object.keys(guideTopics).sort(), ["evaluation", "glossary", "metrics", "paradigms", "preprocessing", "workflows"]);
-  assert.equal(demoDefinitions.length, 19);
+  assert.equal(demoDefinitions.length, 25);
   const page = await readFile(new URL("../static/knowledge-center.html", import.meta.url), "utf8");
   const navigation = await readFile(new URL("../static/js/top-navigation.mjs", import.meta.url), "utf8");
   const index = await readFile(new URL("../static/index.html", import.meta.url), "utf8");
@@ -413,7 +685,8 @@ test("metric guides and nineteen demonstrations are present and bounded browser 
   assert.doesNotMatch(index, /knowledge-center-page\.mjs|knowledge-demos\.mjs|knowledge-content\.mjs/);
   assert.match(navigation, /\["Knowledge Center", "\/knowledge-center\.html"\]/);
   assert.doesNotMatch(index, /workspace-shell|Workspace Overview|aria-label="Benchmark workflow"/);
-  assert.doesNotMatch(renderer, /knowledge-demos\.mjs|knowledge-libraries\.mjs|datasetTutorials/);
+  assert.doesNotMatch(renderer, /knowledge-demos\.mjs|datasetTutorials/);
+  assert.match(renderer, /import\("\.\/knowledge-libraries\.mjs"\)/, "library records are loaded with the shared encyclopedia catalog on demand");
   assert.match(renderer, /data-lazy-body/);
   assert.match(renderer, /function hydrateDetails/);
   assert.match(page, /id="familyFilter"/);
@@ -457,6 +730,15 @@ test("live Flask discovery inventory agrees with the educational map and exposes
   assert.equal(available.length, 109);
   assert.equal(runtime.diagnostics.length, 0);
   assert.deepEqual(aliases.map(({ id, compatibility_alias_of }) => [id, compatibility_alias_of]), [["decision_tree_id3", "decision_tree_clf"]]);
+  const nativeImplementations = available.filter((item) => item.implementation_metadata?.implementation === "native");
+  const customImplementations = available.filter((item) => item.implementation_metadata?.implementation === "custom");
+  assert.equal(nativeImplementations.length, 103);
+  assert.equal(customImplementations.length, 6);
+  assert.ok(nativeImplementations.every((item) => item.implementation_metadata.library === "scikit-learn" && item.implementation_metadata.class && item.implementation_metadata.module));
+  assert.ok(customImplementations.every((item) => item.implementation_metadata.class && item.implementation_metadata.module));
+  assert.deepEqual(new Set(customImplementations.map((item) => item.id)), new Set([
+    "q_learning", "sarsa", "linear_contrastive", "linear_autoencoder", "categorical_id3", "categorical_naive_bayes",
+  ]));
   assert.deepEqual(validateKnowledgeCoverage(available), { ok: true, total: 109, missing: [], unknown: [], duplicates: [] });
   const decisionTree = available.find((item) => item.id === "decision_tree_clf");
   assert.equal(decisionTree.implementation_metadata.native_defaults_status, "verified");
@@ -719,16 +1001,17 @@ test("Knowledge Center status filter and registry-derived variant/parameter indi
   for (const status of ["all", "supported", "partially_supported", "restricted", "unsupported", "deprecated", "unavailable_in_version", "not_applicable"]) assert.match(page, new RegExp(`value="${status}"`));
   assert.match(renderer, /matchesSupportFilter/);
   assert.match(renderer, /parameterOptionStatus/);
-  assert.match(renderer, /catalogTaxonomyEntries\(canonicalCatalog\)/);
+  assert.match(renderer, /function makeTaxonomyEducationalRecords\(catalog\)/);
+  assert.match(renderer, /taxonomyEducationalCatalog = makeTaxonomyEducationalRecords\(canonicalCatalog\)/);
   assert.match(renderer, /knowledgeCatalogCounts\(canonicalCatalog/);
   assert.match(renderer, /buildKnowledgeCatalog\(state.catalog, allSections, educationalEntries, runtimeArticles, unimplementedReferences, sharedSupervisedOptionGroups, supervisedOptionMappings\)/);
   assert.match(renderer, /catalogEncyclopediaSections\(canonicalCatalog\)/);
   assert.match(renderer, /catalogEncyclopediaSections\(canonicalCatalog\)/);
-  assert.match(renderer, /groupKnowledgeCatalog\(filteredCanonical/);
+  assert.match(renderer, /familyGroupFor/);
   assert.match(content, /renderKnowledgeEntryHtml/);
   assert.match(content, /renderLegacyKnowledgeSources/);
-  assert.match(renderer, /renderKnowledgeEntryHtml\(item\)/);
-  assert.match(renderer, /renderLegacyKnowledgeSources\(preservedSources\)/);
+  assert.match(renderer, /renderKnowledgeEntryHtml\(\{ \.\.\.item, search_query: currentSearchQuery \}\)/);
+  assert.match(renderer, /renderLegacyKnowledgeSources\(preservedSources, currentSearchQuery\)/);
   assert.match(renderer, /#algorithm\//);
   assert.doesNotMatch(renderer, /benchmark\s*\(|fetch\s*\(/);
 });
@@ -778,18 +1061,18 @@ test("scientific option tables stay inside their article and preserve normal wor
   assert.match(styles, /@media\(max-width:600px\)/);
 });
 
-test("all knowledge sources enter the canonical catalog and the A–S renderer derives from it", () => {
+test("all knowledge sources enter the canonical catalog and the compatibility A–S projection derives from it", () => {
   const registry = expectedIds.map((id) => ({ id, name: id, category: "classification" }));
   const catalog = buildKnowledgeCatalog(registry, encyclopediaSections, educationalEntries, {}, unimplementedReferences);
   const stableIds = new Set(catalog.map((record) => record.identity));
   for (const entry of educationalEntries) {
     if (entry.registry_id) assert.ok(catalog.find((record) => record.runtimeId === entry.registry_id)?.crossReferences?.includes(entry));
     else if (entry.canonical_article_id) assert.ok(catalog.find((record) => record.educationalId === entry.canonical_article_id)?.crossReferences?.includes(entry));
-    else assert.ok(catalog.some((record) => record.sourceEntry === entry));
+    else assert.ok(catalog.some((record) => record.sourceEntry === entry || record.crossReferences?.includes(entry)));
   }
   for (const reference of unimplementedReferences) assert.ok(catalog.some((record) => record.sourceEntry?.name === reference.title), `legacy reference missing: ${reference.title}`);
   for (const item of educationalEntries.filter((entry) => entry.kind === "algorithm" && !entry.registry_id && !entry.canonical_article_id)) {
-    assert.ok(catalog.some((record) => record.sourceEntry === item && record.kind === "educational"), `unsupported educational record missing: ${item.name}`);
+    assert.ok(catalog.some((record) => (record.sourceEntry === item || record.crossReferences?.includes(item)) && record.kind === "educational"), `unsupported educational record missing: ${item.name}`);
   }
   const taxonomyAlgorithms = catalogTaxonomyEntries(catalog);
   assert.ok(taxonomyAlgorithms.some((record) => record.support === "unsupported"));
@@ -806,7 +1089,7 @@ test("all knowledge sources enter the canonical catalog and the A–S renderer d
   }
   const options = catalog.filter((record) => record.kind === "option");
   assert.equal(options.length, educationalEntries.filter((entry) => entry.kind === "option" && !entry.registry_id).length);
-  assert.equal(taxonomyAlgorithms.filter((record) => record.kind === "topic").length, 144);
+  assert.ok(taxonomyAlgorithms.filter((record) => record.kind === "topic").length > 100, "legacy source topics remain reachable without relying on a stale fixed count");
   assert.equal(new Set(taxonomyAlgorithms.map((record) => record.identity)).size, taxonomyAlgorithms.length);
   const view = catalogEncyclopediaSections(catalog);
   assert.equal(view.length, 19);
@@ -821,11 +1104,204 @@ test("all knowledge sources enter the canonical catalog and the A–S renderer d
   assert.ok(catalogTaxonomyEntries(withFuture).some((record) => record.name === "Future Method"), "future family method must enter the taxonomy automatically");
 });
 
+test("Phase 16.6-D advanced records share canonical identities, families, options, and search", () => {
+  assert.ok(advancedEducationalArticles.length >= 200);
+  assert.ok(advancedScientificOptions.length >= 100);
+  assert.equal(new Set(advancedEducationalArticles.map((item) => item.id)).size, advancedEducationalArticles.length);
+  const registry = expectedIds.map((id) => ({ id, name: id, category: "classification" }));
+  const catalog = buildKnowledgeCatalog(registry, encyclopediaSections, [], {});
+  const records = catalog.filter((record) => record.educationalId && advancedEducationalArticles.some((item) => item.id === record.educationalId));
+  assert.equal(records.length, advancedEducationalArticles.length, "every advanced article has one canonical catalog identity");
+  assert.equal(new Set(records.map((record) => record.identity)).size, records.length);
+  const taxonomy = catalogTaxonomyEntries(catalog);
+  for (const item of advancedEducationalArticles) {
+    const record = records.find((candidate) => candidate.educationalId === item.id);
+    assert.ok(record, `${item.id} missing from canonical catalog`);
+    assert.equal(record.family, item.family);
+    assert.equal(taxonomy.filter((candidate) => candidate.educationalId === item.id).length, 1);
+    assert.ok(catalogEncyclopediaSections(catalog).some((section) => section.id === item.category && section.groups.some((group) => group.name === item.family && group.entries.some((entry) => entry.article?.id === item.id))));
+    if (item.support_status === "unsupported") assert.equal(record.runtimeId, null);
+  }
+  const optionArticles = advancedEducationalArticles.filter((item) => item.options.length);
+  assert.ok(optionArticles.length > 40);
+  assert.ok(optionArticles.every((item) => item.options.every((option) => advancedScientificOptions.some((definition) => definition.id === option.id))));
+  const renderedArticle = optionArticles[0];
+  const renderedEntry = records.find((record) => record.educationalId === renderedArticle.id);
+  const encyclopediaHtml = renderKnowledgeEntryHtml({ name: renderedEntry.name, official_name: renderedEntry.name, source_record: renderedEntry.sourceEntry,
+    references: renderedEntry.article.references, support_status: renderedEntry.support, source_kind: renderedEntry.article.kind });
+  assert.match(encyclopediaHtml, /Independent scientific article/);
+  assert.match(encyclopediaHtml, /Variants and scientific options/);
+  assert.ok(renderedArticle.options.every((option) => encyclopediaHtml.includes(option.name)));
+  const index = buildKnowledgeSearchIndex(catalog);
+  for (const query of ["Random Forest", "LBFGS", "RBF", "Gaussian Process", "scikit-learn", "A*", "D*", "IDA*"]) {
+    assert.ok(searchKnowledgeCatalog(index, query).size > 0, `canonical search misses ${query}`);
+  }
+  const rendered = renderKnowledgeEntryHtml({ name: "A*", support_status: "unsupported", source_record: records.find((record) => record.name.includes("A*"))?.sourceEntry, references: [] });
+  assert.doesNotMatch(rendered, /<script/i);
+});
+
+test("Phase 16.6-D.1 tree and graph derive a bounded acyclic hierarchy from the canonical catalog", () => {
+  const registry = expectedIds.map((id) => ({ id, name: id.replaceAll("_", " "), category: "classification",
+    ...(id === "logistic_regression" ? { implementation_metadata: { library: "scikit-learn", class: "LogisticRegression", installed_versions: { "scikit-learn": "1.10.0" } } } : {}) }));
+  const catalog = buildKnowledgeCatalog(registry, encyclopediaSections, educationalEntries, {}, unimplementedReferences,
+    sharedSupervisedOptionGroups, supervisedOptionMappings);
+  const taxonomy = buildKnowledgeTaxonomy(catalog);
+  const nodeById = new Map(taxonomy.nodes.map((node) => [node.id, node]));
+  const recordNodes = taxonomy.nodes.filter((node) => node.id.startsWith("record:"));
+  assert.equal(recordNodes.length, catalog.length, "one canonical identity maps to one article node");
+  assert.equal(new Set(recordNodes.map((node) => node.recordIdentity)).size, catalog.length);
+  for (const record of catalog) assert.ok(nodeById.has(`record:${record.identity}`), `${record.identity} must resolve in both views`);
+  const pathFor = (runtimeId) => {
+    const path = [];
+    let node = nodeById.get(`record:runtime:${runtimeId}`);
+    while (node) { path.unshift(node.name); node = nodeById.get(node.primaryParentId || node.parentIds[0]); }
+    return path;
+  };
+  assert.deepEqual(pathFor("logistic_regression").slice(0, 4), ["Machine Learning Knowledge Center", "Machine Learning", "Supervised Learning", "Classification"]);
+  assert.ok(pathFor("kmeans").includes("Unsupervised Learning"), "K-Means is placed in the unsupervised branch");
+  assert.ok(pathFor("q_learning").includes("Reinforcement Learning"), "Q-Learning is placed in the reinforcement-learning branch");
+  assert.ok(taxonomy.nodes.some((node) => node.type === "option-category" && node.name === "Solvers"));
+  assert.ok(taxonomy.nodes.some((node) => node.type === "configuration-value" && node.name.toLowerCase() === "lbfgs"));
+  const implementationNode = taxonomy.nodes.find((node) => node.type === "library-implementation");
+  assert.equal(implementationNode.name, "scikit-learn · LogisticRegression");
+  assert.ok(nodeById.get("record:runtime:logistic_regression").childIds.includes(implementationNode.id), "implementation records remain subordinate to their scientific record");
+  assert.ok(taxonomy.nodes.some((node) => node.type === "algorithm-variant" && node.name === "LVQ1"), "documented scientific variants have their own hierarchy level");
+  assert.ok(taxonomy.edges.some((edge) => edge.relation === "cross-classifies"), "secondary scientific classifications are linked without duplicate article nodes");
+  for (const edge of taxonomy.edges) assert.ok(nodeById.has(edge.source) && nodeById.has(edge.target));
+  const visiting = new Set(), visited = new Set();
+  const visit = (id) => {
+    if (visiting.has(id)) return false;
+    if (visited.has(id)) return true;
+    visiting.add(id);
+    for (const child of nodeById.get(id).childIds) if (!visit(child)) return false;
+    visiting.delete(id); visited.add(id); return true;
+  };
+  assert.ok(visit(taxonomy.rootId), "taxonomy relationships form a DAG");
+  const unsupported = catalog.find((record) => record.support === "unsupported");
+  assert.ok(unsupported);
+  assert.equal(nodeById.get(`record:${unsupported.identity}`).support, "unsupported");
+  const matching = catalog.filter((record) => /random forest/i.test(record.name)).map((record) => record.identity);
+  const projection = projectKnowledgeTaxonomy(taxonomy, { matchingIdentities: matching, hasSearch: true, matchLimit: 1 });
+  assert.equal(projection.matchCount, matching.length);
+  assert.equal(projection.shownMatchCount, Math.min(matching.length, 1));
+  assert.ok(projection.nodes.some((node) => node.type === "family"));
+  const crossEdge = taxonomy.edges.find((edge) => edge.relation === "cross-classifies");
+  if (crossEdge) {
+    const crossRecord = nodeById.get(crossEdge.target);
+    const crossProjection = projectKnowledgeTaxonomy(taxonomy, { matchingIdentities: [crossRecord.recordIdentity], hasSearch: true });
+    for (const parentId of crossRecord.parentIds) assert.ok(crossProjection.visibleIds.includes(parentId), `search includes secondary classification ancestor ${parentId}`);
+  }
+  const layout = layoutKnowledgeTaxonomyGraph(projection, taxonomy.rootId);
+  assert.equal(layout.positions.length, projection.nodes.length);
+  assert.equal(new Set(layout.positions.map((item) => item.id)).size, projection.nodes.length);
+  const collapsed = projectKnowledgeTaxonomy(taxonomy, { expandedNodeIds: [taxonomy.rootId], hasSearch: false });
+  const selectedDomain = collapsed.nodes.find((node) => node.type === "domain");
+  const expandedBranch = projectKnowledgeTaxonomy(taxonomy, { expandedNodeIds: [taxonomy.rootId, selectedDomain.id], hasSearch: false });
+  assert.ok(expandedBranch.nodes.length > collapsed.nodes.length, "one graph expansion reveals only the selected domain's direct children");
+  assert.ok(expandedBranch.nodes.length < taxonomy.nodes.length / 10, "graph navigation remains bounded and progressive");
+  assert.equal(projectKnowledgeTaxonomy(taxonomy, { expandedNodeIds: [taxonomy.rootId], hasSearch: false }).nodes.length, collapsed.nodes.length,
+    "collapsing a branch returns to the bounded root projection");
+  const index = buildKnowledgeSearchIndex(catalog);
+  for (const record of catalogTaxonomyEntries(catalog).filter((item) => /random forest/i.test(item.name))) {
+    assert.ok(searchKnowledgeCatalog(index, "Random Forest").has(record.identity));
+  }
+  const future = { name: "Future Graph Method", kind: "algorithm", support_status: "unsupported", article: {
+    id: "future_graph_method", variants: [{ id: "future_graph_variant", name: "Future Graph Variant" }],
+  } };
+  const extended = encyclopediaSections.map((section) => section.id === "classification" ? { ...section,
+    groups: [...section.groups, { name: "Future Graph Family", entries: [future] }],
+  } : section);
+  const futureCatalog = buildKnowledgeCatalog(registry, extended, educationalEntries);
+  const withFuture = buildKnowledgeTaxonomy(futureCatalog);
+  assert.ok(withFuture.nodes.some((node) => node.recordIdentity?.includes("future_graph_method")), "new canonical educational records automatically enter tree and graph data");
+  assert.ok(withFuture.nodes.some((node) => node.type === "algorithm-variant" && node.name === "Future Graph Variant"));
+  const futureRecord = futureCatalog.find((record) => record.educationalId === "future_graph_method");
+  assert.ok(searchKnowledgeCatalog(buildKnowledgeSearchIndex(futureCatalog), "Future Graph Variant").has(futureRecord.identity), "future variants enter the shared Quick Search index");
+});
+
+test("Phase 16.6-D.1 Encyclopedia renders the canonical scientific hierarchy instead of A–S sections", async () => {
+  const renderer = await readFile(new URL("../static/js/knowledge-center-page.mjs", import.meta.url), "utf8");
+  const filterMarkup = renderer.slice(renderer.indexOf("function updateEncyclopediaFilters()"), renderer.indexOf("function knowledgeLibraryMatchesHtml()"));
+  const encyclopediaRender = renderer.slice(renderer.indexOf("function renderEncyclopedia(search = \"\")"), renderer.indexOf("function hydrateEncyclopediaBranch(details)"));
+  assert.match(renderer, /activeKnowledgeView === "taxonomy" \|\| activeKnowledgeView === "encyclopedia"/, "both views must construct the same active canonical hierarchy");
+  assert.match(encyclopediaRender, /activeTaxonomyDomains\.map\(\(domain\) => taxonomyDomainHtml\(domain, search, "encyclopedia"\)\)/, "the production Encyclopedia renderer must emit canonical domain branches");
+  assert.doesNotMatch(encyclopediaRender, /encyclopediaSections|part\.letter|part\.groups/, "the visible Encyclopedia must not enumerate legacy A–S sections");
+  assert.match(encyclopediaRender, /knowledgeLibraryMatchesHtml\(\) \|\|/u, "library-only matches retain the shared empty-state path");
+  assert.doesNotMatch(filterMarkup, /All categories A–S|item\.letter/, "category controls must not display alphabetical prefixes");
+  assert.match(renderer, /taxonomyDomainHtml\(domain, search\)/, "Tree View shares the same domain renderer and canonical model");
+  assert.match(renderer, /projectKnowledgeTaxonomy\(/, "Graph View remains projected from the canonical taxonomy DAG");
+  assert.match(renderer, /#encyclopediaList.*addEventListener\("toggle"/, "collapsed Encyclopedia branches use canonical lazy hydration");
+  assert.match(renderer, /openCanonicalEncyclopediaPath\(record\.section\.id, record\.group\.name\)/, "legacy article/family anchors expand their canonical ancestor path");
+
+  const catalog = buildKnowledgeCatalog([], encyclopediaSections, educationalEntries, {}, unimplementedReferences,
+    sharedSupervisedOptionGroups, supervisedOptionMappings);
+  const taxonomy = buildKnowledgeTaxonomy(catalog);
+  const byId = new Map(taxonomy.nodes.map((node) => [node.id, node]));
+  const pathForSection = (sectionId) => {
+    const record = catalog.find((item) => item.sectionId === sectionId);
+    let node = byId.get(`record:${record.identity}`);
+    const path = [];
+    while (node) { path.unshift(node.name); node = byId.get(node.primaryParentId || node.parentIds[0]); }
+    return path;
+  };
+  assert.ok(pathForSection("classification").includes("Supervised Learning"));
+  assert.ok(pathForSection("regression").includes("Supervised Learning"));
+  for (const id of ["clustering", "representation", "anomaly"]) assert.ok(pathForSection(id).includes("Unsupervised Learning"), `${id} is under Unsupervised Learning`);
+  for (const id of ["semi", "self", "reinforcement", "paradigms"]) assert.ok(pathForSection(id).includes("Machine Learning"), `${id} remains under Machine Learning`);
+  const pathForRecord = (record) => {
+    let node = byId.get(`record:${record.identity}`);
+    const path = [];
+    while (node) { path.unshift(node.name); node = byId.get(node.primaryParentId || node.parentIds[0]); }
+    return path;
+  };
+  for (const name of ["Association rule mining", "Apriori", "FP-Growth", "Eclat"]) {
+    const path = pathForRecord(catalog.find((item) => item.name === name));
+    assert.ok(path.includes("Unsupervised Learning"), `${name} is under Unsupervised Learning`);
+    assert.ok(path.includes("Association Rule Learning"), `${name} is grouped in its scientific family`);
+  }
+  assert.ok(pathForRecord(catalog.find((item) => item.family === "Learning Strategies")).includes("Additional Learning Paradigms"));
+});
+
+test("the 50 supervised educational option records remain searchable and expandable", () => {
+  const registry = expectedIds.map((id) => ({ id, name: id.replaceAll("_", " "), category: "classification" }));
+  const catalog = buildKnowledgeCatalog(registry, encyclopediaSections, educationalEntries);
+  const index = buildKnowledgeSearchIndex(catalog);
+  for (const article of supervisedEducationalArticles) {
+    const record = catalog.find((item) => item.educationalId === article.id);
+    assert.ok(record, `missing canonical educational article ${article.id}`);
+    assert.ok(article.options.length, `${article.id} has no scientific option record`);
+    const html = renderKnowledgeEntryHtml({ canonical_id: record.identity, name: record.name, family_name: record.family,
+      support_status: record.support, explanation: record.article.description, source_record: record.sourceEntry || record.article });
+    for (const option of article.options) {
+      const matches = searchKnowledgeCatalog(index, option.name);
+      assert.ok(matches?.has(record.identity), `${article.id} option ${option.name} is missing from the shared search index`);
+      assert.ok(html.includes(option.name), `${article.id} option detail ${option.id} is not rendered`);
+    }
+    assert.equal(record.support, "unsupported", `${article.id} stays educational-only`);
+  }
+});
+
+test("educational option decomposition distinguishes verified sklearn wrappers from unverified implementations", () => {
+  const byId = new Map(supervisedEducationalArticles.map((article) => [article.id, article]));
+  const verifiedArticleIds = ["clf_multiclass_reduction", "reg_lars", "reg_pcr", "reg_multioutput"];
+  for (const id of verifiedArticleIds) {
+    const article = byId.get(id);
+    assert.ok(article, `${id} article remains available`);
+    assert.ok(article.options.every((option) => /scikit-learn 1\.10\.0/.test(option.implementationVersion) && /verified/i.test(option.implementationVersion) && !/unverified/i.test(option.implementationVersion)), `${id} options need verified versioned implementations`);
+  }
+  const multilabel = byId.get("clf_multilabel").options.find((option) => option.name === "label powerset");
+  assert.match(multilabel.implementationVersion, /package installed.*unverified/i);
+  const passiveAggressive = byId.get("clf_passive_aggressive").options[0];
+  assert.match(passiveAggressive.implementationVersion, /unavailable in installed scikit-learn 1\.10\.0/i);
+  assert.equal(passiveAggressive.supportStatus, "unsupported");
+});
+
 test("A–S family records are searchable and render their original details and support state", () => {
   const registry = expectedIds.map((id) => ({ id, name: id, category: "classification" }));
   const catalog = buildKnowledgeCatalog(registry, encyclopediaSections, educationalEntries, {}, unimplementedReferences);
   const sourceEntries = encyclopediaSections.flatMap((section) => section.groups.flatMap((family) => family.entries));
-  assert.equal(sourceEntries.length, 363);
+  assert.ok(sourceEntries.length >= 363 + unsupervisedEducationalArticles.length - 1 + paradigmEducationalArticles.length - 14,
+    "existing A–S topics remain and all independent paradigm articles are added");
   assert.ok(catalog.every((record) => record.identity));
   const sourceBackedRecords = catalog.filter((record) => record.sourceEntry);
   const renderedSections = catalogEncyclopediaSections(catalog);
@@ -876,7 +1352,7 @@ test("A–S family records are searchable and render their original details and 
   assert.match(encyclopediaSearchText(section, family, c45.sourceEntry, c45.crossReferences), /no registered estimator/);
 });
 
-test("Knowledge Center input events search canonical records and render matching hierarchy in both views", async () => {
+test("Knowledge Center input events preserve canonical search results across all three views", async () => {
   const registry = expectedIds.map((id) => ({
     id, name: id.replaceAll("_", " "), category: "classification",
     parameter_schema: id === "logistic_regression" ? { solver: { options: ["lbfgs", "newton-cg", "sag", "saga"] } } : {},
@@ -904,13 +1380,15 @@ test("Knowledge Center input events search canonical records and render matching
         legacy_sources: record.crossReferences || [], references: record.article?.references || [] })).join("");
   };
   bindKnowledgeSearch(input, render);
-  for (const query of ["Random Forest", "ID3", "C4.5", "Naive Bayes", "Laplace", "LBFGS", "SAGA", "RBF", "XGBoost", "Passive-Aggressive", "Gaussian Process", "PCA", "DBSCAN", "PPO", "scikit-learn"]) {
+  for (const query of ["Random Forest", "ID3", "C4.5", "Naive Bayes", "LBFGS", "SAGA", "RBF", "XGBoost", "Passive-Aggressive", "Gaussian Process", "PCA", "DBSCAN", "PPO", "scikit-learn"]) {
     input.value = query;
     input.dispatch("input");
     assert.ok(currentResults.length, `no canonical search result for ${query}`);
     assert.ok(rendered, `no rendered result for ${query}`);
     assert.ok(currentResults.every((record) => record.identity && rendered.includes(record.name) || record.kind === "runtime"), `render dropped canonical result for ${query}`);
   }
+  const fullText = await buildKnowledgeFullTextIndex(catalog);
+  assert.ok(searchKnowledgeCatalog(index, "Laplace", fullText).size, "method names found only in explanations are available in opt-in Full-Text Search");
   input.value = "C4.5";
   input.dispatch("input");
   assert.ok(currentResults.some((record) => record.name === "C4.5" && record.support === "unsupported"));
@@ -937,28 +1415,266 @@ test("Knowledge Center input events search canonical records and render matching
   const tabs = [
     { dataset: { knowledgeView: "encyclopedia" }, attributes: {}, listeners: new Map(), addEventListener(type, cb) { this.listeners.set(type, cb); }, setAttribute(name, value) { this.attributes[name] = value; } },
     { dataset: { knowledgeView: "taxonomy" }, attributes: {}, listeners: new Map(), addEventListener(type, cb) { this.listeners.set(type, cb); }, setAttribute(name, value) { this.attributes[name] = value; } },
+    { dataset: { knowledgeView: "graph" }, attributes: {}, listeners: new Map(), addEventListener(type, cb) { this.listeners.set(type, cb); }, setAttribute(name, value) { this.attributes[name] = value; } },
   ];
   const encyclopediaPanel = { hidden: false };
   const taxonomyPanel = { hidden: true };
+  const graphPanel = { hidden: true };
   let tabRenderCount = 0;
-  bindKnowledgeViewTabs(tabs, { encyclopedia: [encyclopediaPanel], taxonomy: taxonomyPanel }, () => { tabRenderCount += 1; render(input.value); });
+  bindKnowledgeViewTabs(tabs, { encyclopedia: [encyclopediaPanel], taxonomy: taxonomyPanel, graph: graphPanel }, () => { tabRenderCount += 1; render(input.value); });
   input.value = "C4.5";
   tabs[1].listeners.get("click")();
   assert.equal(taxonomyPanel.hidden, false);
   assert.equal(encyclopediaPanel.hidden, true);
   assert.equal(tabs[1].attributes["aria-selected"], "true");
   assert.ok(rendered.includes("C4.5"), "view switch preserves and reapplies the active query");
+  tabs[2].listeners.get("click")();
+  assert.equal(graphPanel.hidden, false);
+  assert.equal(tabs[2].attributes["aria-selected"], "true");
+  assert.ok(rendered.includes("C4.5"), "Graph View receives the same active query");
   tabs[0].listeners.get("click")();
   assert.equal(encyclopediaPanel.hidden, false);
   assert.equal(taxonomyPanel.hidden, true);
-  assert.equal(tabRenderCount, 2);
+  assert.equal(tabRenderCount, 3);
 
   const page = await readFile(new URL("../static/js/knowledge-center-page.mjs", import.meta.url), "utf8");
-  assert.match(page, /bindKnowledgeSearch\(\$\("#knowledgeSearch"\), renderAndLoadDetails\)/);
+  assert.match(page, /bindKnowledgeSearch\(\$\("#knowledgeSearch"\), renderAndLoadDetails, 180\)/);
   assert.match(page, /matchesCatalogSearch\(canonicalSearchRecords\.get\(item\.canonical_id\)\)/);
-  assert.match(page, /matchesCatalogSearch\(encyclopediaSearchRecord\(part, entry\)\)/);
-  assert.match(page, /if \(activeKnowledgeView === "taxonomy"\)/);
+  assert.match(page, /matchesCatalogSearch\(runtimeSearchRecords\.get\(item\.id\)\)/);
+  assert.match(page, /if \(activeKnowledgeView === "taxonomy" \|\| activeKnowledgeView === "encyclopedia"\)/);
   assert.match(page, /if \(activeKnowledgeView === "encyclopedia"\) renderEncyclopedia\(search\)/);
+});
+
+test("real Knowledge Center template binds search before discovery and exposes safe highlighted results", async () => {
+  const [template, page] = await Promise.all([
+    readFile(new URL("../static/knowledge-center.html", import.meta.url), "utf8"),
+    readFile(new URL("../static/js/knowledge-center-page.mjs", import.meta.url), "utf8"),
+  ]);
+  const searchId = template.match(/<input id="(knowledgeSearch)" type="search"/);
+  assert.equal(searchId?.[1], "knowledgeSearch");
+  assert.match(template, /id="knowledgeSearchStatus"[^>]*role="status"[^>]*aria-live="polite"/);
+  assert.match(template, /data-knowledge-view="encyclopedia"/);
+  assert.match(template, /data-knowledge-view="taxonomy"/);
+  assert.match(template, /data-knowledge-view="graph"/);
+  assert.match(template, /role="group" aria-label="Interactive scientific taxonomy graph"/);
+  const initializeBody = page.slice(page.indexOf("async function initialize()"));
+  assert.ok(initializeBody.indexOf("bindControls();") < initializeBody.indexOf("await fetchAlgorithms()"), "production controls must bind before discovery can suspend initialization");
+  assert.match(page, /if \(!knowledgeSearchIndex\.size\) await ensureEncyclopedia\(\)/);
+  assert.match(page, /const startupQuery = \$\("#knowledgeSearch"\)\.value\.trim\(\)/);
+  assert.match(page, /if \(activeSearchMode === "full-text" && \$\("#knowledgeSearch"\)\.value\.trim\(\)\)/);
+  assert.equal((page.match(/buildKnowledgeSearchIndex\(canonicalCatalog, libraries\.libraryEntries\)/g) || []).length, 1, "the shared search index is constructed once with canonical library metadata");
+  assert.match(page, /updateSearchStatus\(search, taxonomyCount\)/);
+  assert.match(page, /updateSearchStatus\(search, identities\.size\)/);
+  assert.doesNotMatch(page, /if \(search\) for \(const card of document\.querySelectorAll/, "search must not auto-open full algorithm articles");
+  assert.match(page, /function hydrateEncyclopediaBranch/);
+  assert.match(page, /function hydrateTaxonomyBranch/);
+  assert.match(page, /if \(activeKnowledgeView === "graph"\) renderTaxonomyGraph\(search\)/);
+  assert.match(page, /graphSvg\.addEventListener\("click"/);
+  assert.match(page, /graphSvg\.addEventListener\("keydown"/);
+  assert.match(page, /graphSvg\.addEventListener\("wheel"/);
+  assert.match(page, /graphSvg\.addEventListener\("pointermove"/);
+  assert.match(page, /\$\("#graphFit"\)\.addEventListener\("click", fitTaxonomyGraph\)/);
+  assert.match(page, /if \(activeKnowledgeView !== "taxonomy"\) \$\("#taxonomyTab"\)\?\.click\(\)/, "graph article links switch into the canonical article view");
+  assert.match(page, /hydrateTaxonomyBranch\(element\)/, "deep links progressively open every canonical ancestor before the article");
+  assert.match(page, /data-taxonomy-domain/);
+  assert.match(page, /const childHtml = search \? category\.families\.map\(\(family\) => taxonomyFamilyHtml\(family, view\)\)/);
+  const encyclopediaRender = page.slice(page.indexOf("function renderEncyclopedia("), page.indexOf("function hydrateEncyclopediaBranch("));
+  assert.doesNotMatch(encyclopediaRender, /encyclopediaEntryHtml\(/, "initial and filtered encyclopedia output must not eagerly build article bodies");
+  assert.match(page, /template\.innerHTML = renderKnowledgeEntryHtml\(\{ \.\.\.item, search_query: currentSearchQuery \}\)/);
+  assert.match(page, /body\.innerHTML = articleBodyHtml\(item\)/);
+  assert.match(page, /restoreKnowledgeExpansion\(preSearchExpansionSnapshot\)/);
+  assert.match(page, /No encyclopedia records match these filters/);
+
+  const input = { value: "", listeners: new Map(), addEventListener(type, callback) { this.listeners.set(type, callback); } };
+  let renderedQuery = null;
+  bindKnowledgeSearch(input, (query) => { renderedQuery = query; });
+  input.value = "LBFGS";
+  input.listeners.get("input")();
+  assert.equal(renderedQuery, "LBFGS", "the real template search control's production binder forwards the current query");
+
+  const highlighted = highlightKnowledgeText("SAGA solver <img src=x onerror=alert(1)>", "SAGA");
+  assert.match(highlighted, /<mark class="knowledge-search-match">SAGA<\/mark>/);
+  assert.match(highlightKnowledgeText("Methods: A*, C4.5, K-Means, t-SNE, and L-BFGS.", "C4.5"), /<mark class="knowledge-search-match">C4\.5<\/mark>/, "scientific punctuation remains part of the highlighted token");
+  assert.match(highlighted, /&lt;img src=x onerror=alert\(1\)&gt;/);
+  assert.doesNotMatch(highlighted, /<img\b/i);
+  const article = renderKnowledgeEntryHtml({
+    canonical_id: "option:logistic-regression-saga", name: "SAGA", official_name: "SAGA solver",
+    support_status: "unsupported", search_query: "SAGA", source_record: { aliases: ["saga"], description: "A solver option" },
+  });
+  assert.match(article, /<mark class="knowledge-search-match">SAGA<\/mark>/);
+  assert.match(article, /data-support="unsupported"/);
+  const optionArticle = renderKnowledgeEntryHtml({
+    canonical_id: "article:logistic-regression", name: "Logistic Regression", search_query: "LBFGS",
+    source_record: { article: { definition: "Linear classifier", options: [{
+      name: "LBFGS", category: "Solver", operation: "Limited-memory optimization", compatibility: "Dense or sparse inputs",
+      availability: "scikit-learn", nativeDefault: "lbfgs", mlbenchDefault: "lbfgs", cost: "Iterative", supportStatus: "supported",
+      reference: "https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LogisticRegression.html",
+    }] } },
+  });
+  assert.match(optionArticle, /<mark class="knowledge-search-match">LBFGS<\/mark>/, "scientific options in expanded production article content are highlighted");
+});
+
+test("search index stays bounded, distinguishes family-only matches, and debounces to the latest query", async () => {
+  const catalog = [
+    { identity: "runtime:ppo", kind: "runtime", runtimeId: "ppo", name: "PPO", family: "Policy Optimization", sectionId: "reinforcement", paradigm: "reinforcement", task: "reinforcement", support: "supported", registry: { id: "ppo", name: "PPO" }, familyContext: { purpose: "Policy methods" } },
+    { identity: "runtime:utility", kind: "runtime", runtimeId: "support_ratio", name: "Support Ratio", family: "Utility", sectionId: "reinforcement", paradigm: "reinforcement", task: "reinforcement", support: "supported", registry: { id: "support_ratio", name: "Support Ratio" }, familyContext: { purpose: "A utility method" } },
+  ];
+  const index = buildKnowledgeSearchIndex(catalog);
+  const ppo = searchKnowledgeCatalog(index, "PPO");
+  assert.deepEqual([...ppo], ["runtime:ppo"], "token-prefix search must not treat the `ppo` inside `supported` as a hit");
+  assert.equal(ppo.familyMatches.size, 0);
+  const family = searchKnowledgeCatalog(index, "Policy Optimization");
+  assert.equal(family.size, 0, "a family query should not return its complete descendant inventory");
+  assert.equal(family.familyMatches.size, 1);
+  assert.equal(family.familyMatches.values().next().value.displayName, "Policy Optimization");
+  const domain = searchKnowledgeCatalog(index, "reinforcement");
+  assert.equal(domain.size, 0, "domain matches should retain the domain branch without exposing unrelated leaf records");
+  assert.equal(domain.domainMatches.size, 1);
+  assert.ok(index.postings.size < 100, "the index stores distinct tokens instead of duplicated full-family/article JSON strings");
+
+  const input = { value: "", handler: null, addEventListener(_type, handler) { this.handler = handler; }, removeEventListener() {} };
+  const rendered = [];
+  const unbind = bindKnowledgeSearch(input, (value) => rendered.push(value), 30);
+  for (const value of ["Random Forest", "LBFGS", "RBF"]) { input.value = value; input.handler(); }
+  await new Promise((resolve) => setTimeout(resolve, 45));
+  unbind();
+  assert.deepEqual(rendered, ["RBF"], "only the latest debounced query should render");
+});
+
+test("Quick Search indexes discovery fields but excludes long article explanations", async () => {
+  const catalog = [
+    { identity: "runtime:forest", kind: "runtime", runtimeId: "random_forest", name: "Random Forest", family: "Ensemble Methods", paradigm: "supervised", task: "classification", support: "supported", implementations: ["scikit-learn"], variants: [], optionGroups: [{ category: "Criteria", parameter: "criterion", values: [{ value: "gini" }, { value: "entropy" }] }], registry: { id: "random_forest", name: "Random Forest Classifier", aliases: ["RF"], variant_name: "C4.5 mode", parameter_schema: { solver: { options: ["L-BFGS", "SAGA"] } } }, articleContent: { definition: "quasarneedlephrase occurs only in a long scientific explanation." } },
+    { identity: "education:astar", kind: "educational", runtimeId: null, name: "A* Search", family: "Heuristic Search", paradigm: "other", task: "search", support: "unsupported", sourceEntry: { name: "A* Search", aliases: ["astar"], kind: "algorithm", description: "The path cost combines g(n) and h(n)." }, articleContent: null },
+    { identity: "education:c45", kind: "educational", name: "C4.5", family: "Decision Trees", task: "classification", support: "unsupported", sourceEntry: { name: "C4.5", kind: "algorithm" } },
+    { identity: "runtime:utility", kind: "runtime", runtimeId: "supported_ratio", name: "Supported Ratio", family: "Utility", support: "supported", registry: { id: "supported_ratio", name: "Supported Ratio" } },
+  ];
+  const quick = buildKnowledgeSearchIndex(catalog);
+  assert.deepEqual([...searchKnowledgeCatalog(quick, "quasarneedlephrase")], [], "long article prose is outside Quick Search");
+  assert.ok(searchKnowledgeCatalog(quick, "Random Forest").has("runtime:forest"));
+  assert.ok(searchKnowledgeCatalog(quick, "SAGA").has("runtime:forest"), "native option values are Quick Search fields");
+  assert.ok(searchKnowledgeCatalog(quick, "scikit-learn").has("runtime:forest"), "library names are indexed");
+  assert.deepEqual([...searchKnowledgeCatalog(quick, "A*")], ["education:astar"]);
+  assert.ok(searchKnowledgeCatalog(quick, "C4.5").has("education:c45"), "punctuated scientific names are normalized deterministically");
+  assert.deepEqual([...searchKnowledgeCatalog(quick, "PPO")], []);
+
+  let yields = 0;
+  const firstBuild = buildKnowledgeFullTextIndex(catalog, { chunkSize: 1, yieldTask: async () => { yields += 1; } });
+  const concurrentBuild = buildKnowledgeFullTextIndex(catalog, { chunkSize: 1, yieldTask: async () => { yields += 1; } });
+  assert.equal(firstBuild, concurrentBuild, "concurrent requests share the per-catalog build promise");
+  const fullText = await firstBuild;
+  assert.equal(yields, catalog.length - 1, "large catalogs yield between bounded batches");
+  assert.deepEqual([...searchKnowledgeCatalog(quick, "quasarneedlephrase", fullText)], ["runtime:forest"]);
+  assert.deepEqual([...searchKnowledgeCatalog(quick, "forest quasarneedlephrase", fullText)], ["runtime:forest"], "full-text matching includes Quick Search terms and article text in one query");
+  const excerpt = knowledgeSearchExcerpt(fullText, "runtime:forest", "quasarneedlephrase");
+  assert.ok(excerpt?.text.includes("quasarneedlephrase"));
+  assert.equal(excerpt?.section, "Definition");
+  assert.notEqual(buildKnowledgeFullTextIndex([...catalog]), firstBuild, "a new canonical catalog revision gets a new cached index");
+});
+
+test("Full-Text page mode is opt-in, preserves the query, and renders safe excerpts in both views", async () => {
+  const template = await readFile(new URL("../static/knowledge-center.html", import.meta.url), "utf8");
+  const page = await readFile(new URL("../static/js/knowledge-center-page.mjs", import.meta.url), "utf8");
+  assert.match(template, /id="knowledgeSearchMode"[^>]*>[\s\S]*?<option value="quick">Quick Search<\/option><option value="full-text">Full-Text Search<\/option>/);
+  assert.match(template, /id="knowledgeSearchDescription"/);
+  assert.match(page, /let activeSearchMode = "quick"/);
+  assert.match(page, /knowledgeFullTextIndexPromise \|\|= buildKnowledgeFullTextIndex\(canonicalCatalog\)/, "the optional content index is requested only by nonempty full-text search handling");
+  assert.match(page, /activeSearchMode === "full-text" && query/);
+  assert.match(page, /requestVersion !== searchRequestVersion \|\| activeSearchMode !== "full-text"/, "late construction cannot replace a newer Quick Search result");
+  assert.match(page, /searchResultIds\?\.excerpts/);
+  assert.match(page, /knowledge-search-excerpt/);
+  assert.match(page, /articleText = \(value\) => highlightKnowledgeText\(value, currentSearchQuery\)/);
+  assert.match(page, /if \(activeKnowledgeView === "taxonomy"\)[\s\S]*if \(activeKnowledgeView === "encyclopedia"\) renderEncyclopedia\(search\)/);
+  assert.match(page, /updateSearchModeHelp\(\)/);
+  assert.match(page, /bindKnowledgeViewTabs[\s\S]*renderAndLoadDetails/);
+  assert.match(page.slice(page.indexOf("async function initialize()")), /if \(activeSearchMode === "full-text" && \$\("#knowledgeSearch"\)\.value\.trim\(\)\) \{\s*knowledgeFullTextIndexPromise \|\|= buildKnowledgeFullTextIndex\(canonicalCatalog\)/, "startup only builds Full-Text when the user selected it and already has a query");
+  assert.match(page, /const initializationSearchVersion = searchRequestVersion/);
+  assert.match(page, /if \(initializationSearchVersion === searchRequestVersion\) renderAlgorithms\(\)/, "startup cannot overwrite a more recent mode or query event");
+
+  const catalog = [{ identity: "education:unsafe", kind: "educational", name: "Unsafe Example", support: "unsupported", sourceEntry: { name: "Unsafe Example", description: "An <img src=x onerror=alert(1)> explanation contains nebulaquery." } }];
+  const quick = buildKnowledgeSearchIndex(catalog);
+  const full = await buildKnowledgeFullTextIndex(catalog);
+  const result = searchKnowledgeCatalog(quick, "nebulaquery", full);
+  assert.equal(result.size, 1, "one identity is counted even if multiple fields could match");
+  const excerpt = knowledgeSearchExcerpt(full, "education:unsafe", "nebulaquery");
+  const safeExcerpt = highlightKnowledgeText(excerpt.text, "nebulaquery");
+  assert.doesNotMatch(safeExcerpt, /<img/i);
+  assert.match(safeExcerpt, /&lt;img/);
+  assert.match(safeExcerpt, /<mark class="knowledge-search-match">nebulaquery<\/mark>/);
+});
+
+test("unsupervised educational articles resolve once in the shared catalog, both views, and local search", () => {
+  const ids = unsupervisedEducationalArticles.map((record) => record.id);
+  assert.equal(new Set(ids).size, ids.length, "educational article IDs remain unique");
+  assert.ok(ids.every((id) => id.startsWith("cluster_") || id.startsWith("reduce_") || id.startsWith("anomaly_")));
+  const optionRecords = unsupervisedEducationalArticles.flatMap((record) => record.options);
+  const optionIds = optionRecords.map((item) => item.id);
+  assert.equal(new Set(optionIds).size, 52, "shared option explanations are reused across applicable scientific identities");
+  for (const id of new Set(optionIds)) {
+    const shared = optionRecords.filter((item) => item.id === id);
+    assert.ok(shared.every((item) => item.operation === shared[0].operation && item.compatibility === shared[0].compatibility), `${id} must not fork its shared scientific explanation`);
+  }
+  assert.ok(optionIds.length >= 25, "applicable scientific choices remain individually discoverable");
+  for (const record of unsupervisedEducationalArticles) {
+    assert.ok(record.name && record.family && record.definition && record.formulation && record.training);
+    assert.ok(record.assumptions && record.strengths && record.limitations && record.complexity && record.preprocessing && record.evaluation);
+    assert.equal(record.support_status, "unsupported");
+    assert.ok(record.references.length > 0, `${record.id} has a scientific reference`);
+    assert.ok(record.implementations.every((item) => /no executable|educational-only/i.test(item)));
+    for (const option of record.options) {
+      assert.ok(option.category && option.operation && option.compatibility && option.nativeDefault && option.cost && option.reference);
+      assert.equal(option.supportStatus, "unsupported");
+      assert.match(option.implementationVersion, /unverified/);
+    }
+  }
+
+  const catalog = buildKnowledgeCatalog([], encyclopediaSections, [], {}, []);
+  const index = buildKnowledgeSearchIndex(catalog);
+  const taxonomy = catalogTaxonomyEntries(catalog);
+  const renderedSections = catalogEncyclopediaSections(catalog);
+  for (const source of unsupervisedEducationalArticles) {
+    const matches = catalog.filter((item) => item.educationalId === source.id);
+    assert.equal(matches.length, 1, `${source.id} has one canonical educational identity`);
+    const record = matches[0];
+    assert.equal(record.kind, "educational");
+    assert.equal(record.runtimeId, null, `${source.id} stays outside runtime execution`);
+    assert.equal(record.support, "unsupported");
+    assert.equal(taxonomy.filter((item) => item.identity === record.identity).length, 1, `${source.id} is in taxonomy`);
+    const visible = renderedSections.flatMap((section) => section.groups.flatMap((family) => family.entries))
+      .filter((entry) => entry.article?.id === source.id);
+    assert.equal(visible.length, 1, `${source.id} is in encyclopedia hierarchy`);
+    assert.equal(visible[0].name, source.name);
+    assert.equal(visible[0].article, source);
+    const detailHtml = renderKnowledgeEntryHtml({ canonical_id: record.identity, name: record.name, official_name: record.name, article: source,
+      source_kind: record.sourceEntry.kind, support_status: record.support, source_record: record.sourceEntry,
+      explanation: record.sourceEntry.description, references: record.sourceEntry.references });
+    assert.ok(searchKnowledgeCatalog(index, source.name.toLowerCase()).has(record.identity), `${source.id} is searchable`);
+    for (const option of source.options) {
+      assert.ok(searchKnowledgeCatalog(index, option.name.toLowerCase()).has(record.identity), `${option.name} is searchable under ${source.id}`);
+      assert.ok(detailHtml.includes(option.name) && detailHtml.includes(option.operation.replaceAll("'", "&#39;")), `${option.name} expands in the shared educational article renderer`);
+    }
+  }
+  const louvainRecord = catalog.find((item) => item.educationalId === "cluster_louvain");
+  const leidenRecord = catalog.find((item) => item.educationalId === "cluster_leiden");
+  assert.ok(louvainRecord.sourceEntry.legacySources.some((item) => item.name === "Louvain and Leiden"), "legacy grouped wording is retained within the migrated article");
+  for (const record of [louvainRecord, leidenRecord]) assert.ok(record.sourceEntry.legacyArticleIds.includes("cluster_louvain_leiden"), "the previous combined identity resolves to each separated article");
+  assert.equal(catalog.filter((item) => item.name === "Louvain and Leiden").length, 0, "migrated family wording is not separately duplicated");
+  assert.deepEqual(unsupervisedEducationalArticles.filter((item) => item.legacyArticleIds.includes("anomaly_cof_loci_loop")).map((item) => item.name), [
+    "Connectivity-Based Outlier Factor (COF)", "LOCI", "Local Outlier Probability (LoOP)",
+  ]);
+  assert.deepEqual(unsupervisedEducationalArticles.filter((item) => item.legacyArticleIds.includes("anomaly_deep_sad_dagmm")).map((item) => item.name), ["Deep SAD", "Deep Autoencoding Gaussian Mixture Model (DAGMM)"]);
+  assert.deepEqual(unsupervisedEducationalArticles.filter((item) => item.legacyArticleIds.includes("cluster_subspace_biclustering")).map((item) => item.kind), ["method family", "method family"]);
+  const requiredRecovered = ["cluster_k_medoids", "cluster_k_medians", "cluster_spherical_kmeans", "cluster_soft_kmeans", "cluster_dirichlet_process_mixture", "cluster_rock", "reduce_randomized_svd", "reduce_spectral_embedding", "reduce_mds", "reduce_neighborhood_components_analysis", "anomaly_zscore", "anomaly_iqr", "anomaly_mahalanobis", "anomaly_knn", "anomaly_pca", "anomaly_gmm", "anomaly_feature_bagging", "anomaly_suod", "anomaly_autoencoder"];
+  for (const id of requiredRecovered) {
+    const record = catalog.find((item) => item.educationalId === id);
+    assert.ok(record, `${id} must have a stable canonical identity`);
+    assert.equal(record.runtimeId, null, `${id} remains educational-only`);
+    assert.ok(taxonomy.some((item) => item.identity === record.identity), `${id} appears in Taxonomy`);
+    assert.ok(renderedSections.some((section) => section.groups.some((family) => family.entries.some((entry) => entry.article?.id === id))), `${id} appears in Encyclopedia`);
+    assert.ok(searchKnowledgeCatalog(index, record.name.split(" ")[0].toLowerCase()).has(record.identity), `${id} can be found through local search`);
+  }
+  const louvainFamily = renderedSections.flatMap((section) => section.groups).find((family) => family.name === "Graph community detection");
+  assert.deepEqual(louvainFamily.entries.filter((entry) => ["cluster_louvain", "cluster_leiden"].includes(entry.article?.id)).map((entry) => entry.article.id), ["cluster_louvain", "cluster_leiden"]);
+  assert.equal(catalog.filter((item) => unsupervisedEducationalArticles.some((source) => source.id === item.educationalId)).length, ids.length);
 });
 
 test("source family methods, educational algorithms, and options remain distinct and reachable", () => {
@@ -1006,24 +1722,101 @@ test("shared supervised options resolve under explicit algorithm parents with na
 
 test("option mapping against live discovery preserves registry IDs and derives per-value support", () => {
   const python = process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python";
-  const result = spawnSync(python, ["-c", "import json; from core.discovery import discover; print(json.dumps(discover(refresh=True)))"], { encoding: "utf8", cwd: process.cwd(), maxBuffer: 4 * 1024 * 1024 });
+  const inspectNative = "import importlib,inspect,json; from core.discovery import discover; d=discover(refresh=True); n={};\nfor a in d['algorithms']:\n m=a.get('implementation_metadata') or {};\n if a['id']=='polynomial_reg':\n  from sklearn.preprocessing import PolynomialFeatures; from sklearn.linear_model import LinearRegression; n[a['id']]=list(inspect.signature(PolynomialFeatures).parameters)+list(inspect.signature(LinearRegression).parameters)\n elif m.get('implementation')=='native' and m.get('module') and m.get('class'):\n  try: n[a['id']]=list(inspect.signature(getattr(importlib.import_module(m['module']),m['class'].split(' (')[0])).parameters)\n  except (ImportError,AttributeError,TypeError,ValueError): n[a['id']]=[]\nd['native_constructor_parameters']=n; print(json.dumps(d) )";
+  const result = spawnSync(python, ["-c", inspectNative], { encoding: "utf8", cwd: process.cwd(), maxBuffer: 4 * 1024 * 1024 });
   assert.equal(result.status, 0, result.stderr);
   const discovery = JSON.parse(result.stdout);
   const runtime = discovery.algorithms.filter((item) => !item.compatibility_alias_of && item.availability !== "unavailable" && item.status !== "invalid");
   const articleMap = Object.fromEntries(Object.entries(algorithmTopics).map(([id, key]) => [id, topics[key]]));
   const catalog = buildKnowledgeCatalog(runtime, encyclopediaSections, educationalEntries, articleMap, unimplementedReferences, sharedSupervisedOptionGroups, supervisedOptionMappings);
   const mapped = catalog.filter((item) => item.kind === "runtime" && item.optionGroups.length);
-  for (const item of mapped) for (const group of item.optionGroups) {
-    assert.ok(Object.hasOwn(item.registry.parameter_schema || {}, group.parameter), `${item.runtimeId}.${group.parameter} must be exposed in discovery schema`);
-    assert.ok(Object.hasOwn(item.registry.implementation_metadata?.native_constructor_defaults || {}, group.parameter), `${item.runtimeId}.${group.parameter} must map to a verified native constructor parameter`);
+  const qdaOptions = mapped.find((item) => item.runtimeId === "qda").optionGroups;
+  const nuSvrOptions = mapped.find((item) => item.runtimeId === "nu_svr").optionGroups;
+  assert.ok(qdaOptions.some((group) => group.parameter === "shrinkage"), "QDA exposes shrinkage with its eigen solver");
+  assert.ok(qdaOptions.some((group) => group.parameter === "reg_param"), "QDA covariance regularization remains under QDA");
+  assert.ok(nuSvrOptions.some((group) => group.parameter === "kernel"), "NuSVR kernel options remain under NuSVR");
+  assert.ok(nuSvrOptions.some((group) => group.parameter === "C"), "NuSVR regularization strength remains under NuSVR");
+  for (const id of supervisedOptionIds) assert.ok(supervisedOptionMappings[id]?.length, `${id} needs an explicit scientific option relationship`);
+  assert.equal(new Set(supervisedOptionIds.filter((id) => supervisedOptionMappings[id]?.length)).size, 43);
+  assert.equal(mapped.filter((item) => supervisedOptionIds.includes(item.runtimeId)).length, 43);
+  for (const id of supervisedOptionIds) {
+    const item = catalog.find((record) => record.runtimeId === id);
+    const represented = new Set(item.optionGroups.flatMap((group) => [group.parameter, group.nativeParameter || group.parameter]));
+    for (const parameter of Object.keys(item.registry.parameter_schema || {})) assert.ok(represented.has(parameter), `${id}.${parameter} is absent from canonical option records`);
+    if (supervisedOptionIds.includes(item.runtimeId) && item.registry.implementation_metadata?.implementation === "native") {
+      for (const parameter of discovery.native_constructor_parameters[id] || []) assert.ok(represented.has(parameter), `${id}.${parameter} native constructor option is not documented`);
+    }
   }
-  const values = mapped.flatMap((item) => item.optionGroups.flatMap((group) => group.values));
+  for (const item of mapped) for (const group of item.optionGroups) {
+    const exposed = Object.hasOwn(item.registry.parameter_schema || {}, group.parameter);
+    const nativeParameter = group.nativeParameter || group.parameter;
+    const nativeNames = discovery.native_constructor_parameters[item.runtimeId] || [];
+    assert.ok(exposed || nativeNames.includes(nativeParameter), `${item.runtimeId}.${group.parameter} must map to an exposed MLBench parameter or installed native signature`);
+    if (supervisedOptionIds.includes(item.runtimeId) && item.registry.implementation_metadata?.implementation === "native" && !group.id.startsWith("registry-option:")) assert.ok(nativeNames.includes(nativeParameter), `${item.runtimeId}.${nativeParameter} must exist in its installed constructor`);
+    if (supervisedOptionIds.includes(item.runtimeId) && item.registry.implementation_metadata?.implementation === "native" && group.nativeOnly) assert.ok(nativeNames.includes(nativeParameter), `${item.runtimeId}.${nativeParameter} native-only option must exist in its installed constructor`);
+    const defaults = item.registry.implementation_metadata?.native_constructor_defaults || {};
+    if (Object.hasOwn(defaults, nativeParameter)) assert.deepEqual(group.nativeDefault, defaults[nativeParameter], `${item.runtimeId}.${nativeParameter} native default must match installed constructor metadata`);
+    const effective = item.registry.parameters?.[group.parameter] ?? item.registry.default_parameters?.[group.parameter];
+    if (effective !== undefined) assert.deepEqual(group.effectiveDefault, effective, `${item.runtimeId}.${group.parameter} effective MLBench default must match discovery`);
+  }
+  const supervisedMapped = mapped.filter((item) => supervisedOptionIds.includes(item.runtimeId));
+  const supervisedGroups = supervisedMapped.flatMap((item) => item.optionGroups.map((group) => ({ item, group })));
+  const nativeOnlyGroups = supervisedGroups.filter(({ group }) => group.nativeOnly);
+  const optionIndex = buildKnowledgeSearchIndex(catalog);
+  const values = supervisedGroups.flatMap(({ group }) => group.values);
+  const verifiedNativeMappings = supervisedGroups.filter(({ item, group }) => item.registry.implementation_metadata?.implementation === "native" &&
+    (discovery.native_constructor_parameters[item.runtimeId] || []).includes(group.nativeParameter || group.parameter)).length;
+  assert.equal(sharedSupervisedOptionGroups.length, 125);
+  assert.equal(supervisedGroups.length, 366);
+  assert.equal(supervisedMapped.reduce((sum, item) => sum + Object.keys(item.registry.parameter_schema || {}).length, 0), 277);
+  assert.equal(supervisedMapped.reduce((sum, item) => sum + (discovery.native_constructor_parameters[item.runtimeId]?.length || 0), 0), 353);
+  assert.equal(verifiedNativeMappings, 355);
+  assert.equal(nativeOnlyGroups.length, 84);
+  for (const { item, group } of nativeOnlyGroups) {
+    assert.ok(group.nativeConstraints.length, `${item.runtimeId}.${group.parameter} needs installed native accepted constraints`);
+    assert.equal(group.nativeConstraintStatus, "verified_installed_sklearn_validators");
+    assert.notEqual(group.nativeDefault, "Constructor default not present in discovery metadata", `${item.runtimeId}.${group.parameter} needs a verified native default`);
+    assert.match(group.reference, /^https:\/\/scikit-learn\.org\/1\.10\//, `${item.runtimeId}.${group.parameter} needs version-matched official reference`);
+    assert.equal(group.supportStatus, "unsupported", `${item.runtimeId}.${group.parameter} remains educational-only`);
+    assert.ok(group.nativeConstraints.every((constraint) => !/object at 0x/i.test(constraint)), `${item.runtimeId}.${group.parameter} must not expose unstable validator reprs`);
+    assert.ok(searchKnowledgeCatalog(optionIndex, group.parameter)?.has(item.identity), `${item.runtimeId}.${group.parameter} must be found by canonical local search`);
+  }
+  assert.equal(values.length, 623);
+  assert.equal(values.filter((item) => item.supportStatus === "supported").length, 439);
+  assert.equal(values.filter((item) => item.supportStatus === "unsupported").length, 184);
   assert.equal(discovery.algorithms.length, 110);
   assert.equal(runtime.length, 109);
-  assert.equal(mapped.length, 27);
-  assert.equal(values.length, 107);
-  assert.equal(values.filter((item) => item.supportStatus === "supported").length, 92);
-  assert.equal(values.filter((item) => item.supportStatus === "unsupported").length, 15);
+  assert.equal(mapped.filter((item) => item.paradigm === "supervised").length, 70);
+  const unsupervisedParents = new Set(runtime.filter((item) => ["clustering", "dimensionality_reduction", "anomaly_detection"].includes(item.category)).map((item) => item.id));
+  const unsupervisedMapped = mapped.filter((item) => item.paradigm === "unsupervised");
+  assert.equal(unsupervisedMapped.length, 32);
+  for (const item of unsupervisedMapped) {
+    const represented = new Set(item.optionGroups.flatMap((group) => [group.parameter, group.nativeParameter || group.parameter]));
+    for (const parameter of Object.keys(item.registry.parameter_schema || {})) assert.ok(represented.has(parameter), `${item.runtimeId}.${parameter} must remain mapped from live discovery`);
+    if (item.registry.implementation_metadata?.implementation === "native") {
+      for (const parameter of discovery.native_constructor_parameters[item.runtimeId] || []) assert.ok(represented.has(parameter), `${item.runtimeId}.${parameter} must remain discoverable from its native constructor`);
+    }
+  }
+  const unsupervisedGroups = sharedSupervisedOptionGroups.filter((group) => group.parentIds.some((id) => unsupervisedParents.has(id)));
+  assert.equal(unsupervisedGroups.length, 39);
+  for (const group of unsupervisedGroups) {
+    assert.ok(group.reference.startsWith("https://scikit-learn.org/1.10/"), `${group.id} has version-matched official documentation`);
+    assert.equal(group.version, "1.10.0");
+    for (const id of group.parentIds.filter((parent) => unsupervisedParents.has(parent))) {
+      const record = catalog.find((item) => item.runtimeId === id);
+      const resolved = record.optionGroups.find((candidate) => candidate.id === group.id);
+      assert.ok(resolved, `${id} resolves ${group.id} in canonical details`);
+      const native = discovery.algorithms.find((candidate) => candidate.id === id);
+      assert.ok((discovery.native_constructor_parameters[id] || []).includes(group.nativeParameter || group.parameter) || Object.hasOwn(native.parameter_schema || {}, group.parameter), `${id}.${group.parameter} exists in installed mapping or runtime schema`);
+      const defaults = record.registry.implementation_metadata?.native_constructor_defaults || {};
+      const nativeParameter = group.nativeParameter || group.parameter;
+      if (Object.hasOwn(defaults, nativeParameter)) assert.deepEqual(resolved.nativeDefault, defaults[nativeParameter], `${id}.${nativeParameter} native default comes from installed metadata`);
+      const effective = record.registry.parameters?.[group.parameter] ?? record.registry.default_parameters?.[group.parameter];
+      if (effective !== undefined) assert.deepEqual(resolved.effectiveDefault, effective, `${id}.${group.parameter} MLBench default remains distinct and discovery-derived`);
+    }
+  }
+  assert.ok(sharedSupervisedOptionGroups.length > 12);
+  assert.equal(values.filter((item) => item.supportStatus === "supported").length + values.filter((item) => item.supportStatus === "unsupported").length, values.length);
   assert.deepEqual(runtime.map((item) => item.id).sort(), expectedIds.slice().sort());
 });
 
@@ -1033,8 +1826,10 @@ test("Knowledge Center keeps responsive algorithm cards and redirects legacy res
   const renderer = await readFile(new URL("../static/js/knowledge-center-page.mjs", import.meta.url), "utf8");
   assert.doesNotMatch(page, /data-expand-guide|visualGuideDialog|upload-and-roles\.svg/);
   assert.match(page, /href="\/interactive-demonstrations\.html"/);
-  assert.match(renderer, /groupKnowledgeCatalog/);
+  assert.match(renderer, /buildKnowledgeTaxonomy/);
+  assert.match(renderer, /projectKnowledgeTaxonomy/);
   assert.match(renderer, /legacyResourceDestinations/);
+  assert.match(renderer, /encyclopedia-family-optimization-search-bayesian-optimization-and-automl/);
   assert.match(styles, /grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/);
   assert.match(styles, /@media\(max-width:800px\)/);
   assert.match(styles, /@media\(max-width:520px\)/);

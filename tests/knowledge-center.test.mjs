@@ -9,7 +9,8 @@ import {
   groupKnowledgeCatalog, algorithmSupportStatus, parameterOptionStatus, parameterOptionDescription, unimplementedReferences,
   educationalEntries, knowledgeCoverageCounts, categoryCoverage, matchesSupportFilter, knowledgeSupportStatuses,
 } from "../static/js/knowledge-content.mjs";
-import { buildKnowledgeCatalog, knowledgeCatalogCounts } from "../static/js/knowledge-catalog.mjs";
+import { buildKnowledgeCatalog, catalogEncyclopediaSections, knowledgeCatalogCounts } from "../static/js/knowledge-catalog.mjs";
+import { sharedSupervisedOptionGroups, supervisedOptionMappings } from "../static/js/supervised-options.mjs";
 import { encyclopediaSections, encyclopediaCounts, learningPaths, comparisonGuides, matchesEncyclopediaType, encyclopediaSearchText } from "../static/js/knowledge-encyclopedia.mjs";
 import { supervisedEducationalArticles } from "../static/js/supervised-encyclopedia.mjs";
 import { libraryEntries } from "../static/js/knowledge-libraries.mjs";
@@ -350,15 +351,11 @@ test("Phase 16 encyclopedia UI has local category/library/type filters and respo
   assert.match(css, /\[data-theme="light"\].*encyclopedia/);
   assert.match(css, /overflow-x:auto/);
   assert.match(renderer, /How to use in MLBench/);
-  assert.match(renderer, /classificationArticleTopics\[item\.id\]/);
-  assert.match(renderer, /regressionArticleTopics\[item\.id\]/);
-  assert.match(renderer, /clusteringArticleTopics\[item\.id\]/);
-  assert.match(renderer, /dimensionalityReductionArticleTopics\[item\.id\]/);
-  assert.match(renderer, /anomalyDetectionArticleTopics\[item\.id\]/);
-  assert.match(renderer, /semiSupervisedArticleTopics\[item\.id\]/);
+  assert.match(renderer, /const topic = canonical\?\.articleContent/);
+  assert.match(renderer, /buildKnowledgeCatalog\(state\.catalog, allSections, educationalEntries, runtimeArticles, unimplementedReferences, sharedSupervisedOptionGroups, supervisedOptionMappings\)/);
   assert.match(renderer, /Scientific family:/);
   assert.match(renderer, /topic\.scientificFamily/);
-  assert.match(renderer, /classificationWorkedExamples\[topicKey\]/);
+  assert.match(renderer, /workedExample: topics\[topicId\]\.workedExample \|\| classificationWorkedExamples\[topicId\]/);
   assert.match(renderer, /Scientific hierarchy/);
   assert.match(renderer, /import\("\.\/knowledge-encyclopedia\.mjs"\)/);
   assert.doesNotMatch(renderer, /from "\.\/knowledge-encyclopedia\.mjs"/);
@@ -720,9 +717,11 @@ test("Knowledge Center status filter and registry-derived variant/parameter indi
   for (const status of ["all", "supported", "partially_supported", "restricted", "unsupported", "deprecated", "unavailable_in_version", "not_applicable"]) assert.match(page, new RegExp(`value="${status}"`));
   assert.match(renderer, /matchesSupportFilter/);
   assert.match(renderer, /parameterOptionStatus/);
-  assert.match(renderer, /canonicalCatalog\.filter\(\(record\) => record\.kind === "educational"\)/);
+  assert.match(renderer, /canonicalCatalog\.filter\(\(record\) => \["educational", "option"\]\.includes\(record\.kind\)\)/);
   assert.match(renderer, /knowledgeCatalogCounts\(canonicalCatalog/);
-  assert.match(renderer, /buildKnowledgeCatalog\(state.catalog, encyclopediaSections\)/);
+  assert.match(renderer, /buildKnowledgeCatalog\(state.catalog, allSections, educationalEntries, runtimeArticles, unimplementedReferences, sharedSupervisedOptionGroups, supervisedOptionMappings\)/);
+  assert.match(renderer, /catalogEncyclopediaSections\(canonicalCatalog\)/);
+  assert.match(renderer, /catalogEncyclopediaSections\(canonicalCatalog\)/);
   assert.match(renderer, /groupKnowledgeCatalog\(filteredCanonical/);
   assert.match(renderer, /educational-entry/);
   assert.match(renderer, /#algorithm\//);
@@ -752,10 +751,12 @@ test("canonical catalog maps every runtime ID and excludes aliases while retaini
 
 test("canonical catalog resolves the live selectable registry exactly once and preserves independent articles", () => {
   const registry = expectedIds.map((id) => ({ id, name: id, category: "classification" }));
-  const catalog = buildKnowledgeCatalog(registry, encyclopediaSections);
+  const articleMap = Object.fromEntries(expectedIds.map((id) => [id, { title: id }]));
+  const catalog = buildKnowledgeCatalog(registry, encyclopediaSections, [], articleMap);
   const runtimes = catalog.filter((item) => item.kind === "runtime");
   assert.equal(runtimes.length, expectedIds.length);
   assert.deepEqual(runtimes.map((item) => item.runtimeId).sort(), [...expectedIds].sort());
+  assert.ok(runtimes.every((item) => item.articleContent?.title === item.runtimeId));
   assert.equal(new Set(catalog.map((item) => item.identity)).size, catalog.length);
   assert.ok(catalog.some((item) => item.kind === "educational"));
   const educationalArticleIds = new Set(catalog.filter((item) => item.kind === "educational").map((item) => item.educationalId));
@@ -770,6 +771,85 @@ test("scientific option tables stay inside their article and preserve normal wor
   assert.match(styles, /\.supervised-option-table th:first-child\{[^}]*word-break:normal/);
   assert.match(styles, /\.encyclopedia-entry-grid\{grid-template-columns:minmax\(0,1fr\)/);
   assert.match(styles, /@media\(max-width:600px\)/);
+});
+
+test("all knowledge sources enter the canonical catalog and the A–S renderer derives from it", () => {
+  const registry = expectedIds.map((id) => ({ id, name: id, category: "classification" }));
+  const catalog = buildKnowledgeCatalog(registry, encyclopediaSections, educationalEntries, {}, unimplementedReferences);
+  const stableIds = new Set(catalog.map((record) => record.identity));
+  for (const entry of educationalEntries) {
+    if (entry.registry_id) assert.ok(catalog.find((record) => record.runtimeId === entry.registry_id)?.crossReferences?.includes(entry));
+    else assert.ok(catalog.some((record) => record.sourceEntry === entry));
+  }
+  for (const reference of unimplementedReferences) assert.ok(catalog.some((record) => record.sourceEntry?.name === reference.title), `legacy reference missing: ${reference.title}`);
+  for (const item of educationalEntries.filter((entry) => entry.kind === "algorithm" && !entry.registry_id)) {
+    assert.ok(catalog.some((record) => record.sourceEntry === item && record.kind === "educational"), `unsupported educational record missing: ${item.name}`);
+  }
+  const taxonomyAlgorithms = catalog.filter((record) => record.kind === "runtime" || record.kind === "educational");
+  assert.ok(taxonomyAlgorithms.some((record) => record.support === "unsupported"));
+  const renderedSections = catalogEncyclopediaSections(catalog);
+  for (const reference of unimplementedReferences) {
+    const rendered = renderedSections.flatMap((section) => section.groups.flatMap((group) => group.entries)).find((entry) => entry.name === reference.title);
+    assert.ok(rendered, `legacy entry is unreachable from encyclopedia: ${reference.title}`);
+    assert.ok(rendered.references.some((url) => reference.links.includes(url)));
+  }
+  const unsupportedNames = educationalEntries.filter((entry) => entry.kind === "algorithm" && entry.support_status === "unsupported").map((entry) => entry.name);
+  for (const name of unsupportedNames) {
+    assert.ok(catalog.some((record) => record.kind === "educational" && record.name === name));
+    assert.ok(taxonomyAlgorithms.some((record) => record.kind === "educational" && record.name === name));
+  }
+  const options = catalog.filter((record) => record.kind === "option");
+  assert.equal(options.length, educationalEntries.filter((entry) => entry.kind === "option" && !entry.registry_id).length);
+  const view = catalogEncyclopediaSections(catalog);
+  assert.equal(view.length, 19);
+  assert.ok(view.every((section) => section.groups.length > 0));
+  const future = { id: "future_article", name: "Future Method", kind: "algorithm", support_status: "unsupported", article: { id: "future_method_id" } };
+  const extended = encyclopediaSections.map((section) => section.id === "classification" ? {
+    ...section, groups: [...section.groups, { name: "Future Family", purpose: "", math: "", process: "", assumptions: "", complexity: "", strengths: "", limits: "", inputs: "", example: "", related: "", references: [], entries: [future] }],
+  } : section);
+  const withFuture = buildKnowledgeCatalog(registry, extended, educationalEntries);
+  assert.ok(withFuture.some((record) => record.educationalId === "future_method_id"));
+  assert.ok(catalogEncyclopediaSections(withFuture).find((section) => section.id === "classification").groups.some((group) => group.entries.includes(future)));
+});
+
+test("shared supervised options resolve under explicit algorithm parents with native and MLBench defaults separated", () => {
+  const catalog = buildKnowledgeCatalog([
+    { id: "logistic_regression", name: "Logistic Regression", category: "classification", parameter_schema: { solver: { options: ["lbfgs", "saga"] } }, parameters: { solver: "lbfgs" }, implementation_metadata: { library: "scikit-learn", native_constructor_defaults: { solver: "auto" } } },
+    { id: "svm", name: "SVC", category: "classification", parameter_schema: { kernel: { options: ["linear", "rbf"] } }, parameters: { kernel: "rbf" }, implementation_metadata: { library: "scikit-learn", native_constructor_defaults: { kernel: "rbf" } } },
+  ], [], [], {}, [], sharedSupervisedOptionGroups, supervisedOptionMappings);
+  const logistic = catalog.find((record) => record.runtimeId === "logistic_regression");
+  const solvers = logistic.optionGroups.find((group) => group.id === "logistic-solvers");
+  assert.equal(solvers.category, "Solvers");
+  assert.equal(solvers.nativeDefault, "auto");
+  assert.equal(solvers.effectiveDefault, "lbfgs");
+  assert.equal(solvers.values.find((item) => item.value === "lbfgs").supportStatus, "supported");
+  assert.equal(solvers.values.find((item) => item.value === "sag").supportStatus, "unsupported");
+  assert.equal(catalog.find((record) => record.runtimeId === "svm").optionGroups[0].category, "Kernels");
+  assert.equal(sharedSupervisedOptionGroups.every((group) => /^https:\/\/scikit-learn\.org\/1\.10\//.test(group.reference)), true);
+  assert.equal(new Set(sharedSupervisedOptionGroups.map((group) => group.id)).size, sharedSupervisedOptionGroups.length);
+});
+
+test("option mapping against live discovery preserves registry IDs and derives per-value support", () => {
+  const python = process.platform === "win32" ? ".venv/Scripts/python.exe" : ".venv/bin/python";
+  const result = spawnSync(python, ["-c", "import json; from core.discovery import discover; print(json.dumps(discover(refresh=True)))"], { encoding: "utf8", cwd: process.cwd(), maxBuffer: 4 * 1024 * 1024 });
+  assert.equal(result.status, 0, result.stderr);
+  const discovery = JSON.parse(result.stdout);
+  const runtime = discovery.algorithms.filter((item) => !item.compatibility_alias_of && item.availability !== "unavailable" && item.status !== "invalid");
+  const articleMap = Object.fromEntries(Object.entries(algorithmTopics).map(([id, key]) => [id, topics[key]]));
+  const catalog = buildKnowledgeCatalog(runtime, encyclopediaSections, educationalEntries, articleMap, unimplementedReferences, sharedSupervisedOptionGroups, supervisedOptionMappings);
+  const mapped = catalog.filter((item) => item.kind === "runtime" && item.optionGroups.length);
+  for (const item of mapped) for (const group of item.optionGroups) {
+    assert.ok(Object.hasOwn(item.registry.parameter_schema || {}, group.parameter), `${item.runtimeId}.${group.parameter} must be exposed in discovery schema`);
+    assert.ok(Object.hasOwn(item.registry.implementation_metadata?.native_constructor_defaults || {}, group.parameter), `${item.runtimeId}.${group.parameter} must map to a verified native constructor parameter`);
+  }
+  const values = mapped.flatMap((item) => item.optionGroups.flatMap((group) => group.values));
+  assert.equal(discovery.algorithms.length, 110);
+  assert.equal(runtime.length, 109);
+  assert.equal(mapped.length, 27);
+  assert.equal(values.length, 107);
+  assert.equal(values.filter((item) => item.supportStatus === "supported").length, 92);
+  assert.equal(values.filter((item) => item.supportStatus === "unsupported").length, 15);
+  assert.deepEqual(runtime.map((item) => item.id).sort(), expectedIds.slice().sort());
 });
 
 test("Knowledge Center keeps responsive algorithm cards and redirects legacy resource anchors", async () => {

@@ -12,6 +12,22 @@
   --success-color: #22c55e;
   --warning-color: #fbbf24;
   --danger-color: #f87171;
+  --navigation-background: #020617ed;
+  --navigation-foreground: #cbd5e1;
+  --navigation-heading: #f8fafc;
+  --navigation-hover: #172235;
+  --control-background: #020617;
+  --control-foreground: #f8fafc;
+  --control-border: #64748b;
+  --focus-color: #38bdf8;
+  --primary-action-background: #0369a1;
+  --primary-action-foreground: #ffffff;
+  --selected-control-background: #075985;
+  --table-header-background: #111c30;
+  --table-header-foreground: #cbd5e1;
+  --chart-grid-color: #334155;
+  --tooltip-background: #020617;
+  --dialog-backdrop: #020617dd;
   --bg: #0f172a; --card: #1e293b; --deep: #111c30; --text: #f8fafc;
   --muted: #94a3b8; --accent: #38bdf8; --green: #22c55e; --border: #334155;
 }
@@ -29,6 +45,22 @@
   --success-color: #166534;
   --warning-color: #92400e;
   --danger-color: #b91c1c;
+  --navigation-background: #f8fafc;
+  --navigation-foreground: #334155;
+  --navigation-heading: #0f172a;
+  --navigation-hover: #e2e8f0;
+  --control-background: #ffffff;
+  --control-foreground: #0f172a;
+  --control-border: #64748b;
+  --focus-color: #0369a1;
+  --primary-action-background: #0369a1;
+  --primary-action-foreground: #ffffff;
+  --selected-control-background: #075985;
+  --table-header-background: #e2e8f0;
+  --table-header-foreground: #334155;
+  --chart-grid-color: #cbd5e1;
+  --tooltip-background: #ffffff;
+  --dialog-backdrop: #0f172a66;
   --bg: #f1f5f9; --card: #ffffff; --deep: #e2e8f0; --text: #0f172a;
   --muted: #475569; --accent: #0369a1; --green: #166534; --border: #cbd5e1;
 }
@@ -59,10 +91,14 @@
 :root[data-theme="light"] input:not([type="checkbox"]):not([type="radio"]),
 :root[data-theme="light"] select,
 :root[data-theme="light"] textarea,
-:root[data-theme="light"] [contenteditable="true"] { color: var(--text-primary); background-color: var(--surface); border-color: var(--border-color); }
+:root[data-theme="light"] [contenteditable="true"] { color: var(--text-primary); background-color: var(--surface); border-color: var(--control-border); }
 :root[data-theme="light"] input::placeholder,
 :root[data-theme="light"] textarea::placeholder { color: #64748b; opacity: 1; }
-:root[data-theme="light"] button:not([class*="bg-sky-"]):not([class*="bg-emerald-"]):not([class*="bg-blue-"]) { color: var(--text-primary); }
+:root[data-theme="light"] button:not([class*="bg-"]):not(.primary):not([data-mode]) {
+  color: var(--control-foreground);
+  background-color: var(--control-background);
+  border-color: var(--control-border);
+}
 :root[data-theme="light"] .panel,
 :root[data-theme="light"] .card,
 :root[data-theme="light"] .chart-card,
@@ -152,6 +188,71 @@
   .toolbar,.exports,.actions { align-items: stretch; }
   .toolbar > *, .exports > *, .actions > * { max-width: 100%; }
 }
+:root body > .topbar,
+:root body > header.topbar {
+  color: var(--navigation-foreground);
+  background: var(--navigation-background);
+  border-color: var(--border-color);
+}
+:root .topbar .brand { color: var(--navigation-heading); }
+:root .toolbar,
+:root .source-panel,
+:root .embedding-controls {
+  color: var(--text-primary);
+  background-color: var(--surface);
+  border-color: var(--border-color);
+}
+:root .toolbar label,
+:root .embedding-controls label,
+:root .embedding-controls legend { color: var(--text-secondary); }
+:root .mode-control button,
+:root .search-panel input,
+:root .search-panel select,
+:root .demo-list input,
+:root .toolbar input,
+:root .toolbar select,
+:root .embedding-controls input,
+:root .embedding-controls select {
+  color: var(--control-foreground);
+  background-color: var(--control-background);
+  border-color: var(--control-border);
+}
+:root .knowledge-search-panel label,
+:root .library-search-panel label,
+:root .search-panel label { color: var(--text-secondary); }
+:root .mode-control button[aria-pressed="true"] {
+  color: var(--primary-action-foreground);
+  background: var(--selected-control-background);
+  border-color: var(--focus-color);
+}
+:root[data-theme="light"] .mode-control button[aria-pressed="true"] {
+  color: var(--primary-action-foreground);
+}
+:root .primary,
+:root #loadExperiments {
+  color: var(--primary-action-foreground);
+  background-color: var(--primary-action-background);
+  border-color: var(--focus-color);
+}
+:root[data-theme="light"] button.primary,
+:root[data-theme="light"] #loadExperiments { color: var(--primary-action-foreground); }
+:root .kpi strong { color: var(--text-primary); }
+:root .kpi span,
+:root .kpi small,
+:root .status,
+:root .toolbar label { color: var(--text-secondary); }
+:root .chart-head h3 { color: var(--text-primary); }
+:root .chart-note { color: var(--text-muted); }
+:root :focus-visible { outline: 2px solid var(--focus-color); outline-offset: 2px; }
+:root th {
+  color: var(--table-header-foreground);
+  background: var(--table-header-background);
+}
+:root .chart-grid line,
+:root .chart-grid path,
+:root .chart-wrap .grid-line { stroke: var(--chart-grid-color); }
+:root dialog::backdrop,
+:root [role="dialog"]::backdrop { background: var(--dialog-backdrop); }
 :root[data-theme="light"] [class~="text-sky-200"],
 :root[data-theme="light"] [class~="text-sky-300"],
 :root[data-theme="light"] [class~="text-sky-400"],

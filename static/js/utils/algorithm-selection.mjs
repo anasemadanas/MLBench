@@ -267,6 +267,27 @@ function parameterControls(algorithm, values, disabled) {
   }).join("");
 }
 
+export function parseParameterRequirements(serialized) {
+  let parsed;
+  try { parsed = JSON.parse(serialized || "{}"); }
+  catch (error) { throw new TypeError(`Invalid parameter requirement JSON: ${error.message}`); }
+  const isRecord = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+  if (!isRecord(parsed)) throw new TypeError("Parameter requirements must be an object.");
+
+  const grouped = Object.hasOwn(parsed, "all") || Object.hasOwn(parsed, "any");
+  const all = grouped ? (Object.hasOwn(parsed, "all") ? parsed.all : {}) : parsed;
+  const any = grouped && Object.hasOwn(parsed, "any") ? parsed.any : {};
+  for (const [name, conditions] of [["all", all], ["any", any]]) {
+    if (!isRecord(conditions)) throw new TypeError(`Parameter requirement '${name}' must be an object when present.`);
+    for (const [controller, allowed] of Object.entries(conditions)) {
+      if (!controller.trim() || !Array.isArray(allowed) || !allowed.length) {
+        throw new TypeError(`Parameter requirement '${name}.${controller}' must contain a non-empty list of allowed values.`);
+      }
+    }
+  }
+  return { all, any };
+}
+
 function implementationDetails(algorithm) {
   const details = algorithm.implementation_metadata;
   if (!details) return "";
@@ -532,11 +553,17 @@ export function renderAlgorithmFamilies(container, algorithms, {
       const owner = event.target.closest?.("[data-parameter-owner], [data-variant-parameter-owner]");
       if (!owner) return;
       owner.querySelectorAll("[data-parameter-control][data-requires]").forEach((label) => {
-        let requirements = { all: {}, any: {} };
+        let requirements;
         try {
-          const parsed = JSON.parse(label.dataset.requires || "{}");
-          requirements = (parsed.all || parsed.any) ? parsed : { all: parsed, any: {} };
-        } catch { requirements = { all: {}, any: {} }; }
+          requirements = parseParameterRequirements(label.dataset.requires);
+          delete label.dataset.requirementsError;
+          label.removeAttribute("aria-invalid");
+        } catch (error) {
+          label.dataset.requirementsError = error.message;
+          label.setAttribute("aria-invalid", "true");
+          console.error("Invalid parameter requirement metadata; conditional controls were left visible.", error);
+          return;
+        }
         const matches = ([name, allowed]) => {
           const controller = owner.querySelector(`[data-parameter="${name}"]`);
           const current = controller?.multiple

@@ -2,6 +2,20 @@ const LIGHT_CHART_COLORS = new Map([
   ["#94a3b8", "#475569"], ["#cbd5e1", "#334155"], ["#e2e8f0", "#0f172a"],
   ["#1e293b", "#cbd5e1"], ["#334155", "#cbd5e1"],
 ]);
+export function updateRenderedChartTheme(chart, theme = globalThis.document?.documentElement?.dataset.theme) {
+  if (!chart?.options) return;
+  const foreground = theme === "light" ? "#475569" : "#cbd5e1";
+  const grid = theme === "light" ? "#cbd5e1" : "#334155";
+  for (const scale of Object.values(chart.options.scales || {})) {
+    if (scale.ticks) scale.ticks.color = foreground;
+    if (scale.grid) scale.grid.color = grid;
+    if (scale.border) scale.border.color = grid;
+  }
+  if (chart.options.plugins?.legend?.labels) chart.options.plugins.legend.labels.color = foreground;
+  if (chart.options.plugins?.title) chart.options.plugins.title.color = foreground;
+  chart.update?.("none");
+}
+
 export function themeAwareChartConfig(config, theme = globalThis.document?.documentElement?.dataset.theme) {
   if (theme !== "light") return config;
   const visit = (value) => {

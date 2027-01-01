@@ -1,6 +1,6 @@
 const algorithmKinds = new Set(["algorithm", "algorithm implementation", "algorithm variant", "statistical estimator", "regression model"]);
 const slug = (value) => String(value || "entry").toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-const sectionAliases = Object.freeze({ dimensionality_reduction: "representation", anomaly_detection: "anomaly", semi_supervised: "semi", self_supervised: "self" });
+const sectionAliases = Object.freeze({ dimensionality_reduction: "representation", anomaly_detection: "anomaly", semi_supervised: "semi", self_supervised: "self", contrastive_learning: "self" });
 const sectionIdFor = (value) => sectionAliases[value] || value;
 const nativeParameterNotes = Object.freeze({
   estimator: ["Supplies the component learner used by the meta-estimator or robust consensus fit.", "Each component adds its own fit and prediction cost; accepted estimator types are constrained by the owning API."],
@@ -274,17 +274,42 @@ const taxonomySectionPlacement = Object.freeze({
   "ml-systems": ["ML Engineering and Methodology", "", "MLOps and ML Systems"],
 });
 
+const taxonomyChildOrder = Object.freeze({
+  "Machine Learning Knowledge Center": ["Machine Learning", "Deep Learning and Neural Networks", "Generative AI", "Classical AI and Search",
+    "Mathematical and Statistical Foundations", "Learning Strategies", "Specialized Applications", "ML Engineering and Methodology"],
+  "Machine Learning": ["Supervised Learning", "Unsupervised Learning", "Semi-Supervised Learning", "Self-Supervised Learning", "Reinforcement Learning", "Additional Learning Paradigms"],
+  "Supervised Learning": ["Classification", "Regression"],
+  "Unsupervised Learning": ["Clustering", "Dimensionality Reduction and Representation Learning", "Unsupervised Anomaly Detection", "Association Rule Learning"],
+  "Deep Learning and Neural Networks": ["Neural Networks", "Deep Generative Models", "Neural Time-Series Forecasting"],
+});
+
+export function compareKnowledgeTaxonomyChildren(parentName, leftName, rightName) {
+  const order = taxonomyChildOrder[parentName];
+  if (order) {
+    const leftIndex = order.indexOf(leftName), rightIndex = order.indexOf(rightName);
+    if (leftIndex !== -1 || rightIndex !== -1) return (leftIndex === -1 ? order.length : leftIndex) - (rightIndex === -1 ? order.length : rightIndex) || leftName.localeCompare(rightName);
+  }
+  return leftName.localeCompare(rightName);
+}
+
 const taxonomySlug = (value) => slug(value);
 const associationRuleMethodNames = new Set(["Association rule mining", "Apriori", "FP-Growth", "Eclat"]);
 
 function primaryTaxonomyPlacement(record) {
-  const placement = associationRuleMethodNames.has(record.name)
+  const isContrastiveRepresentation = record.registry?.category === "contrastive_learning" || record.sectionId === "self" && /contrastive/i.test(record.family || record.name);
+  const isLearningStrategy = record.sourceEntry?.kind === "strategy" || record.article?.kind === "strategy";
+  const placement = isContrastiveRepresentation
+    ? ["Machine Learning", "Self-Supervised Learning", "Contrastive Representation Learning"]
+    : isLearningStrategy ? ["Learning Strategies", "", "Learning Strategies"]
+    : associationRuleMethodNames.has(record.name)
     ? ["Machine Learning", "Unsupervised Learning", "Association Rule Learning"]
     : record.sectionId === "foundations" && record.family === "Classical AI Search and Problem Solving"
     ? ["Classical AI and Search", "", "Classical AI Search and Problem Solving"]
       : taxonomySectionPlacement[record.sectionId] || ["Machine Learning", "", record.sectionTitle || record.task || "Other Methods"];
   const [domain, paradigm, defaultTask] = placement;
-  const task = associationRuleMethodNames.has(record.name) ? "Association Rule Learning"
+  const task = isContrastiveRepresentation ? "Contrastive Representation Learning"
+    : isLearningStrategy ? "Learning Strategies"
+    : associationRuleMethodNames.has(record.name) ? "Association Rule Learning"
     : ["classification", "regression"].includes(record.sectionId) ? defaultTask
     : ["clustering", "representation", "anomaly"].includes(record.sectionId) ? defaultTask
       : ["semi", "self", "reinforcement"].includes(record.sectionId) ? defaultTask
@@ -344,7 +369,8 @@ export function buildKnowledgeTaxonomy(catalog, libraryEntries = []) {
     addEdge(taskId, familyId);
     const sourceArticle = record.sourceEntry?.article || record.article?.article || record.article;
     const recordId = `record:${record.identity}`;
-    ensureNode(recordId, record.name, record.kind === "runtime" ? "algorithm" : (record.sourceEntry?.kind || sourceArticle?.kind || "educational"), {
+    const sourceKind = record.sourceEntry?.kind || sourceArticle?.kind || "educational";
+    ensureNode(recordId, record.name, record.kind === "runtime" ? "algorithm" : sourceKind === "family" ? "educational" : sourceKind, {
       recordIdentity: record.identity, support: record.support, sectionId: record.sectionId, family: record.family, primaryParentId: familyId,
     });
     addEdge(familyId, recordId);
@@ -370,7 +396,11 @@ export function buildKnowledgeTaxonomy(catalog, libraryEntries = []) {
       variantIds.set(String(variant.id || variant.name), variantId);
       variantIds.set(String(variant.name || variant.id), variantId);
     }
-    const crossClassifications = record.secondaryClassifications || sourceArticle?.secondaryClassifications || [];
+    const crossClassifications = [...(record.secondaryClassifications || sourceArticle?.secondaryClassifications || [])];
+    if (record.registry?.category === "contrastive_learning" || record.runtimeId === "linear_contrastive") {
+      crossClassifications.push({ domain: "Machine Learning", paradigm: "Unsupervised Learning",
+        task: "Dimensionality Reduction and Representation Learning", family: "Contrastive Representation Learning" });
+    }
     for (const secondary of crossClassifications) {
       const secondaryDomainId = `domain:${taxonomySlug(secondary.domain)}`;
       ensureNode(secondaryDomainId, secondary.domain, "domain"); addEdge(rootId, secondaryDomainId);
@@ -457,7 +487,7 @@ export function buildKnowledgeTaxonomy(catalog, libraryEntries = []) {
   }
   const edgeList = [...edges.values()].sort((a, b) => a.source.localeCompare(b.source) || a.target.localeCompare(b.target));
   for (const node of nodes.values()) {
-    node.parentIds.sort(); node.childIds.sort((a, b) => nodes.get(a).name.localeCompare(nodes.get(b).name) || a.localeCompare(b));
+    node.parentIds.sort(); node.childIds.sort((a, b) => compareKnowledgeTaxonomyChildren(node.name, nodes.get(a).name, nodes.get(b).name) || a.localeCompare(b));
     Object.freeze(node.parentIds); Object.freeze(node.childIds); Object.freeze(node);
   }
   return Object.freeze({ rootId, nodes: Object.freeze([...nodes.values()]), edges: Object.freeze(edgeList),
@@ -466,35 +496,43 @@ export function buildKnowledgeTaxonomy(catalog, libraryEntries = []) {
 }
 
 /** Return a bounded graph projection without mutating the canonical taxonomy. */
-export function projectKnowledgeTaxonomy(taxonomy, { matchingIdentities = [], matchedNodeIds = [], expandedNodeIds = [], matchLimit = 40, childLimits = {}, hasSearch = false } = {}) {
+export function projectKnowledgeTaxonomy(taxonomy, { matchingIdentities = [], matchedNodeIds = [], expandedNodeIds = [], matchLimit = 40, childLimits = {}, hasSearch = false, maxVisibleNodes = 160, maxVisibleEdges = 480 } = {}) {
   const byId = new Map(taxonomy.nodes.map((node) => [node.id, node]));
   const visible = new Set([taxonomy.rootId]);
+  const nodeLimit = Math.max(1, Math.min(160, Math.floor(Number(maxVisibleNodes) || 160)));
+  const edgeLimit = Math.max(0, Math.min(480, Math.floor(Number(maxVisibleEdges) || 480)));
   const matches = [...new Set(matchingIdentities)].filter((identity) => byId.has(`record:${identity}`));
   const matchedLibraryNodes = [...new Set(matchedNodeIds)].filter((id) => ["library-project", "library-component"].includes(byId.get(id)?.type));
   const shown = hasSearch ? matches.slice(0, Math.max(0, matchLimit)) : [];
+  const omitted = [];
   const includePath = (start) => {
-    const pending = [start], visited = new Set();
+    const pending = [start], visited = new Set(), path = [];
     while (pending.length) {
       const node = byId.get(pending.pop());
       if (!node || visited.has(node.id)) continue;
-      visited.add(node.id); visible.add(node.id);
+      visited.add(node.id); path.push(node.id);
       pending.push(...node.parentIds);
     }
+    const newNodes = path.filter((id) => !visible.has(id));
+    if (visible.size + newNodes.length > nodeLimit) { omitted.push(Object.freeze({ nodeId: start, count: 1 })); return; }
+    for (const id of newNodes) visible.add(id);
   };
   if (hasSearch) {
     for (const identity of shown) includePath(`record:${identity}`);
     for (const nodeId of matchedNodeIds) includePath(nodeId);
   }
-  const omitted = [];
   const expand = (nodeId, recursive) => {
     const node = byId.get(nodeId);
     if (!node) return;
     const limit = Math.max(0, Number(childLimits[nodeId]) || 40);
-    for (const childId of node.childIds.slice(0, limit)) {
+    let omittedCount = Math.max(0, node.childIds.length - limit);
+    for (let index = 0; index < Math.min(node.childIds.length, limit); index += 1) {
+      const childId = node.childIds[index];
+      if (!visible.has(childId) && visible.size >= nodeLimit) { omittedCount += Math.min(node.childIds.length, limit) - index; break; }
       visible.add(childId);
       if (recursive && expandedNodeIds.includes(childId)) expand(childId, true);
     }
-    if (node.childIds.length > limit) omitted.push(Object.freeze({ nodeId, count: node.childIds.length - limit }));
+    if (omittedCount) omitted.push(Object.freeze({ nodeId, count: omittedCount }));
   };
   if (hasSearch) {
     for (const nodeId of expandedNodeIds) if (visible.has(nodeId)) expand(nodeId, false);
@@ -503,10 +541,16 @@ export function projectKnowledgeTaxonomy(taxonomy, { matchingIdentities = [], ma
     walk(taxonomy.rootId);
   }
   const nodes = taxonomy.nodes.filter((node) => visible.has(node.id));
-  const edges = taxonomy.edges.filter((edge) => visible.has(edge.source) && visible.has(edge.target));
+  const connectedEdges = taxonomy.edges.filter((edge) => visible.has(edge.source) && visible.has(edge.target));
+  const edges = connectedEdges.slice(0, edgeLimit);
+  const omittedEdgeCount = Math.max(0, connectedEdges.length - edges.length);
+  const shownMatchCount = hasSearch
+    ? matches.slice(0, Math.max(0, matchLimit)).filter((identity) => visible.has(`record:${identity}`)).length + matchedLibraryNodes.filter((id) => visible.has(id)).length
+    : 0;
   return Object.freeze({ nodes: Object.freeze(nodes), edges: Object.freeze(edges), visibleIds: Object.freeze([...visible]),
     matchedLibraryNodes: Object.freeze(matchedLibraryNodes), matchCount: matches.length + matchedLibraryNodes.length,
-    shownMatchCount: shown.length + matchedLibraryNodes.length, omitted: Object.freeze(omitted) });
+    shownMatchCount, omitted: Object.freeze(omitted), omittedEdgeCount,
+    capped: visible.size >= nodeLimit && omitted.length > 0 || omittedEdgeCount > 0 });
 }
 
 /** Deterministic layered SVG layout for the currently visible graph projection. */
@@ -530,7 +574,11 @@ export function layoutKnowledgeTaxonomyGraph(projection, rootId, { layerWidth = 
     layers.get(level).push(node);
   }
   const positions = [];
-  for (const [level, layer] of layers) layer.sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  for (const [level, layer] of layers) layer.sort((a, b) => {
+    const parentA = byId.get(a.primaryParentId || a.parentIds?.[0])?.name || "";
+    const parentB = byId.get(b.primaryParentId || b.parentIds?.[0])?.name || "";
+    return parentA.localeCompare(parentB) || compareKnowledgeTaxonomyChildren(parentA, a.name, b.name) || a.id.localeCompare(b.id);
+  })
     .forEach((node, index) => positions.push(Object.freeze({ id: node.id, x: 110 + level * layerWidth, y: 75 + index * rowHeight })));
   return Object.freeze({ positions: Object.freeze(positions), width: Math.max(400, ...positions.map((point) => point.x + 180)), height: Math.max(300, ...positions.map((point) => point.y + 50)) });
 }

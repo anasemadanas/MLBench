@@ -13,6 +13,7 @@ import {
   createFamilyDropdownState,
   toggleFamilyDropdown,
   applyVariantWorkloadCosts,
+  parseParameterRequirements,
 } from "../static/js/utils/algorithm-selection.mjs";
 
 const catalog = [
@@ -298,6 +299,23 @@ test("conditional estimator settings declare their dependency in the control mar
   }], { paradigm: "supervised", category: "classification", selected: ["svm"] });
   assert.match(container.innerHTML, /data-requires="\{&quot;all&quot;:\{&quot;kernel&quot;:\[&quot;poly&quot;\]\}\}"/);
   assert.match(container.innerHTML, /data-default="3"/);
+});
+
+test("conditional requirements normalize absent groups and reject explicitly malformed groups", () => {
+  assert.deepEqual(parseParameterRequirements('{"all":{"kernel":["poly"]}}'), {
+    all: { kernel: ["poly"] }, any: {},
+  });
+  assert.deepEqual(parseParameterRequirements('{"any":{"base_estimators":["knn"]}}'), {
+    all: {}, any: { base_estimators: ["knn"] },
+  });
+  assert.deepEqual(parseParameterRequirements('{"all":{"nullable_controller":[null]},"any":{"strategy":["native"]}}'), {
+    all: { nullable_controller: [null] }, any: { strategy: ["native"] },
+  }, "null remains a valid allowed parameter value");
+  assert.deepEqual(parseParameterRequirements('{"solver":["sgd"]}'), {
+    all: { solver: ["sgd"] }, any: {},
+  }, "legacy ungrouped dependencies remain supported as all-of requirements");
+  assert.throws(() => parseParameterRequirements('{"all":{"kernel":["poly"]},"any":null}'), /requirement 'any' must be an object/);
+  assert.throws(() => parseParameterRequirements('{"all":{"kernel":[]}}'), /non-empty list of allowed values/);
 });
 
 test("reset defaults restores parameter values without requesting an API", () => {

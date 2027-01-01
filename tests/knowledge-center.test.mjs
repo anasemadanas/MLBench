@@ -1201,6 +1201,14 @@ test("Phase 16.6-D.1 tree and graph derive a bounded acyclic hierarchy from the 
   assert.ok(expandedBranch.nodes.length < taxonomy.nodes.length / 10, "graph navigation remains bounded and progressive");
   assert.equal(projectKnowledgeTaxonomy(taxonomy, { expandedNodeIds: [taxonomy.rootId], hasSearch: false }).nodes.length, collapsed.nodes.length,
     "collapsing a branch returns to the bounded root projection");
+  const bounded = projectKnowledgeTaxonomy(taxonomy, { expandedNodeIds: taxonomy.nodes.map((node) => node.id), maxVisibleNodes: 25, hasSearch: false });
+  assert.ok(bounded.nodes.length <= 25, "even repeated expansion requests must respect the hard visible-node limit");
+  assert.ok(bounded.capped && bounded.omitted.length > 0, "the projection must report relationships that remain outside the visible bound");
+  const edgeBounded = projectKnowledgeTaxonomy(taxonomy, { matchingIdentities: catalog.map((record) => record.identity), hasSearch: true, maxVisibleNodes: taxonomy.nodes.length, maxVisibleEdges: 12 });
+  assert.equal(edgeBounded.edges.length, 12, "highly connected search results must respect the edge rendering limit");
+  assert.ok(edgeBounded.capped && edgeBounded.omittedEdgeCount > 0, "omitted relationship edges must be explicitly reported");
+  const hardBounded = projectKnowledgeTaxonomy(taxonomy, { expandedNodeIds: taxonomy.nodes.map((node) => node.id), maxVisibleNodes: taxonomy.nodes.length, maxVisibleEdges: taxonomy.edges.length, hasSearch: false });
+  assert.ok(hardBounded.nodes.length <= 160 && hardBounded.edges.length <= 480, "caller options cannot raise the graph's hard DOM bounds");
   const index = buildKnowledgeSearchIndex(catalog);
   for (const record of catalogTaxonomyEntries(catalog).filter((item) => /random forest/i.test(item.name))) {
     assert.ok(searchKnowledgeCatalog(index, "Random Forest").has(record.identity));
@@ -1217,6 +1225,61 @@ test("Phase 16.6-D.1 tree and graph derive a bounded acyclic hierarchy from the 
   assert.ok(withFuture.nodes.some((node) => node.type === "algorithm-variant" && node.name === "Future Graph Variant"));
   const futureRecord = futureCatalog.find((record) => record.educationalId === "future_graph_method");
   assert.ok(searchKnowledgeCatalog(buildKnowledgeSearchIndex(futureCatalog), "Future Graph Variant").has(futureRecord.identity), "future variants enter the shared Quick Search index");
+});
+
+test("canonical taxonomy keeps every primary record under the ordered scientific hierarchy", () => {
+  const registry = expectedIds.map((id) => ({ id, name: id.replaceAll("_", " "),
+    category: id === "linear_contrastive" ? "contrastive_learning" : "classification" }));
+  const catalog = buildKnowledgeCatalog(registry, encyclopediaSections, educationalEntries, {}, unimplementedReferences,
+    sharedSupervisedOptionGroups, supervisedOptionMappings);
+  const taxonomy = buildKnowledgeTaxonomy(catalog);
+  const byId = new Map(taxonomy.nodes.map((node) => [node.id, node]));
+  const root = byId.get(taxonomy.rootId);
+  const rootDomains = root.childIds.map((id) => byId.get(id));
+  assert.deepEqual(rootDomains.map((node) => node.name), [
+    "Machine Learning", "Deep Learning and Neural Networks", "Generative AI", "Classical AI and Search",
+    "Mathematical and Statistical Foundations", "Learning Strategies", "Specialized Applications", "ML Engineering and Methodology",
+  ]);
+  assert.equal(new Set(rootDomains.map((node) => node.name)).size, rootDomains.length);
+  assert.ok(rootDomains.every((domain) => taxonomy.nodes.some((node) => node.id.startsWith("record:") && node.primaryParentId && (() => {
+    let parent = byId.get(node.primaryParentId);
+    while (parent) { if (parent.id === domain.id) return true; parent = byId.get(parent.primaryParentId || parent.parentIds[0]); }
+    return false;
+  })())), "every top-level domain must contain at least one primary record");
+  assert.ok(rootDomains.every((domain) => !["Classification", "Regression", "Clustering", "Recommendation and learning to rank", "contrastive_learning"].includes(domain.name)));
+  const primaryPath = (identity) => {
+    const path = [];
+    let node = byId.get(`record:${identity}`);
+    while (node) { path.unshift(node.name); node = byId.get(node.primaryParentId || node.parentIds[0]); }
+    return path;
+  };
+  assert.ok(primaryPath("runtime:logistic_regression").includes("Classification"));
+  assert.ok(primaryPath("runtime:linear_regression").includes("Regression"));
+  assert.ok(primaryPath("runtime:kmeans").includes("Clustering"));
+  const contrastivePath = primaryPath("runtime:linear_contrastive");
+  assert.ok(contrastivePath.includes("Self-Supervised Learning"));
+  assert.ok(contrastivePath.includes("Contrastive Representation Learning"));
+  assert.ok(!contrastivePath.includes("contrastive_learning"), "internal category identifiers must not appear as labels");
+  const contrastiveRecord = byId.get("record:runtime:linear_contrastive");
+  assert.ok(taxonomy.edges.some((edge) => edge.relation === "cross-classifies" && edge.target === contrastiveRecord.id),
+    "contrastive representation keeps its secondary representation-learning placement");
+  const recommendation = catalog.find((record) => record.name === "Learning to Rank");
+  assert.ok(primaryPath(recommendation.identity).includes("Specialized Applications"));
+  const recordNodes = taxonomy.nodes.filter((node) => node.id.startsWith("record:"));
+  assert.equal(recordNodes.length, catalog.length, "every scientific record has exactly one canonical record node");
+  assert.ok(recordNodes.every((node) => node.primaryParentId && byId.has(node.primaryParentId)), "every record has a valid primary parent");
+  assert.ok(taxonomy.nodes.filter((node) => ["domain", "paradigm", "task"].includes(node.type))
+    .every((node) => !/^[a-z]+(?:_[a-z]+)+$/.test(node.name)), "taxonomy labels must not leak raw identifiers");
+  const visiting = new Set(), visited = new Set();
+  const visit = (id) => {
+    if (visiting.has(id)) return false;
+    if (visited.has(id)) return true;
+    visiting.add(id);
+    for (const childId of byId.get(id).childIds) if (!visit(childId)) return false;
+    visiting.delete(id); visited.add(id); return true;
+  };
+  assert.ok(visit(taxonomy.rootId), "canonical parents and secondary relationships remain acyclic");
+  assert.ok(recordNodes.every((node) => visited.has(node.id)), "every original educational/runtime record remains reachable from the root");
 });
 
 test("Phase 16.6-D.1 Encyclopedia renders the canonical scientific hierarchy instead of A–S sections", async () => {
@@ -1259,7 +1322,7 @@ test("Phase 16.6-D.1 Encyclopedia renders the canonical scientific hierarchy ins
     assert.ok(path.includes("Unsupervised Learning"), `${name} is under Unsupervised Learning`);
     assert.ok(path.includes("Association Rule Learning"), `${name} is grouped in its scientific family`);
   }
-  assert.ok(pathForRecord(catalog.find((item) => item.family === "Learning Strategies")).includes("Additional Learning Paradigms"));
+  assert.ok(pathForRecord(catalog.find((item) => item.family === "Learning Strategies")).includes("Learning Strategies"));
 });
 
 test("the 50 supervised educational option records remain searchable and expandable", () => {
@@ -1458,7 +1521,7 @@ test("real Knowledge Center template binds search before discovery and exposes s
   assert.match(template, /data-knowledge-view="graph"/);
   assert.match(template, /role="group" aria-label="Interactive scientific taxonomy graph"/);
   const initializeBody = page.slice(page.indexOf("async function initialize()"));
-  assert.ok(initializeBody.indexOf("bindControls();") < initializeBody.indexOf("await fetchAlgorithms()"), "production controls must bind before discovery can suspend initialization");
+  assert.ok(initializeBody.indexOf("bindControls();") < initializeBody.indexOf("void fetchAlgorithms()"), "production controls must bind before the background discovery request starts");
   assert.match(page, /if \(!knowledgeSearchIndex\.size\) await ensureEncyclopedia\(\)/);
   assert.match(page, /const startupQuery = \$\("#knowledgeSearch"\)\.value\.trim\(\)/);
   assert.match(page, /if \(activeSearchMode === "full-text" && \$\("#knowledgeSearch"\)\.value\.trim\(\)\)/);

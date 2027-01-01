@@ -6,6 +6,7 @@ import {
 import { createExperimentStorage } from "./utils/experiment-storage.mjs";
 import { accountInfo } from "./auth-client.mjs";
 import { chartConfig, dashboardChartDefinitions, normalizeEmbeddingAxes, renderChartCard, svgForChart } from "./utils/dashboard-charts.mjs";
+import { updateRenderedChartTheme } from "./utils/theme-chart-config.mjs";
 import { formatMetricValue, metricLabel } from "./utils/formatters.js";
 
 const $ = (selector) => document.querySelector(selector);
@@ -293,8 +294,12 @@ function bind() {
   $("#dashboardExportJson").addEventListener("click", () => download("mlbench-dashboard-summary.json", JSON.stringify({ exported_at: new Date().toISOString(), compatibility: dashboardCompatibility(state.records), leaderboard: leaderboard(), experiments: state.records.map((record) => ({ id: record.id, name: record.name, source: record.source, paradigm: record.learning_paradigm, dataset: record.dataset, configuration: record.configuration, models: record.result.models })) }, null, 2), "application/json;charset=utf-8"));
   $("#exportLeaderboard").addEventListener("click", exportLeaderboard); $("#exportComparison").addEventListener("click", exportComparison);
   window.addEventListener("beforeprint", () => document.querySelectorAll(".chart-card").forEach(renderCard));
-  window.addEventListener("mlbench-theme-change", () => {
-    document.querySelectorAll('.chart-card[data-rendered="true"]').forEach((card) => renderCard(card, true));
+  window.addEventListener("mlbench-theme-change", (event) => {
+    document.querySelectorAll('.chart-card[data-rendered="true"]').forEach((card) => {
+      const chart = state.charts.get(card.dataset.chartId);
+      if (chart) updateRenderedChartTheme(chart, event.detail?.theme);
+      else renderCard(card, true);
+    });
   });
 }
 

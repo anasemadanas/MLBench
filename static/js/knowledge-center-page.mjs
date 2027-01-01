@@ -9,7 +9,7 @@ import {
   highlightKnowledgeText,
 } from "./knowledge-content.mjs";
 import { algorithms as fetchAlgorithms } from "./api/benchmark-api.js";
-import { bindKnowledgeSearch, bindKnowledgeViewTabs, buildKnowledgeCatalog, buildKnowledgeFullTextIndex, buildKnowledgeSearchIndex, buildKnowledgeTaxonomy, catalogEncyclopediaSections, catalogTaxonomyEntries, knowledgeCatalogCounts, layoutKnowledgeTaxonomyGraph, projectKnowledgeTaxonomy, searchKnowledgeCatalog } from "./knowledge-catalog.mjs";
+import { bindKnowledgeSearch, bindKnowledgeViewTabs, buildKnowledgeCatalog, buildKnowledgeFullTextIndex, buildKnowledgeSearchIndex, buildKnowledgeTaxonomy, catalogEncyclopediaSections, catalogTaxonomyEntries, compareKnowledgeTaxonomyChildren, knowledgeCatalogCounts, layoutKnowledgeTaxonomyGraph, projectKnowledgeTaxonomy, searchKnowledgeCatalog } from "./knowledge-catalog.mjs";
 import { sharedSupervisedOptionGroups, supervisedOptionMappings } from "./supervised-options.mjs";
 
 const $ = (selector) => document.querySelector(selector);
@@ -43,10 +43,12 @@ let graphMatchLimit = 40;
 let graphWasRequested = false;
 let graphDragging = null;
 let graphPointerCleanup = null;
+let graphViewportFrame = 0;
 const graphLayoutCache = new Map();
 let graphMatchedIdentities = [];
 const graphChildLimits = new Map();
 let graphOmitted = { parentId: null, count: 0 };
+let graphAtVisibleLimit = false;
 let registryReady = false;
 let currentSearchQuery = "";
 let encyclopediaEntryLookup = new Map();
@@ -93,6 +95,7 @@ const categoryNames = Object.freeze({
 });
 
 function categoryLabel(category, paradigm) {
+  if (category === "contrastive_learning") return "Contrastive Representation Learning";
   if (["semi_supervised", "self_supervised", "reinforcement"].includes(paradigm)) return categoryNames[paradigm] || paradigm.replaceAll("_", " ");
   return categoryNames[category] || categoryNames[paradigm] || String(category || "Algorithms").replaceAll("_", " ");
 }
@@ -381,6 +384,16 @@ function hydrateTaxonomyBranch(details, view = "taxonomy") {
 }
 
 function taxonomyFamilyContentHtml(group, view = "taxonomy") {
+  if (view === "taxonomy") {
+    const records = [
+      ...group.algorithms.map((item) => runtimeSearchRecords.get(item.id)).filter(Boolean),
+      ...group.educational.map((item) => taxonomyRecordByIdentity.get(item.canonical_id)).filter(Boolean),
+    ];
+    return `<ul class="taxonomy-record-list">${records.map((record) => {
+      const status = knowledgeSupportStatuses[record.support] || knowledgeSupportStatuses.not_applicable;
+      return `<li><span>${escapeHtml(record.name)}</span>${record.support === "not_applicable" ? "" : `<span class="status-pill ${status.className}">${escapeHtml(status.label)}</span>`}<button type="button" data-taxonomy-open-article="${escapeHtml(record.identity)}">Read full article</button></li>`;
+    }).join("")}</ul>`;
+  }
   const algorithms = group.algorithms.length ? `<div class="knowledge-estimators">${group.algorithms.map(articleHtml).join("")}</div>` : "";
   const educationalAlgorithms = group.educational.filter((item) => item.kind !== "option");
   const options = group.educational.filter((item) => item.kind === "option");
@@ -459,6 +472,7 @@ function graphFilteredRecords(search) {
 }
 
 function graphMatchingRecordIdentities(search) {
+  if (!search) { graphMatchedIdentities = []; return graphMatchedIdentities; }
   graphMatchedIdentities = graphFilteredRecords(search).filter((record) => taxonomyNodeById.has(`record:${record.identity}`))
     .sort((a, b) => (searchResultIds?.rank.get(a.identity) ?? 99) - (searchResultIds?.rank.get(b.identity) ?? 99) || a.identity.localeCompare(b.identity))
     .map((record) => record.identity);
@@ -469,7 +483,7 @@ function graphVisibleModel(search) {
   const recordMatches = graphMatchingRecordIdentities(search);
   const matchedNodeIds = [];
   for (const match of searchResultIds?.familyMatches?.values() || []) {
-    const family = canonicalTaxonomy.nodes.find((node) => node.type === "family" && node.name === match.displayName && node.sectionId === match.sectionId);
+    const family = canonicalTaxonomy.nodes.find((node) => node.type === "family" && !node.recordIdentity && node.name === match.displayName && node.sectionId === match.sectionId);
     if (family) matchedNodeIds.push(family.id);
   }
   for (const match of searchResultIds?.domainMatches?.values() || []) {
@@ -528,7 +542,7 @@ function taxonomyGraphNodeHtml(node, point, selected, matched) {
   const className = `graph-node graph-node-${graphType} graph-node-status-${statusClass}${matched ? " graph-node-match" : ""}${selected ? " graph-node-selected" : ""}`;
   const expanded = hasChildren ? ` aria-expanded="${isOpen}"` : "";
   const statusLabel = knowledgeSupportStatuses[node.support]?.label || "Not applicable";
-  return `<g class="${className}" data-graph-node-id="${escapeHtml(node.id)}" role="button" tabindex="0" aria-label="${escapeHtml(`${node.name}, ${node.type}, ${statusLabel}${hasChildren ? isOpen ? ", expanded" : ", collapsed" : ""}`)}"${expanded}><rect x="${point.x}" y="${point.y}" width="174" height="48" rx="8"></rect><text x="${point.x + 87}" y="${point.y + 21}">${escapeHtml(label)}</text><text class="graph-node-meta" x="${point.x + 87}" y="${point.y + 37}">${escapeHtml(node.type)} · ${escapeHtml(statusLabel)}</text></g>`;
+  return `<g class="${className}" data-graph-node-id="${escapeHtml(node.id)}" role="button" tabindex="0" aria-label="${escapeHtml(`${node.name}, ${node.type}, ${statusLabel}${hasChildren ? isOpen ? ", expanded" : ", collapsed" : ""}`)}"${expanded}><rect x="${point.x}" y="${point.y}" width="174" height="48" rx="8"></rect><title>${escapeHtml(node.name)} · ${escapeHtml(statusLabel)}</title><text x="${point.x + 87}" y="${point.y + 21}">${escapeHtml(label)}</text><text class="graph-node-meta" x="${point.x + 87}" y="${point.y + 37}">${escapeHtml(node.type)} · ${escapeHtml(statusLabel)}</text></g>`;
 }
 
 function graphSelectionHtml(node) {
@@ -536,7 +550,13 @@ function graphSelectionHtml(node) {
   const path = graphNodeAncestors(node.id).map((ancestor) => `<button type="button" data-graph-ancestor-id="${escapeHtml(ancestor.id)}">${escapeHtml(ancestor.name)}</button>`).join(' <span aria-hidden="true">›</span> ');
   const record = node.recordIdentity ? taxonomyRecordByIdentity.get(node.recordIdentity) : null;
   const status = record ? knowledgeSupportStatuses[record.support] || knowledgeSupportStatuses.not_applicable : null;
-  return `<nav class="graph-breadcrumb" aria-label="Selected node ancestors">${path} <span>${escapeHtml(node.name)}</span></nav><p><strong>Scientific level:</strong> ${escapeHtml(node.type)}${record ? ` · <span class="status-pill ${status.className}">${escapeHtml(status.label)}</span>` : ""}</p>${record ? `<button type="button" id="graphOpenArticle">Open canonical article</button>` : `<p>Click the node to expand or collapse its direct children.</p>`}`;
+  const outgoingLimit = Math.max(0, 12 - node.parentIds.length);
+  const relations = [
+    ...node.parentIds.map((id) => ({ node: taxonomyNodeById.get(id), edge: canonicalTaxonomy.edges.find((edge) => edge.source === id && edge.target === node.id) })),
+    ...node.childIds.slice(0, outgoingLimit).map((id) => ({ node: taxonomyNodeById.get(id), edge: canonicalTaxonomy.edges.find((edge) => edge.source === node.id && edge.target === id) })),
+  ].filter(({ node: related, edge }) => related && edge);
+  const relationHtml = relations.length ? `<ul class="graph-relations">${relations.map(({ node: related, edge }) => `<li><span>${escapeHtml(edge.relation.replaceAll("-", " "))}</span><span>${escapeHtml(related.name)}</span></li>`).join("")}</ul>${node.parentIds.length + node.childIds.length > relations.length ? `<small>${node.parentIds.length + node.childIds.length - relations.length} additional relationships are available through graph expansion.</small>` : ""}` : "";
+  return `<nav class="graph-breadcrumb" aria-label="Selected node ancestors">${path} <span>${escapeHtml(node.name)}</span></nav><p><strong>Scientific level:</strong> ${escapeHtml(node.type)}${record ? ` · <span class="status-pill ${status.className}">${escapeHtml(status.label)}</span>` : ""}</p>${relationHtml}${record ? `<button type="button" id="graphOpenArticle">Open full Encyclopedia article</button>` : `<p>Expand or collapse this node to explore its documented relationships.</p>`}`;
 }
 
 function renderTaxonomyGraph(search = "") {
@@ -544,6 +564,8 @@ function renderTaxonomyGraph(search = "") {
   if (!graphWasRequested) graphExpandedNodeIds = new Set([canonicalTaxonomy.rootId]);
   graphWasRequested = true;
   const { projection, recordMatches } = graphVisibleModel(search);
+  graphAtVisibleLimit = projection.capped;
+  if (graphSelectedNodeId && !projection.visibleIds.includes(graphSelectedNodeId)) graphSelectedNodeId = null;
   const layout = layoutTaxonomyGraph(projection);
   const matchSet = new Set([...recordMatches.map((identity) => `record:${identity}`), ...projection.matchedLibraryNodes]);
   const visibleNodes = projection.nodes;
@@ -553,22 +575,22 @@ function renderTaxonomyGraph(search = "") {
   const edges = visibleEdges.map((edge) => {
     const source = layout.positions.get(edge.source), target = layout.positions.get(edge.target);
     if (!source || !target) return "";
-    const hit = graphPathHasMatch(edge.target, matchSet);
+    const hit = matchSet.size > 0 && graphPathHasMatch(edge.target, matchSet);
     const sx = source.x + 174, sy = source.y + 24, tx = target.x, ty = target.y + 24;
-    return `<path class="graph-edge${hit ? " graph-edge-match" : ""}${edge.relation === "cross-classifies" ? " graph-edge-cross" : ""}" d="M ${sx} ${sy} C ${sx + 50} ${sy}, ${tx - 50} ${ty}, ${tx} ${ty}" data-edge-id="${escapeHtml(edge.id)}"></path>`;
+    return `<path class="graph-edge${hit ? " graph-edge-match" : ""}${edge.relation === "cross-classifies" ? " graph-edge-cross" : ""}" d="M ${sx} ${sy} C ${sx + 50} ${sy}, ${tx - 50} ${ty}, ${tx} ${ty}" data-edge-id="${escapeHtml(edge.id)}" aria-label="${escapeHtml(edge.relation)}"><title>${escapeHtml(edge.relation.replaceAll("-", " "))}: ${escapeHtml(taxonomyNodeById.get(edge.source)?.name || "")} → ${escapeHtml(taxonomyNodeById.get(edge.target)?.name || "")}</title></path>`;
   }).join("");
   const nodes = visibleNodes.map((node) => taxonomyGraphNodeHtml(node, layout.positions.get(node.id), node.id === graphSelectedNodeId,
-    matchSet.has(node.id) || graphNodeAncestors(node.id).some((ancestor) => matchSet.has(ancestor.id)))).join("");
+    matchSet.size > 0 && (matchSet.has(node.id) || graphNodeAncestors(node.id).some((ancestor) => matchSet.has(ancestor.id))))).join("");
   svg.setAttribute("viewBox", `0 0 ${innerWidth} ${innerHeight}`);
   svg.innerHTML = `<g class="taxonomy-graph-camera" transform="translate(${graphViewport.x} ${graphViewport.y}) scale(${graphViewport.scale})">${edges}${nodes}</g>`;
   const matched = search ? projection.matchCount : 0;
   const shown = search ? projection.shownMatchCount : visibleNodes.filter((node) => node.type === "algorithm" || node.recordIdentity).length;
-  const hasMoreMatches = search && shown < matched;
-  $("#graphShowMore").hidden = !hasMoreMatches && !graphOmitted.count;
+  const hasMoreMatches = search && shown < matched && !graphAtVisibleLimit;
+  $("#graphShowMore").hidden = graphAtVisibleLimit || (!hasMoreMatches && !graphOmitted.count);
   $("#graphShowMore").textContent = hasMoreMatches ? `Show next matches (${Math.min(40, matched - shown)})` : `Show ${Math.min(40, graphOmitted.count)} more branch nodes`;
   $("#graphStatus").textContent = search
-    ? `${matched} unique search matches; showing paths for ${shown}. ${visibleNodes.length} visible nodes and ${visibleEdges.length} edges.${graphOmitted.count ? ` ${graphOmitted.count} direct children are available through progressive expansion.` : ""}`
-    : `${visibleNodes.length} visible nodes and ${visibleEdges.length} edges.${graphOmitted.count ? ` ${graphOmitted.count} direct children are available through progressive expansion.` : " Expand a branch to inspect descendants."}`;
+    ? `${matched} unique search matches; showing paths for ${shown}. ${visibleNodes.length} visible nodes and ${visibleEdges.length} edges.${graphAtVisibleLimit ? " The visible graph limit (160 nodes / 480 edges) is reached; reset or collapse branches to explore other relationships." : graphOmitted.count ? ` ${graphOmitted.count} additional relationships are available through focused expansion.` : ""}`
+    : `${visibleNodes.length} visible nodes and ${visibleEdges.length} edges.${graphAtVisibleLimit ? " The visible graph limit (160 nodes / 480 edges) is reached; reset or collapse branches to explore other relationships." : graphOmitted.count ? ` ${graphOmitted.count} additional relationships are available through progressive expansion.` : " Expand a branch to inspect descendants."}`;
   $("#graphSelection").innerHTML = graphSelectionHtml(taxonomyNodeById.get(graphSelectedNodeId));
   updateSearchStatus(search, matched);
 }
@@ -581,6 +603,14 @@ function fitTaxonomyGraph() {
   const scale = Math.max(.25, Math.min(1.5, 1120 / width, 620 / height));
   graphViewport = { x: (width - layout.width * scale) / 2, y: (height - layout.height * scale) / 2, scale };
   renderTaxonomyGraph(currentSearchQuery);
+}
+
+function updateGraphViewport() {
+  if (graphViewportFrame) return;
+  graphViewportFrame = requestAnimationFrame(() => {
+    graphViewportFrame = 0;
+    document.querySelector("#taxonomyGraph .taxonomy-graph-camera")?.setAttribute("transform", `translate(${graphViewport.x} ${graphViewport.y}) scale(${graphViewport.scale})`);
+  });
 }
 
 function openCanonicalRecord(identity) {
@@ -598,6 +628,36 @@ function openCanonicalRecord(identity) {
   const [id] = lookup;
   document.querySelector("#encyclopediaTab")?.click();
   location.hash = id;
+}
+
+function openCanonicalEncyclopediaArticle(identity) {
+  const record = taxonomyRecordByIdentity.get(identity);
+  if (!record) return;
+  for (const selector of ["#knowledgeSearch", "#paradigmFilter", "#familyFilter", "#topicFilter", "#difficultyFilter", "#supportFilter", "#encyclopediaCategoryFilter", "#encyclopediaTypeFilter"]) {
+    const control = $(selector);
+    if (control) control.value = selector === "#supportFilter" ? "all" : "";
+  }
+  $("#encyclopediaTab").click();
+  renderAlgorithms();
+  const family = openCanonicalEncyclopediaPath(record.sectionId, record.family);
+  const target = record.runtimeId
+    ? document.getElementById(`algorithm-${record.runtimeId}`)
+    : document.querySelector(`#encyclopediaList [data-taxonomy-educational="${CSS.escape(identity)}"]`);
+  if (!target) return;
+  target.open = true;
+  if (record.runtimeId) hydrateDetails(target);
+  else hydrateEncyclopediaBranch(target);
+  (record.runtimeId ? document.getElementById(`algorithm-${record.runtimeId}`) : document.querySelector(`#encyclopediaList [data-taxonomy-educational="${CSS.escape(identity)}"]`))?.scrollIntoView({ block: "start", behavior: "smooth" });
+  if (family) family.open = true;
+}
+
+function updateTaxonomySelection(details) {
+  const selection = $("#taxonomySelection");
+  if (!selection || !details) return;
+  const level = details.matches(".knowledge-domain") ? "Domain" : details.matches(".knowledge-paradigm") ? "Learning paradigm" : details.matches(".knowledge-category") ? "Scientific task" : "Scientific family";
+  const title = details.querySelector(":scope > summary")?.textContent.trim().replace(/\s+\d+\s+(?:unique records|descendants|records)$/, "") || "Selected category";
+  const count = details.querySelector(":scope > summary small")?.textContent.trim();
+  selection.innerHTML = `<p><strong>${escapeHtml(level)}:</strong> ${escapeHtml(title)}${count ? ` · ${escapeHtml(count)}` : ""}</p>`;
 }
 
 function parameterHtml(item) {
@@ -691,7 +751,7 @@ function articleHtml(item) {
   const record = runtimeSearchRecords.get(item.id);
   const excerpt = record && searchResultIds?.excerpts?.get(record.identity);
   const excerptHtml = excerpt ? `<span class="knowledge-search-excerpt"><span>${escapeHtml(excerpt.section)}:</span> ${highlightKnowledgeText(excerpt.text, currentSearchQuery)}</span>` : "";
-  return `<details class="card" id="algorithm-${escapeHtml(item.id)}" data-algorithm-card data-id="${escapeHtml(item.id)}" data-paradigm="${escapeHtml(paradigm)}" data-family="${escapeHtml(familyLabel(item))}" data-difficulty="${escapeHtml(level)}"><summary><span class="card-title">${highlightKnowledgeText(title, currentSearchQuery)}</span>${stateBadge}${costBadge}<p class="card-meta">${highlightKnowledgeText(familyLabel(item), currentSearchQuery)} · ${highlightKnowledgeText(item.category || item.task_type || "algorithm", currentSearchQuery)} · ${escapeHtml(paradigm)} · ${escapeHtml(level)}</p>${excerptHtml}</summary><div class="card-body" data-lazy-body></div></details>`;
+  return `<details class="card" id="algorithm-${escapeHtml(item.id)}" data-algorithm-card data-id="${escapeHtml(item.id)}" data-paradigm="${escapeHtml(paradigm)}" data-family="${escapeHtml(familyLabel(item))}" data-difficulty="${escapeHtml(level)}"><summary><span class="card-title">${highlightKnowledgeText(title, currentSearchQuery)}</span>${stateBadge}${costBadge}<p class="card-meta">${highlightKnowledgeText(familyLabel(item), currentSearchQuery)} · ${highlightKnowledgeText(categoryLabel(item.category || item.task_type, item.paradigm || item.learning_paradigm), currentSearchQuery)} · ${escapeHtml(paradigm)} · ${escapeHtml(level)}</p>${excerptHtml}</summary><div class="card-body" data-lazy-body></div></details>`;
 }
 
 function hydrateDetails(details) {
@@ -758,7 +818,7 @@ function renderAlgorithms() {
   const matchedFamilyNodes = new Set();
   for (const match of searchResultIds?.familyMatches?.values() || []) {
     if ((paradigm && match.paradigm !== paradigm) || (family && match.displayName !== family) || (categoryFilter && match.sectionId !== categoryFilter) || (difficulty && difficulty !== "advanced")) continue;
-    for (const node of canonicalTaxonomy.nodes) if (node.type === "family" && node.name === match.displayName && node.sectionId === match.sectionId) {
+    for (const node of canonicalTaxonomy.nodes) if (node.type === "family" && !node.recordIdentity && node.name === match.displayName && node.sectionId === match.sectionId) {
       matchedFamilyNodes.add(node.id);
       for (const id of node.childIds) {
         const recordNode = taxonomyNodeById.get(id);
@@ -769,7 +829,7 @@ function renderAlgorithms() {
   }
   for (const match of searchResultIds?.domainMatches?.values() || []) {
     if ((paradigm && match.paradigm !== paradigm) || (family && !canonicalCatalog.some((record) => record.sectionId === match.sectionId && record.family === family)) || (categoryFilter && match.sectionId !== categoryFilter)) continue;
-    for (const node of canonicalTaxonomy.nodes) if (node.type === "family" && node.sectionId === match.sectionId) {
+    for (const node of canonicalTaxonomy.nodes) if (node.type === "family" && !node.recordIdentity && node.sectionId === match.sectionId) {
       matchedFamilyNodes.add(node.id);
       for (const id of node.childIds) {
         const recordNode = taxonomyNodeById.get(id);
@@ -782,8 +842,8 @@ function renderAlgorithms() {
   for (const identity of includedIdentities) {
     let node = taxonomyNodeById.get(`record:${identity}`);
     while (node) {
-      if (node.type === "family") familyIds.add(node.id);
-      node = taxonomyNodeById.get(node.parentIds[0]);
+      if (node.type === "family" && !node.recordIdentity) familyIds.add(node.id);
+      node = taxonomyNodeById.get(node.primaryParentId || node.parentIds[0]);
     }
   }
   taxonomyEducationalById = new Map(canonicalEducational.map((item) => [item.canonical_id, item]));
@@ -829,10 +889,11 @@ function renderAlgorithms() {
   }
   activeTaxonomyDomains = [...domains.values()].map((domain) => ({
     ...domain, count: domain.countIds.size,
-    paradigms: [...domain.paradigms.values()].map((paradigm) => ({ ...paradigm, categories: paradigm.categories.sort((a, b) => a.taskName.localeCompare(b.taskName)) }))
-      .sort((a, b) => a.name.localeCompare(b.name)),
-    categories: domain.categories.sort((a, b) => a.taskName.localeCompare(b.taskName)),
-  })).sort((a, b) => a.name.localeCompare(b.name));
+    paradigms: [...domain.paradigms.values()].map((paradigm) => ({ ...paradigm,
+      categories: paradigm.categories.sort((a, b) => compareKnowledgeTaxonomyChildren(paradigm.name, a.taskName, b.taskName)) }))
+      .sort((a, b) => compareKnowledgeTaxonomyChildren(domain.name, a.name, b.name)),
+    categories: domain.categories.sort((a, b) => compareKnowledgeTaxonomyChildren(domain.name, a.taskName, b.taskName)),
+  })).sort((a, b) => compareKnowledgeTaxonomyChildren("Machine Learning Knowledge Center", a.name, b.name));
   const taxonomyCount = includedIdentities.size;
   if (activeKnowledgeView === "taxonomy") {
     $("#algorithmList").innerHTML = activeTaxonomyDomains.map((domain) => taxonomyDomainHtml(domain, search)).join("") + knowledgeLibraryMatchesHtml() || `<p class="empty">No scientific record or library matches these filters. Try clearing a filter or search term.</p>`;
@@ -988,6 +1049,12 @@ function bindControls() {
     }
   });
   $("#taxonomyCollapseAll").addEventListener("click", () => document.querySelectorAll("#algorithmList details").forEach((branch) => { branch.open = false; }));
+  $("#algorithmList").addEventListener("click", (event) => {
+    const articleButton = event.target.closest("[data-taxonomy-open-article]");
+    if (articleButton) { openCanonicalEncyclopediaArticle(articleButton.dataset.taxonomyOpenArticle); return; }
+    const summary = event.target.closest(".knowledge-domain > summary,.knowledge-paradigm > summary,.knowledge-category > summary,.knowledge-family > summary");
+    if (summary) updateTaxonomySelection(summary.parentElement);
+  });
   $("#graphShowMore").addEventListener("click", () => {
     if (currentSearchQuery && graphMatchLimit < graphMatchedIdentities.length) graphMatchLimit += 40;
     else if (graphOmitted.parentId) graphChildLimits.set(graphOmitted.parentId, (graphChildLimits.get(graphOmitted.parentId) || 40) + 40);
@@ -995,14 +1062,14 @@ function bindControls() {
   });
   $("#graphFit").addEventListener("click", fitTaxonomyGraph);
   $("#graphReset").addEventListener("click", () => { graphExpandedNodeIds = new Set(canonicalTaxonomy ? [canonicalTaxonomy.rootId] : []); graphChildLimits.clear(); graphSelectedNodeId = null; graphViewport = { x: 0, y: 0, scale: 1 }; graphMatchLimit = 40; renderTaxonomyGraph(currentSearchQuery); });
-  $("#graphZoomIn").addEventListener("click", () => { graphViewport.scale = Math.min(3, graphViewport.scale * 1.2); renderTaxonomyGraph(currentSearchQuery); });
-  $("#graphZoomOut").addEventListener("click", () => { graphViewport.scale = Math.max(.25, graphViewport.scale / 1.2); renderTaxonomyGraph(currentSearchQuery); });
+  $("#graphZoomIn").addEventListener("click", () => { graphViewport.scale = Math.min(3, graphViewport.scale * 1.2); updateGraphViewport(); });
+  $("#graphZoomOut").addEventListener("click", () => { graphViewport.scale = Math.max(.25, graphViewport.scale / 1.2); updateGraphViewport(); });
   $("#graphSelection").addEventListener("click", (event) => {
     const ancestorId = event.target.closest("[data-graph-ancestor-id]")?.dataset.graphAncestorId;
     if (ancestorId) { graphSelectedNodeId = ancestorId; for (const ancestor of graphNodeAncestors(ancestorId)) graphExpandedNodeIds.add(ancestor.id); renderTaxonomyGraph(currentSearchQuery); return; }
     if (event.target.closest("#graphOpenArticle")) {
       const node = taxonomyNodeById.get(graphSelectedNodeId);
-      if (node?.recordIdentity) openCanonicalRecord(node.recordIdentity);
+      if (node?.recordIdentity) openCanonicalEncyclopediaArticle(node.recordIdentity);
     }
   });
   const graphSvg = $("#taxonomyGraph");
@@ -1026,7 +1093,7 @@ function bindControls() {
     if (group) { event.preventDefault(); onGraphNodeActivate(group.dataset.graphNodeId); }
   });
   graphSvg.addEventListener("wheel", (event) => {
-    event.preventDefault(); graphViewport.scale = Math.max(.25, Math.min(3, graphViewport.scale * (event.deltaY < 0 ? 1.12 : .89))); renderTaxonomyGraph(currentSearchQuery);
+    event.preventDefault(); graphViewport.scale = Math.max(.25, Math.min(3, graphViewport.scale * (event.deltaY < 0 ? 1.12 : .89))); updateGraphViewport();
   }, { passive: false });
   graphSvg.addEventListener("pointerdown", (event) => {
     if (event.target.closest("[data-graph-node-id]")) return;
@@ -1035,11 +1102,12 @@ function bindControls() {
   graphSvg.addEventListener("pointermove", (event) => {
     if (!graphDragging) return;
     graphViewport.x += event.clientX - graphDragging.x; graphViewport.y += event.clientY - graphDragging.y;
-    graphDragging = { x: event.clientX, y: event.clientY }; renderTaxonomyGraph(currentSearchQuery);
+    graphDragging = { x: event.clientX, y: event.clientY }; updateGraphViewport();
   });
   const stopGraphDrag = () => { graphDragging = null; };
   graphSvg.addEventListener("pointerup", stopGraphDrag); graphSvg.addEventListener("pointercancel", stopGraphDrag); graphSvg.addEventListener("pointerleave", stopGraphDrag);
   $("#algorithmList").addEventListener("toggle", (event) => {
+    updateTaxonomySelection(event.target);
     hydrateTaxonomyBranch(event.target);
     hydrateDetails(event.target);
   }, true);
@@ -1147,12 +1215,14 @@ async function initialize() {
   registryReady = true;
   const status = $("#coverageStatus");
   const notice = $("#catalogNotice");
-  const updateCatalogStatus = (refreshError = null) => {
+  const updateCatalogStatus = (refreshError = null, refreshing = false) => {
     const coverage = validateKnowledgeCoverage(state.catalog);
     if (state.catalog.length && coverage.ok) {
-      status.textContent = `${coverage.total} selectable algorithms covered · aliases reuse their canonical topic · Knowledge Center v${KNOWLEDGE_VERSION}.`;
-      notice.hidden = !refreshError;
-      if (refreshError) notice.textContent = `Educational content is available. Could not refresh the saved executable snapshot (${refreshError.message || "discovery request failed"}); runtime metadata may be stale.`;
+      status.textContent = refreshing ? `Showing the saved snapshot while the existing discovery request refreshes ${coverage.total} selectable algorithms.`
+        : `${coverage.total} selectable algorithms covered · aliases reuse their canonical topic · Knowledge Center v${KNOWLEDGE_VERSION}.`;
+      notice.hidden = !refreshing && !refreshError;
+      if (refreshing) notice.textContent = "Educational content is ready. Runtime execution and parameter metadata are being refreshed from the existing discovery request.";
+      else if (refreshError) notice.textContent = `Educational content is available. Could not refresh the saved executable snapshot (${refreshError.message || "discovery request failed"}); runtime metadata may be stale.`;
     } else if (state.catalog.length) {
       status.textContent = `Catalog coverage check: ${coverage.total} selectable algorithms; missing guides: ${coverage.missing.join(", ") || "none"}; obsolete guide IDs: ${coverage.unknown.join(", ") || "none"}; duplicate topic IDs: ${coverage.duplicates.join(", ") || "none"}.`;
       notice.hidden = false;
@@ -1165,7 +1235,7 @@ async function initialize() {
         : "Runtime algorithm and parameter status will appear when the existing discovery request completes.";
     }
   };
-  updateCatalogStatus();
+  updateCatalogStatus(null, needsDiscoveryRefresh);
   await ensureEncyclopedia();
   if (!encyclopediaSections.length) {
     status.textContent = "Local educational content could not be initialized. Reload the page; the executable discovery request is separate.";

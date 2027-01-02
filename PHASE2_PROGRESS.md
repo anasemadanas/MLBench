@@ -29,7 +29,7 @@
 
 Environment: `C:\Users\D4RK\AppData\Local\MLBench-phase1-venv\Scripts\python.exe`, scikit-learn 1.10.0.
 
-- `tests.test_phase2_parameters`: 8 tests passed after naming verification. Tests construct registered estimator defaults, verify more than 200 supplemental values reach estimators, check sentinel defaults, reject invalid combinations and excessive values, check schema labels/help/ranges, and protect the ID3/CART/smoothing distinctions.
+- `tests.test_estimator_parameters`: 8 tests passed after naming verification. Tests construct registered estimator defaults, verify more than 200 supplemental values reach estimators, check sentinel defaults, reject invalid combinations and excessive values, check schema labels/help/ranges, and protect the ID3/CART/smoothing distinctions.
 - Focused post-fix Python run: 9 tests passed, including the Phase 2 tests and supervised frontend-shaped execution/catalog tests.
 - Pre-naming Python regression suite: `python -m unittest discover -s tests -q` — 172 tests passed, 0 failed, 0 skipped, 0 errors.
 - Final JavaScript regression suite: `node --test tests/*.test.mjs` — 38 passed, 0 failed, 0 skipped, 0 cancelled.

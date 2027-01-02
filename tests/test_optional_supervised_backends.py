@@ -17,7 +17,7 @@ import dataset_store
 import model_store
 
 
-class Phase18RegistryTests(unittest.TestCase):
+class OptionalSupervisedRegistryTests(unittest.TestCase):
     def test_optional_estimators_are_registered_without_being_required_for_core_availability(self):
         catalog = discover(refresh=True)
         by_id = {item["id"]: item for item in catalog["algorithms"]}
@@ -40,9 +40,9 @@ class Phase18RegistryTests(unittest.TestCase):
 
 @unittest.skipUnless(
     all(importlib.util.find_spec(name) is not None for name in ("xgboost", "lightgbm", "catboost", "interpret")),
-    "Phase 18 optional backend wheels are absent",
+    "Optional supervised backend packages are absent",
 )
-class Phase18RuntimeTests(unittest.TestCase):
+class OptionalSupervisedRuntimeTests(unittest.TestCase):
     def test_native_models_run_in_benchmark_with_string_labels_and_regression_targets(self):
         rows = 48
         features = pd.DataFrame({"x": np.arange(rows, dtype=float), "z": np.arange(rows, dtype=float) % 5})
@@ -108,7 +108,7 @@ class Phase18RuntimeTests(unittest.TestCase):
                 frame = pd.DataFrame(rows)
                 upload = client.post(
                     "/api/preview",
-                    data={"paradigm": "supervised", "dataset": (io.BytesIO(frame.to_csv(index=False).encode()), "phase18.csv")},
+                    data={"paradigm": "supervised", "dataset": (io.BytesIO(frame.to_csv(index=False).encode()), "optional-supervised-backends.csv")},
                     content_type="multipart/form-data",
                 )
                 self.assertEqual(upload.status_code, 200, upload.get_data(as_text=True))

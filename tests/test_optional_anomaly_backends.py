@@ -13,20 +13,20 @@ from core.parameter_validation import validate_algorithm_parameters
 from core.unsupervised import run_unsupervised
 
 
-PHASE20_ANOMALY = {
+OPTIONAL_ANOMALY_BACKENDS = {
     "pyod_hbos", "pyod_ecod", "pyod_cblof", "pyod_abod",
     "pyod_loda", "pyod_knn", "pyod_pca", "pyod_inne",
 }
 
 
-class Phase20AnomalyRegistryTests(unittest.TestCase):
+class OptionalAnomalyRegistryTests(unittest.TestCase):
     def test_optional_ids_and_provenance_are_registered_without_importing_pyod(self):
         catalog = discover(refresh=True)
         by_id = {item["id"]: item for item in catalog["algorithms"]}
         self.assertEqual(len(by_id), 139)
         self.assertEqual(catalog["diagnostics"], [])
-        self.assertEqual(PHASE20_ANOMALY & by_id.keys(), PHASE20_ANOMALY)
-        for algorithm_id in PHASE20_ANOMALY:
+        self.assertEqual(OPTIONAL_ANOMALY_BACKENDS & by_id.keys(), OPTIONAL_ANOMALY_BACKENDS)
+        for algorithm_id in OPTIONAL_ANOMALY_BACKENDS:
             item = by_id[algorithm_id]
             self.assertEqual(item["implementation_status"], "implemented")
             self.assertEqual(item["implementation_metadata"]["library"], "PyOD")
@@ -48,7 +48,7 @@ class Phase20AnomalyRegistryTests(unittest.TestCase):
 
 
 @unittest.skipUnless(importlib.util.find_spec("pyod") is not None, "PyOD optional wheel is absent")
-class Phase20AnomalyRuntimeTests(unittest.TestCase):
+class OptionalAnomalyRuntimeTests(unittest.TestCase):
     @staticmethod
     def fixture():
         rng = np.random.default_rng(202)
@@ -61,7 +61,7 @@ class Phase20AnomalyRuntimeTests(unittest.TestCase):
     def test_native_estimators_clone_and_preserve_score_threshold_conventions(self):
         matrix, _ = self.fixture()
         catalog = {item["id"]: item for item in discover()["algorithms"]}
-        for algorithm_id in sorted(PHASE20_ANOMALY):
+        for algorithm_id in sorted(OPTIONAL_ANOMALY_BACKENDS):
             with self.subTest(algorithm_id=algorithm_id):
                 metadata, module = load_algorithm(algorithm_id)
                 params = dict(metadata["default_parameters"])
@@ -83,7 +83,7 @@ class Phase20AnomalyRuntimeTests(unittest.TestCase):
             "data": columns,
             "config": {"learning_paradigm": "unsupervised", "task_type": "anomaly_detection",
                        "roles": {**{f"x{index}": "num" for index in range(matrix.shape[1])}, "reference": "ignore"},
-                       "reference_column": "reference", "algorithms": sorted(PHASE20_ANOMALY),
+                       "reference_column": "reference", "algorithms": sorted(OPTIONAL_ANOMALY_BACKENDS),
                        "algorithm_instances": [{"instance_id": "cfg_ecod_second", "algorithm_id": "pyod_ecod",
                                                 "parameters": {"contamination": 0.2}, "label": "ECOD second"}],
                        "random_state": 19},
@@ -111,7 +111,7 @@ class Phase20AnomalyRuntimeTests(unittest.TestCase):
 
     def test_invalid_contamination_is_rejected_by_native_parameter_validation(self):
         catalog = {item["id"]: item for item in discover()["algorithms"]}
-        for algorithm_id in PHASE20_ANOMALY:
+        for algorithm_id in OPTIONAL_ANOMALY_BACKENDS:
             with self.subTest(algorithm_id=algorithm_id):
                 with self.assertRaisesRegex(ValueError, "contamination"):
                     validate_algorithm_parameters(catalog[algorithm_id], {"contamination": 0.75},

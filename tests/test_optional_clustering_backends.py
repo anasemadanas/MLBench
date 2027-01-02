@@ -12,7 +12,7 @@ from app import app
 from core.parameter_validation import validate_algorithm_parameters
 
 
-PHASE19 = {
+OPTIONAL_CLUSTERING_BACKENDS = {
     "fuzzy_cmeans": "skfuzzy",
     "hdbscan_external": "hdbscan",
     "pyclustering_cure": "pyclustering",
@@ -21,13 +21,13 @@ PHASE19 = {
 }
 
 
-class Phase19RegistryTests(unittest.TestCase):
+class OptionalClusteringRegistryTests(unittest.TestCase):
     def test_optional_backends_are_registered_with_actionable_availability(self):
         catalog = discover(refresh=True)
         by_id = {item["id"]: item for item in catalog["algorithms"]}
         self.assertEqual(len(by_id), 139)
         self.assertEqual(catalog["diagnostics"], [])
-        for algorithm_id, dependency in PHASE19.items():
+        for algorithm_id, dependency in OPTIONAL_CLUSTERING_BACKENDS.items():
             item = by_id[algorithm_id]
             self.assertEqual(item["implementation_status"], "implemented")
             self.assertEqual(item["availability"] == "available", importlib.util.find_spec(dependency) is not None)
@@ -51,9 +51,9 @@ class Phase19RegistryTests(unittest.TestCase):
         self.assertEqual(response.get_json()["models"][0]["status"], "success")
 
 
-@unittest.skipUnless(all(importlib.util.find_spec(name) is not None for name in PHASE19.values()),
-                     "Phase 19 optional backend wheels are absent")
-class Phase19RuntimeTests(unittest.TestCase):
+@unittest.skipUnless(all(importlib.util.find_spec(name) is not None for name in OPTIONAL_CLUSTERING_BACKENDS.values()),
+                     "Optional clustering backend packages are absent")
+class OptionalClusteringRuntimeTests(unittest.TestCase):
     @staticmethod
     def data():
         rng = np.random.default_rng(51)
@@ -137,7 +137,7 @@ class Phase19RuntimeTests(unittest.TestCase):
                 "task_type": "clustering",
                 "roles": {"x": "num", "y": "num"},
                 "reference_column": "reference",
-                "algorithms": list(PHASE19),
+                "algorithms": list(OPTIONAL_CLUSTERING_BACKENDS),
                 "algorithm_params": {
                     "fuzzy_cmeans": {"n_clusters": 2, "max_iter": 80, "metric": "euclidean"},
                     "hdbscan_external": {"min_cluster_size": 5, "min_samples": 4},
@@ -158,7 +158,7 @@ class Phase19RuntimeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.get_json())
         models = response.get_json()["models"]
         self.assertEqual(len(models), 6)
-        self.assertEqual({model["algorithm_id"] for model in models}, set(PHASE19))
+        self.assertEqual({model["algorithm_id"] for model in models}, set(OPTIONAL_CLUSTERING_BACKENDS))
         self.assertTrue(all(model["status"] == "success" for model in models), models)
         self.assertEqual(models[0]["configuration_instance_id"], "fuzzy_cmeans")
         self.assertEqual(models[5]["configuration_instance_id"], "cfg_fuzzy_three")

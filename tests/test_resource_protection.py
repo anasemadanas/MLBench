@@ -15,7 +15,7 @@ from app import app
 import dataset_store
 
 
-class PhaseThreeResourceProtectionTests(unittest.TestCase):
+class ResourceProtectionTests(unittest.TestCase):
     def test_cost_classification_covers_expensive_existing_paradigm_families(self):
         expected = {
             "spectral_clustering", "agglomerative", "dbscan", "gaussian_mixture",

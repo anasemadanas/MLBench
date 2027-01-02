@@ -41,7 +41,7 @@ from app import app
 
 
 class ModelInspectionTests(unittest.TestCase):
-    def test_phase17_inspectors_expose_native_fitted_artifacts_without_extra_estimator_calls(self):
+    def test_inspectors_expose_native_fitted_artifacts_without_extra_estimator_calls(self):
         x = np.column_stack([np.linspace(-1, 1, 30), np.linspace(1, 3, 30), np.sin(np.linspace(0, 2, 30))])
         y_reg = 0.7 * x[:, 0] - 0.2 * x[:, 1] + 1.0
         y_clf = np.where(y_reg > 0.6, "yes", "no")

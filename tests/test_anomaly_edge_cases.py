@@ -20,7 +20,7 @@ class FixedLabelDetector:
         return np.linspace(1.0, -1.0, len(matrix))
 
 
-class Phase23DegenerateAnomalyTests(unittest.TestCase):
+class DegenerateAnomalyTests(unittest.TestCase):
     def test_all_normal_and_all_anomalous_detector_labels_keep_defined_reference_metrics(self):
         frame = pd.DataFrame({
             "x": np.arange(12, dtype=float),

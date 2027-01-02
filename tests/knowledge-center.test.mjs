@@ -254,7 +254,7 @@ test("all 33 classification IDs use distinct scientific articles with option det
   }
 });
 
-test("Phase 16 encyclopedia covers A–S with structured family content, learning paths, comparisons, and library references", () => {
+test("Core encyclopedia has structured family content, learning paths, comparisons, and library references", () => {
   assert.equal(encyclopediaCounts.sections, 19);
   assert.equal(encyclopediaSections.map((item) => item.letter).join(""), "ABCDEFGHIJKLMNOPQRS");
   assert.equal(encyclopediaCounts.families, encyclopediaSections.reduce((sum, item) => sum + item.groups.length, 0));
@@ -338,7 +338,7 @@ test("paradigm method categories and algorithm identities stay distinct from exe
   assert.ok(paradigmEducationalArticles.filter((article) => article.category === "reinforcement").every((article) => article.support_status === (article.kind === "algorithm" ? "unsupported" : "not_applicable")));
 });
 
-test("Phase 16.6-A adds independent educational-only supervised articles inside their scientific families", () => {
+test("Educational-only supervised articles remain inside their scientific families", () => {
   assert.equal(supervisedEducationalArticles.length, 50);
   assert.deepEqual(
     Object.fromEntries(["classification", "regression"].map((category) => [category,
@@ -382,7 +382,7 @@ test("Phase 16.6-A adds independent educational-only supervised articles inside 
   }
 });
 
-test("Phase 16 encyclopedia UI has local category/library/type filters and responsive learning aids", async () => {
+test("Encyclopedia UI has local category, library, and type filters with responsive learning aids", async () => {
   const page = await readFile(new URL("../static/knowledge-center.html", import.meta.url), "utf8");
   const renderer = await readFile(new URL("../static/js/knowledge-center-page.mjs", import.meta.url), "utf8");
   const content = await readFile(new URL("../static/js/knowledge-content.mjs", import.meta.url), "utf8");
@@ -1041,7 +1041,7 @@ test("canonical catalog maps every runtime ID and excludes aliases while retaini
   assert.equal(knowledgeCatalogCounts(catalog, 3).registered, 3);
 });
 
-test("Phase 18–20 executable support and availability stay synchronized across Knowledge Center views and Library Directory", async () => {
+test("Executable support and availability stay synchronized across Knowledge Center views and Library Directory", async () => {
   const introducedIds = [
     "xgboost_clf", "xgboost_reg", "lightgbm_clf", "lightgbm_reg", "catboost_clf", "catboost_reg", "ebm_clf", "ebm_reg",
     "fuzzy_cmeans", "hdbscan_external", "pyclustering_cure", "pyclustering_rock", "pyclustering_bang",
@@ -1183,7 +1183,7 @@ test("all knowledge sources enter the canonical catalog and the compatibility A�
   assert.ok(catalogTaxonomyEntries(withFuture).some((record) => record.name === "Future Method"), "future family method must enter the taxonomy automatically");
 });
 
-test("Phase 16.6-D advanced records share canonical identities, families, options, and search", () => {
+test("Advanced records share canonical identities, families, options, and search", () => {
   assert.ok(advancedEducationalArticles.length >= 200);
   assert.ok(advancedScientificOptions.length >= 100);
   assert.equal(new Set(advancedEducationalArticles.map((item) => item.id)).size, advancedEducationalArticles.length);
@@ -1219,7 +1219,7 @@ test("Phase 16.6-D advanced records share canonical identities, families, option
   assert.doesNotMatch(rendered, /<script/i);
 });
 
-test("Phase 16.6-D.1 tree and graph derive a bounded acyclic hierarchy from the canonical catalog", () => {
+test("Tree and graph derive a bounded acyclic hierarchy from the canonical catalog", () => {
   const registry = expectedIds.map((id) => ({ id, name: id.replaceAll("_", " "), category: "classification",
     ...(id === "logistic_regression" ? { implementation_metadata: { library: "scikit-learn", class: "LogisticRegression", installed_versions: { "scikit-learn": "1.10.0" } } } : {}) }));
   const catalog = buildKnowledgeCatalog(registry, encyclopediaSections, educationalEntries, {}, unimplementedReferences,
@@ -1361,7 +1361,7 @@ test("canonical taxonomy keeps every primary record under the ordered scientific
   assert.ok(recordNodes.every((node) => visited.has(node.id)), "every original educational/runtime record remains reachable from the root");
 });
 
-test("Phase 16.6-D.1 Encyclopedia renders the canonical scientific hierarchy instead of A–S sections", async () => {
+test("Encyclopedia renders the canonical scientific hierarchy", async () => {
   const renderer = await readFile(new URL("../static/js/knowledge-center-page.mjs", import.meta.url), "utf8");
   const filterMarkup = renderer.slice(renderer.indexOf("function updateEncyclopediaFilters()"), renderer.indexOf("function knowledgeLibraryMatchesHtml()"));
   const encyclopediaRender = renderer.slice(renderer.indexOf("function renderEncyclopedia(search = \"\")"), renderer.indexOf("function hydrateEncyclopediaBranch(details)"));

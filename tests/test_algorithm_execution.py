@@ -139,7 +139,7 @@ class AlgorithmExecutionTests(unittest.TestCase):
             response = self.client.post("/api/reinforcement", json={"config": config})
         return response
 
-    def test_phase17_new_supervised_estimators_execute_through_benchmark_api(self):
+    def test_supervised_estimators_execute_through_benchmark_api(self):
         cases = [
             ("ridge_classifier", "classification", {"solver": "auto"}),
             ("ridge_classifier_cv", "classification", {"cv": 3, "alphas": [0.1, 1.0], "class_weight": "balanced"}),
@@ -156,7 +156,7 @@ class AlgorithmExecutionTests(unittest.TestCase):
                 else:
                     csv = ("x,z,target\n" + "".join(f"{i},{i % 7},{i * 0.7 + 1}\n" for i in range(40))).encode()
                     uploaded = self.client.post("/api/preview", data={
-                        "dataset": (io.BytesIO(csv), "phase17-regression.csv"), "paradigm": "supervised",
+                        "dataset": (io.BytesIO(csv), "regression-upload.csv"), "paradigm": "supervised",
                     }, content_type="multipart/form-data")
                     self.assertEqual(uploaded.status_code, 200, uploaded.get_json())
                     dataset_id = uploaded.get_json()["dataset_id"]
@@ -178,7 +178,7 @@ class AlgorithmExecutionTests(unittest.TestCase):
                 self.assertEqual(model["algorithm_id"], algorithm_id)
                 self.assertEqual(model["status"], "success", model)
 
-    def test_phase17_new_unsupervised_estimators_fit_and_return_bounded_artifacts(self):
+    def test_unsupervised_estimators_fit_and_return_bounded_artifacts(self):
         cases = {
             "affinity_propagation": "clustering",
             "factor_analysis": "dimensionality_reduction",
@@ -219,7 +219,7 @@ class AlgorithmExecutionTests(unittest.TestCase):
                 if task == "dimensionality_reduction":
                     self.assertTrue(model["details"]["transformed_values"])
 
-    def test_phase17_resource_guards_reject_before_native_estimator_fitting(self):
+    def test_resource_guards_reject_before_native_estimator_fitting(self):
         from core.common.optimization import validate_non_supervised_resource_work, validate_specialized_estimator_work
         catalog = {item["id"]: item for item in discover()["algorithms"]}
         with self.assertRaisesRegex(ValueError, "pairwise temporary storage"):
@@ -249,7 +249,7 @@ class AlgorithmExecutionTests(unittest.TestCase):
                 run_unsupervised(small, projection)
             fit.assert_not_called()
 
-    def test_phase17_catalog_expansion_preserves_alias_and_has_zero_diagnostics(self):
+    def test_catalog_preserves_aliases_and_has_zero_diagnostics(self):
         catalog = discover(refresh=True)
         self.assertEqual(len(catalog["algorithms"]), 139)
         selectable = [item for item in catalog["algorithms"] if item.get("availability") == "available" and not item.get("compatibility_alias_of")]

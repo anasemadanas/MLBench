@@ -20,7 +20,7 @@ from dataset.generate_examples import SEED, generate_examples
 DATASET_DIR = Path(__file__).resolve().parents[1] / "dataset"
 
 
-class Phase06DatasetLibraryTests(unittest.TestCase):
+class DatasetLibraryTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.upload_patch = patch.object(dataset_store, "UPLOAD_DIR", Path(self.temp.name) / "uploads")
@@ -266,7 +266,7 @@ class Phase06DatasetLibraryTests(unittest.TestCase):
         }
         trained = self.client.post("/api/models/train-final", json={
             "algorithm_id": "svm", "dataset_id": dataset_id, "config": config,
-            "name": "Phase 06 precomputed kernel example",
+            "name": "Precomputed kernel example",
         })
         self.assertEqual(trained.status_code, 201, trained.get_json())
         model_id = trained.get_json()["model"]["model_id"]

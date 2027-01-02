@@ -203,7 +203,7 @@ test("all-paradigm dashboard charts preserve bounded fitted outputs and distinct
     ["self_supervised", { algorithm_id: "autoencoder", algorithm_name: "Autoencoder", status: "success", metrics: {}, details: { pretraining: { embeddings: [[0.1, 0.2], [0.8, 0.7]], loss_history: [2, 1] } } }],
     ["reinforcement", { algorithm_id: "q_learning", algorithm_name: "Q Learning", status: "success", metrics: {}, details: { episode_rewards: [1, 2], episode_lengths: [4, 3], successes: [1, 0], q_table: [[1, 2], [-1, 0]], evaluation: { episode_rewards: [0, 3] } } }],
   ];
-  const records = fixtures.map(([paradigm, model], index) => createDashboardRecord(result([model]), { paradigm, id: `phase10-${index}`, name: `Fixture ${index}` }));
+  const records = fixtures.map(([paradigm, model], index) => createDashboardRecord(result([model]), { paradigm, id: `dashboard-fixture-${index}`, name: `Fixture ${index}` }));
   const definitions = dashboardChartDefinitions(records, "accuracy", { comparable: false });
   const ids = new Set(definitions.map((definition) => definition.id));
   for (const id of ["cluster-sizes", "clustering-quality", "cluster-centers", "reduction-explained_variance", "reduction-explained_variance_ratio", "reduction-singular_values", "reduction-components", "reduction-cumulative-explained-variance", "semi-supervised-coverage", "self-supervised-embedding-autoencoder", "rl-episode_rewards-q_learning", "rl-cumulative-rewards-q_learning", "rl-evaluation_episode_rewards-q_learning", "rl-lengths-q_learning", "rl-successes-q_learning", "rl-q-table-q_learning", "anomaly-scores"]) assert.ok([...ids].some((candidate) => candidate === id || candidate.startsWith(`${id}-`)), id);

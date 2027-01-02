@@ -24,7 +24,7 @@ Environment: `C:\Users\D4RK\AppData\Local\MLBench-phase1-venv` (repository requi
 
 - Discovery: 77 algorithms; 0 metadata diagnostics.
 - Operational smoke runs: all 27 built-in classifiers and 23 regressors succeeded on deterministic synthetic data. Earlier unsupervised smoke runs covered 11 clustering, 6 dimensionality-reduction, and 3 anomaly-detection estimators.
-- Targeted suite: `tests.test_evaluation_configuration`, `tests.test_four_paradigms`, `tests.test_upload_flow`, and `tests.test_phase1_native_extensions` — 57 passed.
+- Targeted suite: `tests.test_evaluation_configuration`, `tests.test_four_paradigms`, `tests.test_upload_flow`, and `tests.test_native_estimator_extensions` — 57 passed.
 - Full suite: `python -m unittest discover -s tests` — 153 passed, 0 failed, 0 errors, 0 skipped.
 - Python compilation, JavaScript syntax checks, and `git diff --check` passed.
 

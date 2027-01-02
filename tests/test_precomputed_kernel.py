@@ -136,7 +136,7 @@ class PrecomputedKernelTests(unittest.TestCase):
         frame, roles, gram = _fixture()
         config = _config("classification", "svm", roles, evaluation_method="kfold")
         config["workload_confirmation"]["configuration_digest"] = workload_configuration_digest(config)
-        owner = "phase1-precomputed-test"
+        owner = "precomputed-kernel-test"
         model_id = None
         try:
             saved = train_final_model(frame, config, "svm", owner, name="Precomputed SVC")
@@ -162,7 +162,7 @@ class PrecomputedKernelTests(unittest.TestCase):
             "parameter_spaces": {"svm": {"C": [0.5, 1.0]}},
         })
         config["workload_confirmation"]["configuration_digest"] = workload_configuration_digest(config)
-        owner = "phase1-precomputed-search"
+        owner = "precomputed-kernel-search"
         model_id = None
         try:
             saved = train_final_model(frame, config, "svm", owner, name="Tuned precomputed SVC")
@@ -178,7 +178,7 @@ class PrecomputedKernelTests(unittest.TestCase):
         csv_bytes = frame.to_csv(index=False).encode("utf-8")
         client = app.test_client()
         uploaded = client.post("/api/preview", data={
-            "dataset": (io.BytesIO(csv_bytes), "phase1-precomputed.csv"), "paradigm": "supervised",
+            "dataset": (io.BytesIO(csv_bytes), "precomputed-kernel.csv"), "paradigm": "supervised",
         }, content_type="multipart/form-data")
         self.assertEqual(uploaded.status_code, 200, uploaded.get_data(as_text=True))
         dataset_id = uploaded.get_json()["dataset_id"]

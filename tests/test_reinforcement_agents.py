@@ -9,7 +9,7 @@ from core.reinforcement import _run_episodes, run_reinforcement
 from environments.examples.gridworld import GridWorld
 
 
-class Phase22ReinforcementTests(unittest.TestCase):
+class ReinforcementAgentTests(unittest.TestCase):
     def test_registry_adds_five_custom_agents_without_diagnostics(self):
         result = discover(refresh=True)
         self.assertEqual(len(result["algorithms"]), 139)

@@ -9,7 +9,7 @@ from core.execution.supervised_factory import create_builtin_model
 from benchmark import run_benchmark
 
 
-class PhaseOneNativeExtensionsTests(unittest.TestCase):
+class NativeEstimatorExtensionTests(unittest.TestCase):
     def test_native_estimators_are_discovered_without_diagnostics(self):
         result = discover(refresh=True)
         ids = {item["id"] for item in result["algorithms"]}

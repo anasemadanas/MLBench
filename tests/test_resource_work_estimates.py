@@ -14,7 +14,7 @@ from core.discovery import discover, load_algorithm
 from core.parameter_validation import validate_algorithm_parameters
 
 
-class Phase09ResourceAlgorithmTests(unittest.TestCase):
+class ResourceWorkEstimateTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.catalog = {item["id"]: item for item in discover(refresh=True)["algorithms"]}

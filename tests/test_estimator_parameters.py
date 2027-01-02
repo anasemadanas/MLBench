@@ -47,7 +47,7 @@ def _changed_value(schema, current):
     return candidate
 
 
-class PhaseTwoParameterTests(unittest.TestCase):
+class EstimatorParameterTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.algorithms = {item["id"]: item for item in discover(refresh=True)["algorithms"]}

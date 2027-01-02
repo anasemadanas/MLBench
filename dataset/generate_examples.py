@@ -1,4 +1,4 @@
-"""Deterministically generate the small synthetic Phase 06 teaching datasets.
+"""Deterministically generate the small synthetic synthetic teaching datasets.
 
 Existing user datasets are intentionally not touched by this generator.
 Run with ``python dataset/generate_examples.py`` to create missing examples;

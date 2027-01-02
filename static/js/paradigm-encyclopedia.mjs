@@ -7,7 +7,7 @@ const option = (id, name, category, principle, compatibility, reference) => Obje
   mlbenchDefault: "Not applicable: educational-only method.",
   cost: "Depends on the owning method, model, data size, and implementation.",
   supportStatus: "unsupported", reference,
-  implementationVersion: "No external implementation is pinned or installed by MLBench; version-specific behavior is deferred to Phase 16.6-F.",
+  implementationVersion: "No external implementation is pinned or installed by MLBench; version-specific behavior requires separate verification.",
   parameterMappingStatus: "Scientific concept; no universal native parameter mapping is asserted.",
 });
 

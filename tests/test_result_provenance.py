@@ -10,7 +10,7 @@ from core.self_supervised import run_self_supervised
 from core.unsupervised import run_unsupervised
 
 
-class Phase23ProvenanceTests(unittest.TestCase):
+class ResultProvenanceTests(unittest.TestCase):
     def test_fingerprint_is_stable_and_distinguishes_values_order_and_schema(self):
         frame = pd.DataFrame({"x": [1.0, 2.0, 3.0], "label": ["a", "b", "a"]})
         fingerprint = dataframe_fingerprint(frame)

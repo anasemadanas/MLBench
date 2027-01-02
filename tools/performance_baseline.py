@@ -1,4 +1,4 @@
-r"""Bounded local HTTP/performance probe for Phase 14 (development only).
+r"""Bounded local HTTP performance probe (development only).
 
 Run from the repository root with ``.venv\Scripts\python.exe tools\performance_baseline.py``.
 It starts a private Waitress listener on loopback and never targets a deployment.
@@ -100,7 +100,7 @@ def remove_probe_datasets(dataset_store):
             metadata = json.loads(metadata_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if metadata.get("filename") == "phase14.csv" and metadata.get("sha256") == digest:
+        if metadata.get("filename") == "performance-probe.csv" and metadata.get("sha256") == digest:
             removed += bool(dataset_store.remove_dataset(metadata.get("id")))
     return removed
 
@@ -281,7 +281,7 @@ def start_queue_monitor():
                 queued = sum(job["status"] == "queued" for job in background_jobs._jobs.values())
             samples.append((active, queued))
 
-    thread = threading.Thread(target=monitor, name="phase14-queue-monitor", daemon=True)
+    thread = threading.Thread(target=monitor, name="performance-probe-queue-monitor", daemon=True)
     thread.start()
 
     def finish():
@@ -298,10 +298,10 @@ def start_queue_monitor():
 
 
 def upload(user, content):
-    boundary = f"mlbench-phase14-{user.index:04d}"
+    boundary = f"mlbench-performance-probe-{user.index:04d}"
     head = (
         f"--{boundary}\r\nContent-Disposition: form-data; name=\"paradigm\"\r\n\r\nsupervised\r\n"
-        f"--{boundary}\r\nContent-Disposition: form-data; name=\"dataset\"; filename=\"phase14.csv\"\r\n"
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"dataset\"; filename=\"performance-probe.csv\"\r\n"
         "Content-Type: text/csv\r\n\r\n"
     ).encode()
     body = head + content + f"\r\n--{boundary}--\r\n".encode()
@@ -452,7 +452,7 @@ def run_level(base_url, level):
             "configuration_digest": workload_configuration_digest(gp_config),
         }
         gp_before = gp_fit_count()
-        gp_boundary = "mlbench-phase14-gp"
+        gp_boundary = "mlbench-performance-probe-gp"
         gp_body = multipart_fields({
             "dataset_id": user.dataset_id,
             "config": json.dumps(gp_config, separators=(",", ":"), allow_nan=False),
@@ -470,7 +470,7 @@ def run_level(base_url, level):
             "method": "grid_search", "cv": 2, "scoring": "accuracy",
             "parameter_spaces": {"decision_tree_clf": {"max_depth": [1, 2]}},
         }
-        search_boundary = "mlbench-phase14-search"
+        search_boundary = "mlbench-performance-probe-search"
         search_body = multipart_fields({
             "dataset_id": user.dataset_id,
             "config": json.dumps(search_config, separators=(",", ":"), allow_nan=False),
@@ -499,7 +499,7 @@ def run_level(base_url, level):
         before_final = fit_count()
         train = user.request("POST", "/api/models/train-final", json_body({
             "algorithm_id": "decision_tree_clf", "dataset_id": user.dataset_id,
-            "config": final_config, "name": "Phase 14 local probe", "description": "bounded 40-row fixture",
+            "config": final_config, "name": "Local performance probe", "description": "bounded 40-row fixture",
         }), {"Content-Type": "application/json"})
         lifecycle = {"train_final": summarize_request(train), "actual_fit_calls": 0}
         if train["status"] == 201:
@@ -545,7 +545,7 @@ def main():
 
     server = waitress.create_server(app, host="127.0.0.1", port=0, threads=WORKER_THREADS, channel_timeout=30)
     port = server.effective_port
-    thread = threading.Thread(target=server.run, name="phase14-waitress", daemon=True)
+    thread = threading.Thread(target=server.run, name="performance-probe-waitress", daemon=True)
     thread.start()
     base_url = f"http://127.0.0.1:{port}"
     all_results = {

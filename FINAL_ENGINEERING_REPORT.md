@@ -88,7 +88,7 @@ Final full regression run for this closure: `.venv\Scripts\python.exe -m unittes
 - Executed a real HTTP upload to `/api/preview` with numeric, constant, categorical, mixed, and all-missing columns, then rendered the returned payload using the browser-side summary and Data Explorer modules. Both rendered successfully. Native browser automation was unavailable in this session (`browser access host is unavailable`), so an actual visible-browser click-through could not be completed.
 - Naive Bayes execution test uses negative-valued numeric features. Multinomial and Complement completed through the existing nonnegative MinMax preprocessing; CategoricalNB completed through the existing categorical encoding/discretization path. All six variants completed the benchmark request.
 
-Targeted tests for these closure fixes: Python `tests.test_upload_flow`, `tests.test_algorithm_execution`, and `tests.test_phase2_parameters` — 33 passed; JavaScript `tests/data-explorer.test.mjs` and `tests/algorithm-selection.test.mjs` — 15 passed.
+Targeted tests for these closure fixes: Python `tests.test_upload_flow`, `tests.test_algorithm_execution`, and `tests.test_estimator_parameters` — 33 passed; JavaScript `tests/data-explorer.test.mjs` and `tests/algorithm-selection.test.mjs` — 15 passed.
 
 - Final regression verification after these fixes: Python .venv\\Scripts\\python.exe -m unittest discover -s tests — 207 passed, 0 failed/errors/skipped (120.954 s); JavaScript node --test tests/*.test.mjs — 54 passed, 0 failed/skipped (171.527 ms). The Python run emitted existing sklearn deprecation/convergence and intentionally exercised error-path logs; it completed with OK.
 

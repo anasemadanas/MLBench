@@ -10,16 +10,16 @@ from core.discovery import discover, load_algorithm
 from core.parameter_validation import validate_algorithm_parameters
 
 
-PHASE20_DR = {"umap", "opentsne", "pacmap"}
+OPTIONAL_DIMENSIONALITY_BACKENDS = {"umap", "opentsne", "pacmap"}
 
 
-class Phase20DimensionalityRegistryTests(unittest.TestCase):
+class OptionalDimensionalityRegistryTests(unittest.TestCase):
     def test_optional_ids_are_lazy_and_have_exact_library_provenance(self):
         catalog = discover(refresh=True)
         by_id = {item["id"]: item for item in catalog["algorithms"]}
         self.assertEqual(len(by_id), 139)
         self.assertEqual(catalog["diagnostics"], [])
-        self.assertEqual(PHASE20_DR & by_id.keys(), PHASE20_DR)
+        self.assertEqual(OPTIONAL_DIMENSIONALITY_BACKENDS & by_id.keys(), OPTIONAL_DIMENSIONALITY_BACKENDS)
         modules = {"umap": "umap", "opentsne": "openTSNE", "pacmap": "pacmap"}
         for algorithm_id, module_name in modules.items():
             item = by_id[algorithm_id]
@@ -32,7 +32,7 @@ class Phase20DimensionalityRegistryTests(unittest.TestCase):
 
     def test_each_exposed_configuration_is_validated_against_context(self):
         by_id = {item["id"]: item for item in discover()["algorithms"]}
-        for algorithm_id in PHASE20_DR:
+        for algorithm_id in OPTIONAL_DIMENSIONALITY_BACKENDS:
             with self.subTest(algorithm_id=algorithm_id):
                 metadata = by_id[algorithm_id]
                 defaults = validate_algorithm_parameters(metadata, {}, {"samples": 80, "features": 5})
@@ -42,8 +42,8 @@ class Phase20DimensionalityRegistryTests(unittest.TestCase):
 
 
 @unittest.skipUnless(all(importlib.util.find_spec(name) is not None for name in ("umap", "openTSNE", "pacmap")),
-                     "Phase 20 dimensionality optional wheels are absent")
-class Phase20DimensionalityRuntimeTests(unittest.TestCase):
+                     "Optional dimensionality reduction packages are absent")
+class OptionalDimensionalityRuntimeTests(unittest.TestCase):
     @staticmethod
     def data():
         rng = np.random.default_rng(490)
@@ -59,7 +59,7 @@ class Phase20DimensionalityRuntimeTests(unittest.TestCase):
             "opentsne": {"perplexity": 8.0, "n_iter": 300, "random_state": 17},
             "pacmap": {"n_neighbors": 8, "random_state": 17},
         }
-        for algorithm_id in sorted(PHASE20_DR):
+        for algorithm_id in sorted(OPTIONAL_DIMENSIONALITY_BACKENDS):
             with self.subTest(algorithm_id=algorithm_id):
                 metadata, module = load_algorithm(algorithm_id)
                 estimator = module.create_estimator(parameters[algorithm_id])
@@ -78,7 +78,7 @@ class Phase20DimensionalityRuntimeTests(unittest.TestCase):
         response = app.test_client().post("/api/unsupervised", json={
             "data": columns,
             "config": {"learning_paradigm": "unsupervised", "task_type": "dimensionality_reduction",
-                       "roles": {name: "num" for name in columns}, "algorithms": sorted(PHASE20_DR),
+                       "roles": {name: "num" for name in columns}, "algorithms": sorted(OPTIONAL_DIMENSIONALITY_BACKENDS),
                        "algorithm_instances": [{"instance_id": "cfg_umap_second", "algorithm_id": "umap",
                                                 "parameters": {"n_neighbors": 10, "random_state": 17}}],
                        "algorithm_params": {"opentsne": {"perplexity": 15.0}},

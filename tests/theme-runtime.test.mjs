@@ -112,10 +112,14 @@ test("Edge preserves selected theme across pages, history, System changes and ta
       }
     });
     await page.call("Runtime.enable"); await page.call("Page.enable"); await page.call("Network.enable");
-    const waitForControl = () => waitFor(async () => page.evaluate(`JSON.stringify({preference:document.documentElement.dataset.themePreference,theme:document.documentElement.dataset.theme,selector:document.querySelector('[data-theme-choice]')?.value,path:location.pathname})`).then((value) => {
+    const waitForControl = (expectedLocation = "/knowledge-center.html") => {
+      const expected = new URL(expectedLocation, base);
+      return waitFor(async () => page.evaluate(`JSON.stringify({preference:document.documentElement.dataset.themePreference,theme:document.documentElement.dataset.theme,selector:document.querySelector('[data-theme-choice]')?.value,path:location.pathname,search:location.search})`).then((value) => {
       const state = JSON.parse(value || "{}");
-      return state.selector && state.path ? state : null;
-    }), "Shared theme control did not initialize");
+        return state.selector && state.path === expected.pathname
+          && (!expected.search || state.search === expected.search) ? state : null;
+      }), `Shared theme control did not initialize at ${expectedLocation}`);
+    };
     const choose = async (value) => {
       await waitFor(async () => page.evaluate("Boolean(document.querySelector('[data-theme-choice]'))"), "Theme selector disappeared during navigation");
       return page.evaluate(`(()=>{const control=document.querySelector('[data-theme-choice]');control.value=${JSON.stringify(value)};control.dispatchEvent(new Event('change',{bubbles:true}));return true})()`);
@@ -123,7 +127,8 @@ test("Edge preserves selected theme across pages, history, System changes and ta
     const navigate = async (path) => {
       activePath = path;
       await page.evaluate(`location.assign(${JSON.stringify(path)})`);
-      const state = await waitForControl();
+      const target = new URL(path, base);
+      const state = await waitForControl(`${target.pathname}${target.search}`);
       if (new URL(path, base).pathname === "/index.html" && !page.algorithmRequirementsChecked) {
         const serialized = await waitFor(async () => {
           const value = await page.evaluate(`(()=>{const labels=[...document.querySelectorAll('#algorithmArea [data-parameter-control][data-requires]')];if(!labels.length)return null;const samples=labels.map(label=>{const value=JSON.parse(label.dataset.requires);return {raw:label.dataset.requires,algorithm:label.closest('[data-cost-algorithm]')?.dataset.costAlgorithm||null,parameter:label.querySelector('[data-parameter]')?.dataset.parameter||null,all:Object.hasOwn(value,'all'),any:Object.hasOwn(value,'any')}});return JSON.stringify({count:samples.length,allOnly:samples.filter(x=>x.all&&!x.any).length,anyOnly:samples.filter(x=>x.any&&!x.all).length,samples:samples.filter(x=>x.all!==x.any).slice(0,6)})})()`);
@@ -137,7 +142,7 @@ test("Edge preserves selected theme across pages, history, System changes and ta
       return state;
     };
     const verifyState = async (preference, theme, path) => {
-      const state = await waitForControl();
+      const state = await waitForControl(path);
       assert.deepEqual({ preference: state.preference, theme: state.theme, selector: state.selector, path: state.path }, { preference, theme, selector: preference, path });
       return state;
     };
@@ -168,10 +173,10 @@ test("Edge preserves selected theme across pages, history, System changes and ta
     await page.call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
     await choose("system"); await verifyState("system", "light", "/index.html");
     await page.call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
-    await waitFor(async () => { const s = await waitForControl(); return s.theme === "dark" ? s : null; }, "System theme did not follow dark OS preference");
+    await waitFor(async () => { const s = await waitForControl("/index.html"); return s.theme === "dark" ? s : null; }, "System theme did not follow dark OS preference");
     await verifyState("system", "dark", "/index.html");
     await page.call("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "light" }] });
-    await waitFor(async () => { const s = await waitForControl(); return s.theme === "light" ? s : null; }, "System theme did not follow light OS preference");
+    await waitFor(async () => { const s = await waitForControl("/index.html"); return s.theme === "light" ? s : null; }, "System theme did not follow light OS preference");
 
     const browserVersion = await (await fetch(`http://127.0.0.1:${debugPort}/json/version`)).json();
     const browserSocket = new WebSocket(browserVersion.webSocketDebuggerUrl);
@@ -196,7 +201,7 @@ test("Edge preserves selected theme across pages, history, System changes and ta
     await second.call("Runtime.enable"); await second.call("Page.enable");
     await waitFor(async () => second.evaluate(`Boolean(document.querySelector('[data-theme-choice]'))`));
     await second.evaluate(`(()=>{const control=document.querySelector('[data-theme-choice]');control.value='dark';control.dispatchEvent(new Event('change',{bubbles:true}))})()`);
-    await waitFor(async () => { const state = await waitForControl(); return state.preference === "dark" && state.selector === "dark" ? state : null; }, "Theme preference did not synchronize from the second browser tab");
+    await waitFor(async () => { const state = await waitForControl("/index.html"); return state.preference === "dark" && state.selector === "dark" ? state : null; }, "Theme preference did not synchronize from the second browser tab");
     await verifyState("dark", "dark", "/index.html");
     assert.equal(JSON.parse(await second.evaluate(`JSON.stringify({preference:document.documentElement.dataset.themePreference,theme:document.documentElement.dataset.theme,selector:document.querySelector('[data-theme-choice]').value})`)).selector, "dark");
     for (const path of ["/benchmark-report.html", "/tree-visualization.html", "/statistical-analysis.html", "/model-manager.html", "/advisor.html", "/account.html", "/jobs.html", "/api-docs.html", "/hyperparameter-optimization.html", "/mathematical-foundations.html", "/interactive-demonstrations.html", "/dataset-tutorials.html", "/advanced-methods.html"]) {

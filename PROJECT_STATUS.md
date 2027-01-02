@@ -1,12 +1,20 @@
 # MLBench Project Status
 
-Updated: 2027-01-02
+Updated: 2027-01-03
 
-## Semantic Naming and Test Organization Cleanup (COMPLETE FOR NAMING SCOPE; EXISTING TEST FAILURES REMAIN)
+## Targeted Regression Fixes Before Phase 24 (COMPLETE)
 
-Renamed 16 phase-numbered Python test modules to domain-based filenames and updated their imports, commands, fixture labels, class names, helper constants, and historical references. Removed phase-based labels from executable UI, Knowledge Center descriptions, dataset generation, and the local performance probe. Historical phase documents and evidence remain intact. No algorithm behavior or dependency changed, and no Phase 24 work is included.
+RFE cost accounting now uses the configured transformed feature count and selected count in its regression fixture. With 10 features, `max_features=3`, and `step=0.5`, scikit-learn 1.10.0 performs two elimination fits (10 then 5 features) plus the final 3-feature fit; the downstream estimator adds one fit, totaling 4 fit units. Two outer folds total 8 units; two search candidates with three inner folds and one refit per outer fold total 56 units. Existing runtime call sites supply transformed feature counts.
 
-Discovery and identity comparison: **556 Python tests before and after**, with all 556 mapped identities preserved; **334 JavaScript tests before and after**, with all 334 mapped identities preserved. Focused renamed-module verification passed **96 Python tests with 23 expected optional-runtime skips**; the two affected JavaScript files passed **78/78**. Full Python discovery ran 556 tests: **532 passed, 23 skipped, 1 failed** in the unchanged `test_performance_controls` cost-estimate assertion (`2 != 4`); the isolated rerun reproduces it. Full JavaScript discovery ran 334 tests: **332 passed, 2 failed**. The Knowledge Center browser catalog count mismatch (965 vs expected 959) also failed in the baseline (333 passed, 1 failed). The Edge theme runtime test failed to initialize its shared theme control in the full run and again in isolation. These failing files were not changed by this cleanup. `git diff --check` passed; no stale phase-based identifiers or old test-module names remain in executable source or references.
+Knowledge Center’s current Tree contains **965 unique canonical record identities**; the old 959 assertion was stale. Regression checks compare primary-placement totals to rendered article identities, reject duplicate catalog/taxonomy identities, and verify explicit educational cross-references resolve. Graph article navigation now lazily appends a canonical runtime or educational article when that record has no existing A–S card, preserving its registry-backed content and identity.
+
+The Edge theme failure was in the verification harness: it accepted stale state while same-path query navigation was pending and some checks waited against the wrong expected path. The harness now waits for the expected path and query. No production theme code changed. The Edge run verified Light, Dark, System changes, persistence, browser history, multiple tabs, and navigation across pages.
+
+Final verification: `.venv\\Scripts\\python.exe -m unittest discover -s tests -q` — **556 run, 533 passed, 23 expected optional-runtime skips, zero failures**. `node --test --test-reporter=spec tests/*.test.mjs` — **334/334 passed**. Focused Edge Knowledge Center and theme tests passed. Python and JavaScript test identities remain **556 and 334**; no test identity was added or removed. `git diff --check` passed. No Phase 24 work is included.
+
+## Semantic Naming and Test Organization Cleanup (COMPLETE)
+
+Renamed 16 phase-numbered Python test modules to domain-based filenames and updated their imports, commands, fixture labels, class names, helper constants, and historical references. Removed phase-based labels from executable UI, Knowledge Center descriptions, dataset generation, and the local performance probe. Historical phase documents and evidence remain intact. Discovery and identity comparison at that checkpoint: **556 Python tests** and **334 JavaScript tests**, all identities preserved. No algorithm behavior or dependency changed.
 
 ## Phase 23 — Cross-Library Benchmark Verification (COMPLETE FOR VERIFIED LOCAL SCOPE)
 

@@ -1445,6 +1445,7 @@ test("A–S family records are searchable and render their original details and 
   assert.ok(sourceEntries.length >= 363 + unsupervisedEducationalArticles.length - 1 + paradigmEducationalArticles.length - 14,
     "existing A–S topics remain and all independent paradigm articles are added");
   assert.ok(catalog.every((record) => record.identity));
+  assert.equal(new Set(catalog.map((record) => record.identity)).size, catalog.length, "canonical catalog identities must be unique");
   const sourceBackedRecords = catalog.filter((record) => record.sourceEntry);
   const renderedSections = catalogEncyclopediaSections(catalog);
   const renderedEntries = renderedSections.flatMap((section) => section.groups.flatMap((family) => family.entries));
@@ -1454,6 +1455,16 @@ test("A–S family records are searchable and render their original details and 
       (source.runtime_id && entry.runtime_id === source.runtime_id && entry.name === source.name)), `missing stable Encyclopedia article identity for ${source.name}`);
   }
   const taxonomy = catalogTaxonomyEntries(catalog);
+  assert.equal(new Set(taxonomy.map((record) => record.identity)).size, taxonomy.length, "taxonomy must place each canonical educational identity once");
+  const educationalById = new Map(catalog.filter((record) => record.educationalId).map((record) => [record.educationalId, record]));
+  const runtimeById = new Map(catalog.filter((record) => record.runtimeId).map((record) => [record.runtimeId, record]));
+  for (const entry of educationalEntries) {
+    const target = entry.canonical_article_id ? educationalById.get(entry.canonical_article_id)
+      : entry.registry_id ? runtimeById.get(entry.registry_id) : null;
+    if (entry.canonical_article_id || entry.registry_id) {
+      assert.ok(target?.crossReferences?.includes(entry), `cross-reference for ${entry.name} must resolve to its canonical record`);
+    }
+  }
   for (const record of taxonomy) {
     const item = { canonical_id: record.identity, name: record.name, official_name: record.name, family_name: record.family,
       source_kind: record.sourceEntry?.kind || record.article?.kind, support_status: record.support,

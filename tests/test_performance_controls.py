@@ -83,7 +83,8 @@ class PerformanceControlsTests(unittest.TestCase):
         self.assertEqual(model_fit_costs(["decision_tree_clf"], metadata,
                                          feature_selection={"method": "select_from_model"})["decision_tree_clf"], 33)
         self.assertEqual(model_fit_costs(["decision_tree_clf"], metadata,
-                                         feature_selection={"method": "rfe", "step": 0.5})["decision_tree_clf"], 4)
+                                         feature_selection={"method": "rfe", "max_features": 3, "step": 0.5},
+                                         feature_count=10)["decision_tree_clf"], 4)
 
     def test_permutation_importance_work_is_bounded_and_tuned_models_are_skipped(self):
         self.assertEqual(estimated_permutation_work(

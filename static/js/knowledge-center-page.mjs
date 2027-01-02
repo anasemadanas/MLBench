@@ -675,11 +675,34 @@ function openCanonicalEncyclopediaArticle(identity) {
   const target = record.runtimeId
     ? document.getElementById(`algorithm-${record.runtimeId}`)
     : document.querySelector(`#encyclopediaList [data-taxonomy-educational="${CSS.escape(identity)}"]`);
-  if (!target) return;
-  target.open = true;
-  if (record.runtimeId) hydrateDetails(target);
-  else hydrateEncyclopediaBranch(target);
-  (record.runtimeId ? document.getElementById(`algorithm-${record.runtimeId}`) : document.querySelector(`#encyclopediaList [data-taxonomy-educational="${CSS.escape(identity)}"]`))?.scrollIntoView({ block: "start", behavior: "smooth" });
+  let article = target;
+  if (!article) {
+    const template = document.createElement("template");
+    if (record.runtimeId && record.registry) template.innerHTML = articleHtml(record.registry);
+    else {
+      const source = record.sourceEntry || record.article || record.crossReferences?.[0] || {};
+      template.innerHTML = renderKnowledgeEntryHtml({
+        canonical_id: identity,
+        name: record.name,
+        official_name: record.name,
+        source_kind: source.kind || record.kind,
+        support_status: record.support,
+        explanation: record.articleContent?.purpose || source.description,
+        objective: record.articleContent?.math,
+        limitations: record.articleContent?.limits,
+        references: record.articleContent?.references || source.references || [],
+        source_record: source,
+        legacy_sources: record.crossReferences || source.legacySources || [],
+      });
+    }
+    article = template.content.firstElementChild;
+    if (article) $("#encyclopediaList").append(article);
+  }
+  if (!article) return;
+  article.open = true;
+  if (record.runtimeId) hydrateDetails(article);
+  else hydrateEncyclopediaBranch(article);
+  article.scrollIntoView({ block: "start", behavior: "smooth" });
   if (family) family.open = true;
 }
 

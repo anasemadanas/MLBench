@@ -232,6 +232,13 @@ class PreprocessingPipelineTests(unittest.TestCase):
             feature_selection={"method": "rfe", "max_features": 3, "step": 0.5}, feature_count=10,
         )
         self.assertEqual(estimated_total_model_fits(["decision_tree_clf"], 2, fit_costs=costs), 8)
+        nested_search = {
+            "method": "grid_search", "cv": 3, "n_iter": 10,
+            "parameter_spaces": {"decision_tree_clf": {"max_depth": [2, 3]}},
+        }
+        self.assertEqual(estimated_total_model_fits(
+            ["decision_tree_clf"], 2, optimization=nested_search, fit_costs=costs,
+        ), 56)
         no_signal = make_feature_selector({"method": "fpr", "alpha": 0.001}, "classification")
         with self.assertRaisesRegex(ValueError, "retained no features"):
             no_signal.fit(np.arange(18, dtype=float).reshape(6, 3), np.array([0, 1, 0, 1, 0, 1]))

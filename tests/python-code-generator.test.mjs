@@ -84,6 +84,19 @@ test("generated code restores explicit count and fraction estimator types", () =
   assert.doesNotMatch(artifacts.code, /__mlbench_numeric_mode__/);
 });
 
+test("generated Python preserves fixed FeatureHasher bucket settings", () => {
+  const config = {
+    learning_paradigm: "supervised", task: "classification", algorithms: ["logistic_regression"],
+    roles: { signal: "num", category: "cat", target: "target_clf" },
+    evaluation_method: "holdout", preprocessing: { encoding: "hashing", hashing_features: 64 },
+    algorithm_params: { logistic_regression: {} },
+  };
+  const artifacts = createPythonArtifacts({ config, catalog, context: { datasetFilename: "hashing.csv" } });
+  assert.match(artifacts.code, /"encoding": "hashing"/);
+  assert.match(artifacts.code, /"hashing_features": 64/);
+  runPython(["-c", "import ast,sys; ast.parse(sys.stdin.read())"], artifacts.code);
+});
+
 test("generated Python and notebook preserve explicit precomputed kernel input roles", () => {
   const config = {
     learning_paradigm: "supervised", task: "classification", algorithms: ["svm"],
@@ -99,13 +112,13 @@ test("generated Python and notebook preserve explicit precomputed kernel input r
   assert.ok(artifacts.notebook.cells.some((cell) => cell.cell_type === "code" && cell.source.join("").includes("kernel::<sample-id>")));
 });
 
-test("generated Python documents the backend MAPE percent-point contract without rescaling values", () => {
+test("generated Python documents the backend MAPE percentage contract without rescaling values", () => {
   const config = {
     learning_paradigm: "supervised", task: "regression", algorithms: ["gamma_reg"],
     roles: { feature: "num", target: "target_reg" }, evaluation_method: "kfold", n_splits: 5,
   };
   const artifacts = createPythonArtifacts({ config, catalog, context: { datasetFilename: "unused.csv" } });
-  assert.match(artifacts.code, /Returned regression metric 'mape' is percent points/);
+  assert.match(artifacts.code, /Returned regression metric 'mape' is a percentage/);
   assert.match(artifacts.code, /'mean_absolute_percentage_error' is a separate ratio metric/);
   assert.match(artifacts.code, /result = run_experiment\(\)/);
 });

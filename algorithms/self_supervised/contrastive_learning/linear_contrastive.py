@@ -4,7 +4,7 @@ import numpy as np
 ALGORITHM = {
     "id": "linear_contrastive",
     "name": "Linear Contrastive Representation",
-    "description": "Learns embeddings by aligning Gaussian-augmented positive pairs and separating negative pairs.",
+    "description": "Custom margin-based contrastive objective: aligns Gaussian-augmented views and separates randomly paired samples. The legacy 'temperature' setting is a negative-pair margin, not InfoNCE temperature scaling.",
     "learning_paradigm": "self_supervised",
     "task_type": "contrastive_learning",
     "built_in": True,
@@ -18,7 +18,11 @@ ALGORITHM = {
             "exclusive_minimum": True,
             "maximum": 1,
         },
-        "temperature": {"type": "number", "minimum": 0, "exclusive_minimum": True},
+        "temperature": {
+            "type": "number", "minimum": 0, "exclusive_minimum": True,
+            "label": "Negative-pair margin (legacy parameter: temperature)",
+            "help": "Squared-hinge distance margin for negative pairs. This custom objective does not use InfoNCE temperature scaling.",
+        },
     },
     "system_parameters": {"random_state": {"type": "integer", "minimum": 0}},
     "dependencies": ["numpy"],
@@ -60,8 +64,10 @@ class LinearContrastive:
             gradient = (2.0 / positive_projection.size) * (positive_delta.T @ positive_projection)
             negative_loss = 0.0
             if X.shape[0] > 1:
-                # Pair adjacent examples to construct label-free negative pairs.
-                negative_delta = X - np.roll(X, 1, axis=0)
+                # Shuffle each epoch so row order does not define negative pairs.
+                negative_order = rng.permutation(X.shape[0])
+                negative_batch = X[negative_order]
+                negative_delta = negative_batch - np.roll(negative_batch, 1, axis=0)
                 negative_projection = negative_delta @ self.projection_
                 distances = np.linalg.norm(negative_projection, axis=1) + 1e-8
                 active = distances < margin

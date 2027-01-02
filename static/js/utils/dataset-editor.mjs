@@ -302,7 +302,12 @@ export function datasetQuality(model, targetColumn = null, task = "classificatio
   const columns = model.columns.map((column, index) => {
     const values = model.rows.map((row) => row[index]);
     const present = values.filter((value) => !isMissing(value));
-    const unique = new Set(present.map((value) => `${typeof value}:${String(value)}`));
+    const valueCounts = new Map();
+    for (const value of present) {
+      const key = `${typeof value}:${String(value)}`;
+      valueCounts.set(key, (valueCounts.get(key) || 0) + 1);
+    }
+    const unique = new Set(valueCounts.keys());
     let invalid = 0;
     let outlierIqr = 0;
     let outlierZ = 0;
@@ -329,6 +334,7 @@ export function datasetQuality(model, targetColumn = null, task = "classificatio
     }
     const uniqueCount = unique.size;
     const uniqueRatio = uniqueCount / Math.max(1, present.length);
+    const dominantRatio = present.length ? Math.max(0, ...valueCounts.values()) / present.length : 0;
     const identifierName = /(^|[\s_-])(id|identifier|uuid|key)([\s_-]|$)/i.test(column.name);
     const sequence = present.map(Number);
     const sequentialInteger = column.type === "numeric" && present.length >= 3 && present.length === rowCount && numeric.length === present.length &&
@@ -353,6 +359,8 @@ export function datasetQuality(model, targetColumn = null, task = "classificatio
       unique: uniqueCount, uniqueRatio, constant: present.length > 0 && uniqueCount <= 1,
       identifier, identifierEvidence, identifierReason,
       highCardinality: column.type === "categorical" && uniqueCount >= 20 && uniqueRatio >= 0.5,
+      nearConstant: present.length >= 20 && uniqueCount > 1 && dominantRatio >= 0.95,
+      dominantRatio,
       invalid, outlierIqr, outlierZ,
     };
   });
@@ -403,6 +411,7 @@ export function datasetQuality(model, targetColumn = null, task = "classificatio
     constantColumns: columns.filter((column) => column.constant).map((column) => column.name),
     identifierColumns: columns.filter((column) => column.identifier).map((column) => column.name),
     highCardinalityColumns: columns.filter((column) => column.highCardinality).map((column) => column.name),
+    nearConstantColumns: columns.filter((column) => column.nearConstant).map((column) => column.name),
     invalidColumns: columns.filter((column) => column.invalid).map((column) => ({ name: column.name, count: column.invalid })),
     classDistribution, targetStatistics, leakageWarnings,
   };
@@ -414,7 +423,7 @@ export function datasetToCsv(model) {
 }
 
 export function datasetToQualityCsv(quality) {
-  const fields = ["name", "type", "missing", "missing_percent", "unique", "constant", "potential_identifier", "identifier_evidence", "identifier_reason", "high_cardinality", "invalid", "iqr_outliers", "zscore_outliers"];
+  const fields = ["name", "type", "missing", "missing_percent", "unique", "constant", "near_constant", "dominant_value_ratio", "potential_identifier", "identifier_evidence", "identifier_reason", "high_cardinality", "invalid", "iqr_outliers", "zscore_outliers"];
   const quote = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
-  return [fields.map(quote).join(","), ...quality.columnsQuality.map((column) => [column.name, column.type, column.missing, column.missingPercent, column.unique, column.constant, column.identifier, column.identifierEvidence, column.identifierReason, column.highCardinality, column.invalid, column.outlierIqr, column.outlierZ].map(quote).join(","))].join("\r\n");
+  return [fields.map(quote).join(","), ...quality.columnsQuality.map((column) => [column.name, column.type, column.missing, column.missingPercent, column.unique, column.constant, column.nearConstant, column.dominantRatio, column.identifier, column.identifierEvidence, column.identifierReason, column.highCardinality, column.invalid, column.outlierIqr, column.outlierZ].map(quote).join(","))].join("\r\n");
 }

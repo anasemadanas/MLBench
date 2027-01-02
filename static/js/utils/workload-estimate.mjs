@@ -12,13 +12,18 @@ function maximumSetting(parameters, space, name) {
     : Number(parameters[name] ?? 1);
 }
 
-function selectorFitUnits(selection = {}) {
+function selectorFitUnits(selection = {}, featureCount = 1) {
   if (selection.method === "select_from_model") return 32;
-  if (selection.method === "rfe") return Math.ceil(1 / Number(selection.step || 0.2)) + 1;
+  if (selection.method === "rfe") {
+    const count = Math.max(1, Math.floor(Number(featureCount) || 1));
+    const selected = Math.min(count, Math.max(1, Math.floor(Number(selection.max_features) || 10)));
+    const step = Math.max(1, Math.floor(Number(selection.step || 0.2) * count));
+    return Math.max(1, Math.ceil((count - selected) / step) + 1);
+  }
   return 0;
 }
 
-function estimatorFitUnits(algorithm, overrides = {}, space = {}, featureSelection = {}, classCount = 1) {
+function estimatorFitUnits(algorithm, overrides = {}, space = {}, featureSelection = {}, classCount = 1, featureCount = 1, selectorFeatureCount = featureCount) {
   const parameters = { ...(algorithm.default_parameters || {}), ...(algorithm.parameters || {}), ...overrides };
   const id = algorithm.id;
   const treeCount = Math.max(1, maximumSetting(parameters, space, "n_estimators"));
@@ -44,10 +49,11 @@ function estimatorFitUnits(algorithm, overrides = {}, space = {}, featureSelecti
   else if (TREE_ENSEMBLES.has(id)) units = maximumSetting(parameters, space, "n_estimators");
   else if (id === "hist_gradient_boosting_clf" || id === "hist_gradient_boosting_reg") units = maximumSetting(parameters, space, "max_iter");
   else units = 1;
-  return units + selectorFitUnits(featureSelection);
+  return units + selectorFitUnits(featureSelection, selectorFeatureCount);
 }
 
-function preprocessingWorkPerFit(options = {}, rows = 0, numericFeatures = 1, categoricalFeatures = 0) {
+function preprocessingWorkPerFit(options = {}, rows = 0, numericFeatures = 1, categoricalFeatures = 0,
+                                 categoricalFeatureStats = []) {
   let units = 0;
   const numericCount = Math.max(1, numericFeatures);
   if (options.numeric_imputation === "knn") {
@@ -60,7 +66,50 @@ function preprocessingWorkPerFit(options = {}, rows = 0, numericFeatures = 1, ca
     units += work / 1_000_000;
   }
   if (options.encoding === "target") units += rows * categoricalFeatures * Number(options.target_encoder_cv || 5) / 1_000_000;
+  if (options.encoding === "hashing") units += rows * Number(options.hashing_features || 256) / 1_000_000;
   if (options.discretization === "kmeans") units += rows * numericCount * Number(options.discretization_bins || 5) * 5 / 1_000_000;
+  if (options.numeric_transform === "quantile") {
+    units += rows * numericCount * Math.max(1, Math.ceil(Math.log2(Math.max(2, Math.min(rows, 100_000))))) / 1_000_000;
+  } else if (options.numeric_transform === "power") {
+    units += rows * numericCount * 20 / 1_000_000;
+  }
+  if (Number(options.clip_quantile || 0) > 0 || (options.row_normalization || "none") !== "none") {
+    units += rows * numericCount / 1_000_000;
+  }
+  if (options.missing_indicators === true) units += rows * (numericCount + categoricalFeatures) / 1_000_000;
+  const encoding = options.encoding || "onehot";
+  const categoryCap = Math.min(1000, Math.max(2, Number(options.max_categories || 1000)));
+  const categoryWidth = encoding === "onehot"
+    ? categoricalFeatureStats.length
+      ? categoricalFeatureStats.reduce((sum, item) =>
+        sum + Math.min(categoryCap, Math.max(1, Number(item.unique || 0) + (options.categorical_imputation === "constant" && item.missing ? 1 : 0))), 0)
+      : categoricalFeatures * categoryCap
+    : encoding === "hashing" ? (categoricalFeatures ? Number(options.hashing_features || 256) : 0)
+    : categoricalFeatures;
+  const inputWidth = numericFeatures + categoryWidth + (options.missing_indicators === true ? numericFeatures + categoricalFeatures : 0);
+  const extraction = options.feature_extraction || "none";
+  if (extraction === "polynomial") {
+    const degree = Number(options.polynomial_degree || 2);
+    const choose = (n, k) => {
+      if (k > n) return 0;
+      let value = 1;
+      for (let index = 1; index <= k; index += 1) {
+        value = value * (n - k + index) / index;
+        if (value > 20_000) return 20_002;
+      }
+      return Math.round(value);
+    };
+    const outputWidth = options.polynomial_interaction_only === true
+      ? Array.from({ length: Math.min(degree, inputWidth) }, (_, index) => choose(inputWidth, index + 1)).reduce((sum, value) => Math.min(20_001, sum + value), 0)
+      : choose(inputWidth + degree, degree) - 1;
+    if (outputWidth > 20_000 || rows * outputWidth * 8 > 512 * 1024 * 1024) return null;
+    units += rows * outputWidth / 1_000_000;
+  } else if (["pca", "truncated_svd"].includes(extraction)) {
+    const components = Number(options.feature_components || 2);
+    if (components > inputWidth || (extraction === "pca" && components > rows)) return null;
+    if (rows * components * 8 + (extraction === "pca" ? rows * inputWidth * 8 : 0) > 512 * 1024 * 1024) return null;
+    units += rows * inputWidth * components / 1_000_000;
+  }
   return units;
 }
 
@@ -146,14 +195,33 @@ export function estimateBenchmarkWorkload({
   const outerSplits = outerSplitCount(evaluationMethod, folds, repeats, rows, pOut);
   if (!Number.isFinite(outerSplits) || outerSplits < 1) return null;
   const exceedsCombinatorialSplitLimit = ["leave_p_out", "leave_p_groups_out"].includes(evaluationMethod) && outerSplits > 200;
-  const preprocessingPerFit = precomputedKernel ? 0 : preprocessingWorkPerFit(preprocessing, rows, numericFeatures, categoricalFeatures);
+  const preprocessingPerFit = precomputedKernel ? 0 : preprocessingWorkPerFit(preprocessing, rows, numericFeatures, categoricalFeatures, categoricalFeatureStats);
   if (preprocessingPerFit === null) return { fitUnits: 0, outerSplits, preprocessingWorkUnits: null, exceedsLimit: true };
   let transformedFeatures = numericFeatures;
   if (preprocessing.encoding === "onehot" || !preprocessing.encoding) {
     const cap = Number(preprocessing.max_categories || 1000);
-    transformedFeatures += categoricalFeatureStats.reduce((sum, item) =>
-      sum + Math.min(cap, Number(item.unique || 0) + (preprocessing.categorical_imputation === "constant" && item.missing ? 1 : 0)), 0);
-  } else transformedFeatures += categoricalFeatures;
+    transformedFeatures += categoricalFeatureStats.length
+      ? categoricalFeatureStats.reduce((sum, item) =>
+        sum + Math.min(cap, Number(item.unique || 0) + (preprocessing.categorical_imputation === "constant" && item.missing ? 1 : 0)), 0)
+      : categoricalFeatures * cap;
+  } else if (preprocessing.encoding === "hashing") transformedFeatures += categoricalFeatures ? Number(preprocessing.hashing_features || 256) : 0;
+  else transformedFeatures += categoricalFeatures;
+  if (preprocessing.missing_indicators === true) transformedFeatures += numericFeatures + categoricalFeatures;
+  if (preprocessing.feature_extraction === "polynomial") {
+    const degree = Number(preprocessing.polynomial_degree || 2);
+    const choose = (n, k) => {
+      if (k > n) return 0;
+      let value = 1;
+      for (let index = 1; index <= k; index += 1) value = value * (n - k + index) / index;
+      return Math.round(value);
+    };
+    transformedFeatures = preprocessing.polynomial_interaction_only === true
+      ? Array.from({ length: Math.min(degree, transformedFeatures) }, (_, index) => choose(transformedFeatures, index + 1)).reduce((sum, value) => sum + value, 0)
+      : choose(transformedFeatures + degree, degree) - 1;
+  } else if (["pca", "truncated_svd"].includes(preprocessing.feature_extraction)) {
+    transformedFeatures = Number(preprocessing.feature_components || 2);
+  }
+  const selectorInputFeatures = transformedFeatures;
   if (featureSelection.method === "k_best") transformedFeatures = Math.min(transformedFeatures, Number(featureSelection.k || transformedFeatures));
   else if (featureSelection.method === "percentile") transformedFeatures = Math.min(transformedFeatures, Math.ceil(transformedFeatures * Number(featureSelection.percentile || 20) / 100));
   else if (["select_from_model", "rfe"].includes(featureSelection.method)) transformedFeatures = Math.min(transformedFeatures, Number(featureSelection.max_features || 10));
@@ -187,7 +255,7 @@ export function estimateBenchmarkWorkload({
     const algorithm = algorithms.find((entry) => entry.id === algorithmId);
     if (!algorithm) continue;
     const space = optimization?.parameter_spaces?.[searchKey] || optimization?.parameter_spaces?.[algorithmId] || {};
-    const cost = estimatorFitUnits(algorithm, parameters, space, featureSelection, targetClassCount);
+    const cost = estimatorFitUnits(algorithm, parameters, space, featureSelection, targetClassCount, transformedFeatures, selectorInputFeatures);
     const values = Object.values(space);
     let algorithmTotal = 0;
     if (optimization && values.length && values.every((items) => Array.isArray(items) && items.length)) {
@@ -315,11 +383,42 @@ const PAIRWISE_PARADIGM_ALGORITHMS = new Set([
 
 export function estimateNonSupervisedWorkload({
   algorithms = [], selected = [], algorithmParams = {}, rows = 0, features = 1,
-  algorithmInstances = [], taskType = null, operationLimit = 2_000_000_000, pairwiseBytesLimit = 256 * 1024 * 1024,
+  algorithmInstances = [], taskType = null, preprocessing = {}, numericFeatures = features,
+  categoricalFeatures = 0, categoricalFeatureStats = [],
+  operationLimit = 2_000_000_000, pairwiseBytesLimit = 256 * 1024 * 1024,
 } = {}) {
   if ((!selected.length && !algorithmInstances.length) || rows < 1) return null;
   const safeRows = Math.max(1, Number(rows) || 1);
-  const safeFeatures = Math.max(1, Number(features) || 1);
+  const numericCount = Math.max(0, Number(numericFeatures) || 0);
+  const categoricalCount = Math.max(0, Number(categoricalFeatures) || 0);
+  const safeFeatures = Math.max(1, numericCount + categoricalCount || Number(features) || 1);
+  const categoryCap = Math.min(1000, Math.max(2, Number(preprocessing.max_categories || 1000)));
+  const categoryWidth = (preprocessing.encoding || "onehot") === "onehot"
+    ? categoricalFeatureStats.length
+      ? categoricalFeatureStats.reduce((sum, item) => sum + Math.min(categoryCap, Math.max(1, Number(item.unique || 0))), 0)
+      : categoricalCount * categoryCap
+    : preprocessing.encoding === "hashing" ? (categoricalCount ? Number(preprocessing.hashing_features || 256) : 0)
+    : categoricalCount;
+  let preprocessingUnits = preprocessingWorkPerFit(preprocessing, safeRows, numericCount, categoricalCount, categoricalFeatureStats);
+  if (preprocessingUnits === null) return {
+    operations: 0, pairwiseBytes: 0, exceedsLimit: true, operationLimit, pairwiseBytesLimit,
+    contributors: [], preprocessingRejected: true,
+  };
+  if (categoricalCount) {
+    // Category conversion and bounded one-hot materialization both scale with rows × encoded width.
+    const encodingUnits = preprocessing.encoding === "hashing" ? 0 : safeRows * categoryWidth / 1_000_000;
+    if (!Number.isFinite(encodingUnits)) return {
+      operations: 0, pairwiseBytes: 0, exceedsLimit: true, operationLimit, pairwiseBytesLimit,
+      contributors: [], preprocessingRejected: true,
+    };
+    preprocessingUnits += encodingUnits;
+  }
+  let transformedFeatures = Math.max(1, numericCount + categoryWidth + (preprocessing.missing_indicators === true ? numericCount + categoricalCount : 0));
+  if (preprocessing.feature_extraction === "polynomial") {
+    transformedFeatures = polynomialFeatureCount(transformedFeatures, Number(preprocessing.polynomial_degree || 2), false, preprocessing.polynomial_interaction_only === true);
+  } else if (["pca", "truncated_svd"].includes(preprocessing.feature_extraction)) {
+    transformedFeatures = Math.max(1, Number(preprocessing.feature_components || 2));
+  }
   const integer = (value, fallback, minimum = 1) => {
     const result = Number(value ?? fallback);
     return Number.isFinite(result) ? Math.max(minimum, Math.floor(result)) : minimum;
@@ -338,7 +437,7 @@ export function estimateNonSupervisedWorkload({
     const parameters = { ...(algorithm.default_parameters || {}), ...(algorithm.parameters || {}), ...configuration.parameters };
     let work = 0;
     if (PAIRWISE_PARADIGM_ALGORITHMS.has(algorithmId)) {
-      work = safeRows * safeRows * safeFeatures;
+      work = safeRows * safeRows * transformedFeatures;
       if (["spectral_clustering", "kernel_pca"].includes(algorithmId)) work = safeRows ** 3;
       if (["label_propagation", "label_spreading"].includes(algorithmId)) {
         work *= integer(parameters.max_iter, algorithmId === "label_propagation" ? 1000 : 30);
@@ -347,68 +446,69 @@ export function estimateNonSupervisedWorkload({
     } else if (algorithmId === "tsne") {
       const iterations = integer(parameters.max_iter, 1000);
       if (parameters.method === "exact") {
-        work = safeRows ** 2 * safeFeatures * iterations;
+        work = safeRows ** 2 * transformedFeatures * iterations;
         pairwiseBytes = Math.max(pairwiseBytes, safeRows ** 2 * 8 * 3);
       } else {
-        work = safeRows * safeFeatures * Math.max(1, Math.ceil(Math.log2(Math.max(2, safeRows)))) * iterations * 10;
+        work = safeRows * transformedFeatures * Math.max(1, Math.ceil(Math.log2(Math.max(2, safeRows)))) * iterations * 10;
         pairwiseBytes = Math.max(pairwiseBytes, safeRows ** 2 * 8);
       }
     } else if (["gaussian_mixture", "bayesian_gaussian_mixture"].includes(algorithmId)) {
-      work = safeRows * safeFeatures ** 2 * integer(parameters.n_components, 1) * integer(parameters.max_iter, 100);
+      work = safeRows * transformedFeatures ** 2 * integer(parameters.n_components, 1) * integer(parameters.max_iter, 100);
     } else if (["kmeans", "minibatch_kmeans"].includes(algorithmId)) {
       const nInit = parameters.n_init === "auto" ? (parameters.init === "random" ? 10 : 1) : integer(parameters.n_init, 1);
-      work = safeRows * safeFeatures * integer(parameters.n_clusters, 8) * integer(parameters.max_iter, 300) * nInit;
+      work = safeRows * transformedFeatures * integer(parameters.n_clusters, 8) * integer(parameters.max_iter, 300) * nInit;
     } else if (algorithmId === "nmf") {
-      work = safeRows * safeFeatures * integer(parameters.n_components, 2) * integer(parameters.max_iter, 200);
+      work = safeRows * transformedFeatures * integer(parameters.n_components, 2) * integer(parameters.max_iter, 200);
     } else if (algorithmId === "pca") {
-      const components = Math.min(safeRows, safeFeatures, integer(parameters.n_components, Math.min(safeRows, safeFeatures)));
+      const components = Math.min(safeRows, transformedFeatures, integer(parameters.n_components, Math.min(safeRows, transformedFeatures)));
       const solver = parameters.svd_solver || "auto";
-      if (solver === "covariance_eigh" || (solver === "auto" && safeFeatures <= 1000 && safeRows >= 10 * safeFeatures)) {
-        work = safeRows * safeFeatures ** 2 + safeFeatures ** 3;
-        pairwiseBytes = Math.max(pairwiseBytes, safeFeatures ** 2 * 8 * 3);
+      if (solver === "covariance_eigh" || (solver === "auto" && transformedFeatures <= 1000 && safeRows >= 10 * transformedFeatures)) {
+        work = safeRows * transformedFeatures ** 2 + transformedFeatures ** 3;
+        pairwiseBytes = Math.max(pairwiseBytes, transformedFeatures ** 2 * 8 * 3);
       } else if (solver === "randomized") {
-        const width = Math.min(safeFeatures, components + integer(parameters.n_oversamples, 10));
-        work = safeRows * safeFeatures * width * integer(parameters.iterated_power, 7);
-        pairwiseBytes = Math.max(pairwiseBytes, (safeRows * width + safeFeatures * width) * 8 * 2);
+        const width = Math.min(transformedFeatures, components + integer(parameters.n_oversamples, 10));
+        work = safeRows * transformedFeatures * width * integer(parameters.iterated_power, 7);
+        pairwiseBytes = Math.max(pairwiseBytes, (safeRows * width + transformedFeatures * width) * 8 * 2);
       } else {
-        work = safeRows * safeFeatures * Math.min(safeRows, safeFeatures);
-        pairwiseBytes = Math.max(pairwiseBytes, safeRows * safeFeatures * 8 * 2);
+        work = safeRows * transformedFeatures * Math.min(safeRows, transformedFeatures);
+        pairwiseBytes = Math.max(pairwiseBytes, safeRows * transformedFeatures * 8 * 2);
       }
     } else if (algorithmId === "fast_ica") {
-      const components = Math.min(safeFeatures, integer(parameters.n_components, safeFeatures));
-      work = safeRows * safeFeatures * Math.min(safeRows, safeFeatures) + safeRows * safeFeatures * components * integer(parameters.max_iter, 200);
-      pairwiseBytes = Math.max(pairwiseBytes, (safeRows * safeFeatures + safeFeatures ** 2) * 8 * 2);
+      const components = Math.min(transformedFeatures, integer(parameters.n_components, transformedFeatures));
+      work = safeRows * transformedFeatures * Math.min(safeRows, transformedFeatures) + safeRows * transformedFeatures * components * integer(parameters.max_iter, 200);
+      pairwiseBytes = Math.max(pairwiseBytes, (safeRows * transformedFeatures + transformedFeatures ** 2) * 8 * 2);
     } else if (algorithmId === "truncated_svd") {
-      const components = Math.min(safeFeatures, integer(parameters.n_components, 2));
+      const components = Math.min(transformedFeatures, integer(parameters.n_components, 2));
       const width = components + (parameters.algorithm === "arpack" ? 1 : integer(parameters.n_oversamples, 10));
-      const boundedWidth = Math.min(safeFeatures, width);
-      work = safeRows * safeFeatures * boundedWidth * integer(parameters.n_iter, 5);
-      pairwiseBytes = Math.max(pairwiseBytes, (safeRows * boundedWidth + safeFeatures * boundedWidth) * 8 * 2);
+      const boundedWidth = Math.min(transformedFeatures, width);
+      work = safeRows * transformedFeatures * boundedWidth * integer(parameters.n_iter, 5);
+      pairwiseBytes = Math.max(pairwiseBytes, (safeRows * boundedWidth + transformedFeatures * boundedWidth) * 8 * 2);
     } else if (algorithmId === "incremental_pca") {
-      const components = Math.min(safeRows, safeFeatures, integer(parameters.n_components, Math.min(safeRows, safeFeatures)));
+      const components = Math.min(safeRows, transformedFeatures, integer(parameters.n_components, Math.min(safeRows, transformedFeatures)));
       const batchSize = parameters.batch_size == null
-        ? Math.min(safeRows, 5 * safeFeatures)
-        : Math.min(safeRows, Math.max(components, integer(parameters.batch_size, 5 * safeFeatures)));
+        ? Math.min(safeRows, 5 * transformedFeatures)
+        : Math.min(safeRows, Math.max(components, integer(parameters.batch_size, 5 * transformedFeatures)));
       const remainder = safeRows % batchSize;
       const effectiveBatch = remainder && remainder < components && batchSize < safeRows
         ? Math.min(safeRows, batchSize + remainder) : batchSize;
-      work = safeRows * safeFeatures * Math.min(effectiveBatch, safeFeatures) + safeRows * safeFeatures * components;
-      pairwiseBytes = Math.max(pairwiseBytes, effectiveBatch * safeFeatures * 8 * 2 + safeRows * components * 8);
+      work = safeRows * transformedFeatures * Math.min(effectiveBatch, transformedFeatures) + safeRows * transformedFeatures * components;
+      pairwiseBytes = Math.max(pairwiseBytes, effectiveBatch * transformedFeatures * 8 * 2 + safeRows * components * 8);
     } else if (algorithmId === "bisecting_kmeans") {
-      work = safeRows * safeFeatures * Math.max(1, integer(parameters.n_clusters, 8) - 1) * integer(parameters.max_iter, 300) * integer(parameters.n_init, 1);
-      pairwiseBytes = Math.max(pairwiseBytes, safeRows * safeFeatures * 8 * 2);
+      work = safeRows * transformedFeatures * Math.max(1, integer(parameters.n_clusters, 8) - 1) * integer(parameters.max_iter, 300) * integer(parameters.n_init, 1);
+      pairwiseBytes = Math.max(pairwiseBytes, safeRows * transformedFeatures * 8 * 2);
     } else if (algorithmId === "self_training") {
-      work = safeRows * safeFeatures * (integer(parameters.max_iter, 10) + 1);
+      work = safeRows * transformedFeatures * (integer(parameters.max_iter, 10) + 1);
     } else if (["linear_autoencoder", "linear_contrastive"].includes(algorithmId)) {
-      work = safeRows * safeFeatures * integer(parameters.embedding_dim, Math.min(8, safeFeatures)) * integer(parameters.epochs, 100);
+      work = safeRows * transformedFeatures * integer(parameters.embedding_dim, Math.min(8, transformedFeatures)) * integer(parameters.epochs, 100);
     } else if (algorithmId === "isolation_forest") {
       const samples = Math.min(safeRows, integer(parameters.max_samples, 256));
-      work = integer(parameters.n_estimators, 100) * samples * safeFeatures * Math.max(1, Math.ceil(Math.log2(Math.max(2, samples))));
+      work = integer(parameters.n_estimators, 100) * samples * transformedFeatures * Math.max(1, Math.ceil(Math.log2(Math.max(2, samples))));
     }
     if (taskType === "clustering") {
-      work += safeRows ** 2 * safeFeatures;
+      work += safeRows ** 2 * transformedFeatures;
       pairwiseBytes = Math.max(pairwiseBytes, safeRows ** 2 * 8);
     }
+    work += preprocessingUnits;
     operations += work;
     contributors.push({ id, algorithm_id: algorithmId, operations: Math.ceil(work) });
   }

@@ -12,6 +12,7 @@ const method = (name, kind = "method", description = "", options = {}) => ({
   legacyArticleNames: options.legacyArticleNames || [], legacyArticleIds: options.legacyArticleIds || [],
   runtime_ids: options.runtime_ids || (options.runtime_id ? [options.runtime_id] : []),
   implementation: options.implementation || "Educational reference; no executable MLBench contract.",
+  limitations: options.limitations || "",
   variants: options.variants || "Implementation-specific; see the linked reference. Not a separate algorithm unless the method definition changes.",
   objective: options.objective || "Not applicable as a separate objective; see the family definition.",
   cost: options.cost || "Depends on sample count, feature dimension, representation and implementation.",
@@ -489,7 +490,7 @@ const baseEncyclopediaSections = Object.freeze([
       method("UMAP", "algorithm", "Fuzzy neighborhood graph embedding.", { implementation:"umap-learn UMAP; not installed/registered." }),
       method("PaCMAP and TriMap", "algorithm family", "Pair/triplet constraints preserve different neighborhood relations.", { implementation:"External research implementations; not integrated." }),
       method("Multidimensional Scaling", "algorithm family", "Coordinates approximate supplied dissimilarities under stress.", { aliases:["MDS"], implementation:"sklearn MDS unregistered; metric/nonmetric forms." }),
-      method("Autoencoders", "neural representation family", "Encoder-decoder minimizes reconstruction or related objective.", { runtime_id:"linear_autoencoder", implementation:"MLBench registers a bounded numeric denoising autoencoder; deep variants are separate." }),
+      method("Autoencoders", "neural representation family", "MLBench's bounded numeric denoising autoencoder masks feature values independently, reconstructs clean numeric input, and returns only the learned embedding from transform.", { runtime_id:"linear_autoencoder", implementation:"Registered bounded numeric custom implementation; deep variants are separate.", limitations:"The reported reconstruction error is measured on the pretraining rows. It is not held-out reconstruction quality, and no public inverse-transform API is exposed." }),
     ]),
   ]),
   S("anomaly", "F", "Anomaly and Novelty Detection", "Outlier detection on reference rows differs from predicting novel unseen observations.", [
@@ -533,6 +534,7 @@ const baseEncyclopediaSections = Object.freeze([
       method("SimCLR", "algorithm", "Two augmented views, projection head and contrastive objective.", { variants:"Augmentations, temperature, batch size." }),
       method("MoCo", "algorithm", "Momentum encoder and key queue provide contrastive references.", { aliases:["Momentum Contrast"] }),
       method("CPC", "algorithm", "Predicts future latent representations from context.", { aliases:["Contrastive Predictive Coding"] }),
+      method("Linear Contrastive Representation", "algorithm", "MLBench's custom tabular method aligns two Gaussian-noise views of each row and separates randomly paired rows with a squared-hinge distance-margin objective.", { runtime_id:"linear_contrastive", implementation:"Custom linear projection; not SimCLR, InfoNCE, or a native scikit-learn estimator.", objective:"Mean positive-view squared distance plus squared-hinge negative-pair margin loss.", limitations:"The retained configuration key temperature is a compatibility name for the negative-pair margin; it does not scale similarity logits. Training loss is an optimization diagnostic, not downstream representation quality." }),
       method("Representation evaluation and downstream tasks", "evaluation method", "Uses linear probes, fine-tuning or transfer tasks to assess learned representations; each protocol answers a different question."),
       method("Autoregressive pretraining", "objective family", "Factorizes sequence probability into next-token/step conditional predictions."),
     ]),
@@ -545,7 +547,7 @@ const baseEncyclopediaSections = Object.freeze([
     ]),
     F("Masked and reconstruction objectives", "Reconstructs masked/corrupted inputs or predicts hidden content.", "MAE uses asymmetric image encoder/decoder; denoising autoencoder reconstructs clean input from corruption.", "Mask/corrupt input; encode; reconstruct; test representation on separate task.", "Mask unit and target define information learned.", "Compute depends on token/patch size, model and epochs.", "Dense self-supervision.", "Reconstruction alone does not prove downstream utility.", "Image, text, audio or structured inputs under explicit masking.", "MAE is not MLBench's numeric denoising autoencoder.", "Autoregressive learning", ref("https://openaccess.thecvf.com/content/CVPR2022/papers/He_Masked_Autoencoders_Are_Scalable_Vision_Learners_CVPR_2022_paper.pdf"), [
       method("Masked Autoencoder", "algorithm", "Reconstructs masked image patches through asymmetric vision transformer.", { aliases:["MAE"], implementation:"Deep method, not MLBench executable." }),
-      method("Denoising Autoencoder", "algorithm", "Maps corrupted input back to clean target.", { runtime_id:"linear_autoencoder", implementation:"Registered bounded numeric custom implementation; distinct from MAE." }),
+      method("Denoising Autoencoder", "algorithm", "A tanh encoder and linear decoder reconstruct clean numeric input from independently masked feature values; transform returns only the learned embedding.", { runtime_id:"linear_autoencoder", implementation:"Registered bounded numeric custom implementation; distinct from MAE.", limitations:"The reported reconstruction error is measured on the pretraining rows. It is not held-out reconstruction quality, and no public inverse-transform API is exposed." }),
       method("Masked Language Modeling", "objective", "Predicts selected masked tokens from surrounding context.", { aliases:["MLM", "BERT objective"] }),
     ]),
   ]),

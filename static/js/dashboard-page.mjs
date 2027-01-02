@@ -7,7 +7,7 @@ import { createExperimentStorage } from "./utils/experiment-storage.mjs";
 import { accountInfo } from "./auth-client.mjs";
 import { chartConfig, dashboardChartDefinitions, normalizeEmbeddingAxes, renderChartCard, svgForChart } from "./utils/dashboard-charts.mjs";
 import { updateRenderedChartTheme } from "./utils/theme-chart-config.mjs";
-import { formatMetricValue, metricLabel } from "./utils/formatters.js";
+import { formatMetricValue, metricDefinition, metricDefinitionsForModels, metricExportLabel, metricLabel } from "./utils/formatters.js";
 
 const $ = (selector) => document.querySelector(selector);
 const state = { summaries: [], records: [], selected: new Set(), charts: new Map(), definitions: new Map(), catalog: [], preferences: {}, observer: null };
@@ -69,7 +69,7 @@ function renderMetricOptions(records) {
   if (records.some((record) => record.result.models.some((model) => finite(model.training_time)))) metrics.add("training_time");
   if (records.some((record) => record.result.models.some((model) => finite(model.prediction_time)))) metrics.add("prediction_time");
   const select = $("#metricSelect"); const previous = state.preferences.metric || select.value;
-  select.innerHTML = [...metrics].sort().map((metric) => `<option value="${esc(metric)}">${esc(metric === "mape" ? metricLabel(metric) : metric.replaceAll("_", " "))}</option>`).join("") || `<option value="">No numeric metrics retained</option>`;
+  select.innerHTML = [...metrics].sort().map((metric) => `<option value="${esc(metric)}">${esc(metricLabel(metric))}</option>`).join("") || `<option value="">No numeric metrics retained</option>`;
   if ([...metrics].includes(previous)) select.value = previous;
 }
 
@@ -281,8 +281,38 @@ function renderDashboard() {
 
 function download(name, contents, type) { const url = URL.createObjectURL(new Blob([contents], { type })); const anchor = document.createElement("a"); anchor.href = url; anchor.download = name; anchor.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); }
 function csv(rows, fields) { const quote = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`; return [fields.map((field) => quote(field.label)).join(","), ...rows.map((row) => fields.map((field) => quote(field.value(row))).join(","))].join("\r\n"); }
-function exportLeaderboard() { const rows = leaderboard().map((row) => { const values = (row.fold_results || []).map((fold) => fold.metrics?.[metric()]).filter(finite); const mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null; const std = values.length ? Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length) : null; return { ...row, fold_mean: mean, fold_standard_deviation: std, fold_count: values.length }; }); download("mlbench-dashboard-leaderboard.csv", csv(rows, [{ label: "rank", value: (row) => row.rank }, { label: "algorithm_id", value: (row) => row.algorithm_id }, { label: "algorithm", value: (row) => row.algorithm_name }, { label: "experiment", value: (row) => row.experiment_name }, { label: "paradigm", value: (row) => row.learning_paradigm }, { label: metric() ? metricLabel(metric()) : "metric", value: (row) => row.metric_value }, { label: "fold_mean", value: (row) => row.fold_mean }, { label: "fold_standard_deviation", value: (row) => row.fold_standard_deviation }, { label: "fold_count", value: (row) => row.fold_count }, { label: "training_time", value: (row) => row.training_time }, { label: "prediction_time", value: (row) => row.prediction_time }, { label: "status", value: (row) => row.status }]), "text/csv;charset=utf-8"); }
-function exportComparison() { const rows = state.records.flatMap((record) => record.result.models.map((model) => ({ record, model }))); download("mlbench-dashboard-comparison.csv", csv(rows, [{ label: "experiment", value: ({ record }) => record.name }, { label: "paradigm", value: ({ record }) => record.learning_paradigm }, { label: "algorithm_id", value: ({ model }) => model.algorithm_id }, { label: "algorithm", value: ({ model }) => model.algorithm_name }, { label: "status", value: ({ model }) => model.status }, { label: "metrics_json", value: ({ model }) => JSON.stringify(model.metrics) }, { label: "training_time", value: ({ model }) => model.training_time }, { label: "prediction_time", value: ({ model }) => model.prediction_time }]), "text/csv;charset=utf-8"); }
+function exportLeaderboard() {
+  const selectedMetric = metric();
+  const rows = leaderboard().map((row) => {
+    const values = (row.fold_results || []).map((fold) => fold.metrics?.[selectedMetric]).filter(finite);
+    const mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+    const std = values.length ? Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length) : null;
+    return { ...row, fold_mean: mean, fold_standard_deviation: std, fold_count: values.length };
+  });
+  const unitLabel = selectedMetric ? metricExportLabel(selectedMetric, rows[0]?.metric_value) : "metric (unit not selected)";
+  download("mlbench-dashboard-leaderboard.csv", csv(rows, [
+    { label: "rank", value: (row) => row.rank }, { label: "algorithm_id", value: (row) => row.algorithm_id },
+    { label: "algorithm", value: (row) => row.algorithm_name }, { label: "experiment", value: (row) => row.experiment_name },
+    { label: "paradigm", value: (row) => row.learning_paradigm }, { label: unitLabel, value: (row) => row.metric_value },
+    { label: `fold_mean [${unitLabel}]`, value: (row) => row.fold_mean },
+    { label: `fold_population_sd [${unitLabel}]`, value: (row) => row.fold_standard_deviation },
+    { label: "fold_count (valid finite folds)", value: (row) => row.fold_count },
+    { label: "training_time (seconds)", value: (row) => row.training_time },
+    { label: "prediction_time (seconds)", value: (row) => row.prediction_time }, { label: "status", value: (row) => row.status },
+  ]), "text/csv;charset=utf-8");
+}
+function exportComparison() {
+  const rows = state.records.flatMap((record) => record.result.models.map((model) => ({ record, model })));
+  download("mlbench-dashboard-comparison.csv", csv(rows, [
+    { label: "experiment", value: ({ record }) => record.name }, { label: "paradigm", value: ({ record }) => record.learning_paradigm },
+    { label: "algorithm_id", value: ({ model }) => model.algorithm_id }, { label: "algorithm", value: ({ model }) => model.algorithm_name },
+    { label: "status", value: ({ model }) => model.status },
+    { label: "metrics_json (raw numeric values)", value: ({ model }) => JSON.stringify(model.metrics) },
+    { label: "metric_definitions_json", value: ({ model }) => JSON.stringify(Object.fromEntries(Object.entries(model.metrics || {}).map(([name, value]) => [name, metricDefinition(name, value)]))) },
+    { label: "training_time (seconds)", value: ({ model }) => model.training_time },
+    { label: "prediction_time (seconds)", value: ({ model }) => model.prediction_time },
+  ]), "text/csv;charset=utf-8");
+}
 function bind() {
   $("#loadExperiments").addEventListener("click", loadSelected);
   ["#metricSelect", "#familySelect", "#leaderboardSearch", "#topN", "#sortDirection"].forEach((selector) => $(selector).addEventListener("input", () => { state.preferences.metric = metric(); savePreferences(); renderDashboard(); }));
@@ -291,7 +321,10 @@ function bind() {
   $("#chartType").addEventListener("change", () => { state.preferences.chartType = $("#chartType").value; if (state.preferences.chartType === "default") delete state.preferences.chartType; savePreferences(); renderCharts(); });
   $("#dashboardReset").addEventListener("click", () => { state.preferences = {}; try { localStorage.removeItem(PREF_KEY); } catch { /* Optional preference reset. */ } renderDashboard(); });
   $("#dashboardPrint").addEventListener("click", () => window.print());
-  $("#dashboardExportJson").addEventListener("click", () => download("mlbench-dashboard-summary.json", JSON.stringify({ exported_at: new Date().toISOString(), compatibility: dashboardCompatibility(state.records), leaderboard: leaderboard(), experiments: state.records.map((record) => ({ id: record.id, name: record.name, source: record.source, paradigm: record.learning_paradigm, dataset: record.dataset, configuration: record.configuration, models: record.result.models })) }, null, 2), "application/json;charset=utf-8"));
+  $("#dashboardExportJson").addEventListener("click", () => {
+    const metric_definitions_by_model = state.records.flatMap((record) => metricDefinitionsForModels(record.result.models).map((item) => ({ experiment_id: record.id, ...item })));
+    download("mlbench-dashboard-summary.json", JSON.stringify({ exported_at: new Date().toISOString(), metric_definitions_by_model, compatibility: dashboardCompatibility(state.records), leaderboard: leaderboard(), experiments: state.records.map((record) => ({ id: record.id, name: record.name, source: record.source, paradigm: record.learning_paradigm, dataset: record.dataset, configuration: record.configuration, models: record.result.models })) }, null, 2), "application/json;charset=utf-8");
+  });
   $("#exportLeaderboard").addEventListener("click", exportLeaderboard); $("#exportComparison").addEventListener("click", exportComparison);
   window.addEventListener("beforeprint", () => document.querySelectorAll(".chart-card").forEach(renderCard));
   window.addEventListener("mlbench-theme-change", (event) => {

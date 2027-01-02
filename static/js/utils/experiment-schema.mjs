@@ -203,6 +203,8 @@ export function compareExperiments(records) {
   compareField("feature selection", (r) => configOf(r).feature_selection);
   compareField("sampling settings", (r) => [configOf(r).max_rows, configOf(r).custom_max_rows]);
   compareField("metric averaging", (r) => configOf(r).metric_average);
+  compareField("positive class", (r) => configOf(r).positive_class);
+  compareField("AUC aggregation", (r) => configOf(r).auc_aggregation);
   compareField("runtime versions", (r) => r.runtime_versions);
   const comparable = differences.length === 0;
   const algorithmRows = records.flatMap((record) => record.result.models.map((model) => {
@@ -225,7 +227,7 @@ export function compareExperiments(records) {
     const ranked = candidates.filter((row) => typeof row.metrics?.[name] === "number" && Number.isFinite(row.metrics[name])).sort((a, b) => direction === "higher" ? b.metrics[name] - a.metrics[name] : a.metrics[name] - b.metrics[name]);
     return ranked.length ? { metric: name, direction: direction === "higher" ? "higher is better" : "lower is better", top: ranked[0], value: ranked[0].metrics[name] } : null;
   }).filter(Boolean) : [];
-  const configurationFields = ["algorithm_params", "preprocessing", "feature_selection", "evaluation_method", "n_splits", "repeats", "optimization", "random_state", "metric_average", "auc_aggregation", "max_rows", "custom_max_rows"];
+  const configurationFields = ["algorithm_params", "preprocessing", "feature_selection", "evaluation_method", "n_splits", "repeats", "optimization", "random_state", "metric_average", "positive_class", "auc_aggregation", "max_rows", "custom_max_rows"];
   const configurationDifferences = configurationFields.map((field) => ({ field, values: records.map((record) => ({ experiment_id: record.id, experiment_name: record.name, value: configOf(record)[field] ?? null })) })).filter((item) => item.values.some((entry) => JSON.stringify(entry.value) !== JSON.stringify(item.values[0].value)));
   return { comparable, differences, warning: comparable ? "Comparable on recorded configuration metadata; results are descriptive and do not establish statistical significance." : `Comparisons differ in: ${differences.join(", ")}. Do not rank these experiments as directly comparable.`, configurationDifferences, algorithmRows, best };
 }

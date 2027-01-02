@@ -1,4 +1,5 @@
 import { mountDataTable } from "./data-table.mjs";
+import { formatMetricMeanStd, formatMetricValue } from "./utils/formatters.js";
 
 export function formatPercentPointsMeanStd(value, std, digits = 2) {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
@@ -352,11 +353,11 @@ export function createSupervisedResultsRenderer(dependencies) {
             <tr>
               <th class="py-3 px-4">Rank</th>
               <th class="py-3 px-4">Algorithm</th>
-              <th class="py-3 px-4 text-right tabular-nums">Accuracy${repeated ? " (mean ± SD)" : ""}</th>
-              <th class="py-3 px-4 text-right tabular-nums">Precision${repeated ? " (mean ± SD)" : ""}</th>
-              <th class="py-3 px-4 text-right tabular-nums">Recall${repeated ? " (mean ± SD)" : ""}</th>
-              <th class="py-3 px-4 text-right tabular-nums">F1-Score${repeated ? " (mean ± SD)" : ""}</th>
-              <th class="py-3 px-4 text-right tabular-nums">AUC${repeated ? " (mean ± SD)" : ""}</th>
+              <th class="py-3 px-4 text-right tabular-nums">Accuracy (%)${repeated ? " (mean ± SD)" : ""}</th>
+              <th class="py-3 px-4 text-right tabular-nums">Precision (%)${repeated ? " (mean ± SD)" : ""}</th>
+              <th class="py-3 px-4 text-right tabular-nums">Recall (%)${repeated ? " (mean ± SD)" : ""}</th>
+              <th class="py-3 px-4 text-right tabular-nums">F1-Score (%)${repeated ? " (mean ± SD)" : ""}</th>
+              <th class="py-3 px-4 text-right tabular-nums">AUC (%)${repeated ? " (mean ± SD)" : ""}</th>
               <th class="py-3 px-4 text-right tabular-nums">MCC${repeated ? " (mean ± SD)" : ""}</th>
               <th class="py-3 px-4 text-right tabular-nums whitespace-nowrap">Train</th><th class="py-3 px-4 text-right tabular-nums whitespace-nowrap">Predict</th>
               <th class="py-3 px-4">Status</th>
@@ -368,12 +369,12 @@ export function createSupervisedResultsRenderer(dependencies) {
               <tr class="${m.rank === 1 ? "bg-emerald-500/10" : "hover:bg-slate-800/40"} transition">
                 <td class="py-3 px-4 font-mono text-xs text-slate-400">${m.rank == null ? "—" : `#${m.rank}`}</td>
                 <td class="py-3 px-4 max-w-64 whitespace-normal break-words font-semibold text-white">${escapeHtml(m.name)} ${m.rank === 1 ? '<span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300">TOP</span>' : ""}</td>
-                <td class="py-3 px-4 text-right tabular-nums font-mono text-sky-300">${m.metrics.accuracy == null ? "N/A" : formatMeanStd(m.metrics.accuracy, m.metrics_std.accuracy, true, 2)}</td>
-                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-200">${m.metrics.precision == null ? "N/A" : formatMeanStd(m.metrics.precision, m.metrics_std.precision, true, 2)}</td>
-                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-200">${m.metrics.recall == null ? "N/A" : formatMeanStd(m.metrics.recall, m.metrics_std.recall, true, 2)}</td>
-                <td class="py-3 px-4 text-right tabular-nums font-mono font-bold text-emerald-300">${m.metrics.f1_score == null ? "N/A" : formatMeanStd(m.metrics.f1_score, m.metrics_std.f1_score, true, 2)}</td>
-                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-200">${m.metrics.auc == null ? "N/A" : formatMeanStd(m.metrics.auc, m.metrics_std.auc, true, 2)}</td>
-                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-200">${m.metrics.mcc == null ? "N/A" : formatMeanStd(m.metrics.mcc, m.metrics_std.mcc, false, 3)}</td>
+                <td class="py-3 px-4 text-right tabular-nums font-mono text-sky-300">${formatMetricMeanStd("accuracy", m.metrics.accuracy, m.metrics_std.accuracy, 2)}</td>
+                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-200">${formatMetricMeanStd("precision", m.metrics.precision, m.metrics_std.precision, 2)}</td>
+                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-200">${formatMetricMeanStd("recall", m.metrics.recall, m.metrics_std.recall, 2)}</td>
+                <td class="py-3 px-4 text-right tabular-nums font-mono font-bold text-emerald-300">${formatMetricMeanStd("f1_score", m.metrics.f1_score, m.metrics_std.f1_score, 2)}</td>
+                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-200">${formatMetricMeanStd("auc", m.metrics.auc, m.metrics_std.auc, 2)}</td>
+                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-200">${formatMetricMeanStd("mcc", m.metrics.mcc, m.metrics_std.mcc, 3)}</td>
                 <td class="py-3 px-4 text-right tabular-nums font-mono text-xs whitespace-nowrap">${formatTime(m.training_time)}</td><td class="py-3 px-4 text-right tabular-nums font-mono text-xs whitespace-nowrap">${formatTime(m.prediction_time)}</td>
                 <td class="py-3 px-4 text-xs font-semibold ${m.failed_repeats ? "text-amber-300" : "text-emerald-300"}">${m.repeat_results.length ? `${m.successful_repeats}/${m.requested_repeats} repeats succeeded${m.failed_repeats ? ` · ${m.failed_repeats} failed` : ""}` : "Complete"}</td>
                 <td class="py-3 px-4">${treeVisualizationAction(m)}</td>
@@ -400,9 +401,9 @@ export function createSupervisedResultsRenderer(dependencies) {
               <th class="py-3 px-4">Rank</th>
               <th class="py-3 px-4">Algorithm</th>
               <th class="py-3 px-4 text-right tabular-nums">R² Score${repeated ? " (mean ± SD)" : ""}</th>
-              <th class="py-3 px-4 text-right tabular-nums">RMSE${repeated ? " (mean ± SD)" : ""}</th>
-              <th class="py-3 px-4 text-right tabular-nums">MAE${repeated ? " (mean ± SD)" : ""}</th>
-              <th class="py-3 px-4 text-right tabular-nums">MSE${repeated ? " (mean ± SD)" : ""}</th>
+              <th class="py-3 px-4 text-right tabular-nums">RMSE (target units)${repeated ? " (mean ± SD)" : ""}</th>
+              <th class="py-3 px-4 text-right tabular-nums">MAE (target units)${repeated ? " (mean ± SD)" : ""}</th>
+              <th class="py-3 px-4 text-right tabular-nums">MSE (target units²)${repeated ? " (mean ± SD)" : ""}</th>
               <th class="py-3 px-4 text-right tabular-nums">MAPE (%)${repeated ? " (mean ± SD)" : ""}</th>
               <th class="py-3 px-4 text-right tabular-nums whitespace-nowrap">Train</th><th class="py-3 px-4 text-right tabular-nums whitespace-nowrap">Predict</th>
               <th class="py-3 px-4">Status</th>
@@ -414,10 +415,10 @@ export function createSupervisedResultsRenderer(dependencies) {
               <tr class="${m.rank === 1 ? "bg-emerald-500/10" : "hover:bg-slate-800/40"} transition">
                 <td class="py-3 px-4 font-mono text-xs text-slate-400">${m.rank == null ? "—" : `#${m.rank}`}</td>
                 <td class="py-3 px-4 max-w-64 whitespace-normal break-words font-semibold text-white">${escapeHtml(m.name)} ${m.rank === 1 ? '<span class="ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500/20 text-amber-300">TOP</span>' : ""}</td>
-                <td class="py-3 px-4 text-right tabular-nums font-mono font-bold text-purple-300">${m.metrics.r2 == null ? "N/A" : formatMeanStd(m.metrics.r2, m.metrics_std.r2, false, 3)}</td>
-                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-200">${m.metrics.rmse == null ? "N/A" : formatMeanStd(m.metrics.rmse, m.metrics_std.rmse, false, 3)}</td>
-                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-200">${m.metrics.mae == null ? "N/A" : formatMeanStd(m.metrics.mae, m.metrics_std.mae, false, 3)}</td>
-                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-300">${m.metrics.mse == null ? "N/A" : formatMeanStd(m.metrics.mse, m.metrics_std.mse, false, 3)}</td>
+                <td class="py-3 px-4 text-right tabular-nums font-mono font-bold text-purple-300">${formatMetricMeanStd("r2", m.metrics.r2, m.metrics_std.r2, 3)}</td>
+                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-200">${formatMetricMeanStd("rmse", m.metrics.rmse, m.metrics_std.rmse, 3)}</td>
+                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-200">${formatMetricMeanStd("mae", m.metrics.mae, m.metrics_std.mae, 3)}</td>
+                <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-300">${formatMetricMeanStd("mse", m.metrics.mse, m.metrics_std.mse, 3)}</td>
                 <td class="py-3 px-4 text-right tabular-nums font-mono text-slate-300">${m.metrics.mape == null ? "N/A" : formatPercentPointsMeanStd(m.metrics.mape, m.metrics_std.mape)}</td>
                 <td class="py-3 px-4 text-right tabular-nums font-mono text-xs whitespace-nowrap">${formatTime(m.training_time)}</td><td class="py-3 px-4 text-right tabular-nums font-mono text-xs whitespace-nowrap">${formatTime(m.prediction_time)}</td>
                 <td class="py-3 px-4 text-xs font-semibold ${m.failed_repeats ? "text-amber-300" : "text-emerald-300"}">${m.repeat_results.length ? `${m.successful_repeats}/${m.requested_repeats} repeats succeeded${m.failed_repeats ? ` · ${m.failed_repeats} failed` : ""}` : "Complete"}</td>
@@ -513,7 +514,7 @@ export function createSupervisedResultsRenderer(dependencies) {
 
   function renderPerClassMetrics(rows, labels = []) {
     if (!Array.isArray(rows) || !rows.length) return "";
-    return `<div class="overflow-x-auto mt-4"><table class="w-full text-left border-collapse text-sm"><thead class="bg-slate-950/80 text-slate-300 text-xs uppercase tracking-wider border-b border-slate-800"><tr><th class="py-3 px-4">Class</th><th class="py-3 px-4">Precision</th><th class="py-3 px-4">Recall</th><th class="py-3 px-4">F1</th><th class="py-3 px-4">Support</th></tr></thead><tbody class="divide-y divide-slate-800/80">${rows.map((row, i) => { const label = labels[i] ?? `Class ${i}`; const support = row?.support === null || row?.support === undefined || row?.support === "" || !Number.isFinite(Number(row.support)) ? "—" : Number(row.support).toLocaleString(); return `<tr><td class="py-3 px-4 max-w-40 truncate" title="${escapeHtml(label)}">${escapeHtml(label)}</td><td class="py-3 px-4">${detailMetric(row?.precision)}</td><td class="py-3 px-4">${detailMetric(row?.recall)}</td><td class="py-3 px-4">${detailMetric(row?.f1_score)}</td><td class="py-3 px-4">${support}</td></tr>`; }).join("")}</tbody></table></div>`;
+    return `<div class="overflow-x-auto mt-4"><table class="w-full text-left border-collapse text-sm"><thead class="bg-slate-950/80 text-slate-300 text-xs uppercase tracking-wider border-b border-slate-800"><tr><th class="py-3 px-4">Class</th><th class="py-3 px-4">Precision (%)</th><th class="py-3 px-4">Recall (%)</th><th class="py-3 px-4">F1 (%)</th><th class="py-3 px-4">Support</th></tr></thead><tbody class="divide-y divide-slate-800/80">${rows.map((row, i) => { const label = labels[i] ?? `Class ${i}`; const support = row?.support === null || row?.support === undefined || row?.support === "" || !Number.isFinite(Number(row.support)) ? "—" : Number(row.support).toLocaleString(); return `<tr><td class="py-3 px-4 max-w-40 truncate" title="${escapeHtml(label)}">${escapeHtml(label)}</td><td class="py-3 px-4">${formatMetricValue("precision", row?.precision, 2)}</td><td class="py-3 px-4">${formatMetricValue("recall", row?.recall, 2)}</td><td class="py-3 px-4">${formatMetricValue("f1_score", row?.f1_score, 2)}</td><td class="py-3 px-4">${support}</td></tr>`; }).join("")}</tbody></table></div>`;
   }
 
   function populateDetailSelect(models) {
@@ -562,7 +563,7 @@ export function createSupervisedResultsRenderer(dependencies) {
       : model.type === "classification" && metrics.auc_valid_repeats !== undefined
         ? `<span class="px-2.5 py-1 rounded-full text-xs bg-slate-800 text-slate-200 border border-slate-700">AUC valid repeats: ${escapeHtml(metrics.auc_valid_repeats)} / ${escapeHtml(metrics.auc_total_repeats ?? "—")}</span>`
         : "";
-    const summaryHtml = `<div class="mb-4 flex flex-wrap items-center gap-2"><span class="px-2.5 py-1 rounded-full text-xs font-semibold ${model.status === "error" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"}">Status: ${escapeHtml(model.status)}</span>${model.repeat_results.length ? `<span class="px-2.5 py-1 rounded-full text-xs bg-slate-800 text-slate-200 border border-slate-700">Repeats: ${escapeHtml(model.successful_repeats ?? 0)} succeeded · ${escapeHtml(model.failed_repeats ?? 0)} failed</span>` : ""}${metricEntries.map(([label, value]) => { const key = {"Accuracy":"accuracy","Precision":"precision","Recall":"recall","F1":"f1_score","AUC":"auc","MCC":"mcc","R²":"r2","RMSE":"rmse","MAE":"mae","MSE":"mse","MAPE (%)":"mape"}[label]; const formatted = label === "MAPE (%)" ? value == null ? "N/A" : formatPercentPointsMeanStd(value, model.repeat_results.length ? model.metrics_std?.[key] : null) : model.repeat_results.length ? value == null ? "N/A" : formatMeanStd(value, model.metrics_std?.[key], ["Accuracy", "Precision", "Recall", "F1", "AUC"].includes(label), label === "MCC" ? 3 : 2) : value == null ? (label === "AUC" && model.auc_unavailable_reason ? (/undefined/i.test(model.auc_unavailable_reason) ? "Undefined" : "N/A") : "N/A") : detailMetric(value); return `<span class="px-2.5 py-1 rounded-full text-xs bg-slate-800 text-slate-200 border border-slate-700">${escapeHtml(label)}: ${formatted}</span>`; }).join("")}${aucFoldHtml}</div><p class="mb-3 text-xs text-slate-400">${escapeHtml(evaluationAggregationLabel(state.result))}</p>`;
+    const summaryHtml = `<div class="mb-4 flex flex-wrap items-center gap-2"><span class="px-2.5 py-1 rounded-full text-xs font-semibold ${model.status === "error" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" : "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"}">Status: ${escapeHtml(model.status)}</span>${model.repeat_results.length ? `<span class="px-2.5 py-1 rounded-full text-xs bg-slate-800 text-slate-200 border border-slate-700">Repeats: ${escapeHtml(model.successful_repeats ?? 0)} succeeded · ${escapeHtml(model.failed_repeats ?? 0)} failed</span>` : ""}${metricEntries.map(([label, value]) => { const key = {"Accuracy":"accuracy","Precision":"precision","Recall":"recall","F1":"f1_score","AUC":"auc","MCC":"mcc","R²":"r2","RMSE":"rmse","MAE":"mae","MSE":"mse","MAPE (%)":"mape"}[label]; const digits = label === "MCC" ? 3 : label === "MAPE (%)" ? 2 : 4; const formatted = value == null ? (label === "AUC" && model.auc_unavailable_reason ? (/undefined/i.test(model.auc_unavailable_reason) ? "Undefined" : "N/A") : "N/A") : formatMetricMeanStd(key, value, model.repeat_results.length ? model.metrics_std?.[key] : null, digits); return `<span class="px-2.5 py-1 rounded-full text-xs bg-slate-800 text-slate-200 border border-slate-700">${escapeHtml(label)}: ${formatted}</span>`; }).join("")}${aucFoldHtml}</div><p class="mb-3 text-xs text-slate-400">${escapeHtml(evaluationAggregationLabel(state.result))}</p>`;
     const errorHtml = model.status === "error" ? `${summaryHtml}<div class="rounded-xl border border-rose-500/30 bg-rose-500/10 p-4 text-sm text-rose-200">${escapeHtml(model.error || "This model failed and did not produce prediction details.")}</div>${renderRepeatResults(model.repeat_results, model.type === "classification")}` : null;
 
     if (model.type === "classification") {
@@ -665,13 +666,9 @@ export function createSupervisedResultsRenderer(dependencies) {
       const deviation = Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
       return { mean, deviation };
     });
-    const formatted = (key, value, unavailableReason = "") => {
-      if (value == null) return key === "auc" && /undefined/i.test(unavailableReason) ? "Undefined" : "N/A";
-      const percent = isClassification && key !== "mcc";
-      const percentPoints = !isClassification && key === "mape";
-      const digits = percent ? 2 : percentPoints ? 2 : 3;
-      return `${(Number(value) * (percent ? 100 : 1)).toFixed(digits)}${percent || percentPoints ? "%" : ""}`;
-    };
+    const formatted = (key, value, unavailableReason = "") => value == null
+      ? key === "auc" && /undefined/i.test(unavailableReason) ? "Undefined" : "N/A"
+      : formatMetricValue(key, value, key === "mape" ? 2 : 3);
     const meanCells = keys.map((key, index) => {
       const reason = folds.some((fold) => /undefined/i.test(fold.metrics?.auc_unavailable_reason || "")) ? "undefined" : "";
       return `<td class="py-2 px-3 text-right tabular-nums font-mono">${formatted(key, summaries[index].mean, reason)}</td>`;
@@ -688,9 +685,7 @@ export function createSupervisedResultsRenderer(dependencies) {
       : [["R²", "r2"], ["RMSE", "rmse"], ["MAE", "mae"], ["MSE", "mse"], ["MAPE (%)", "mape"]];
     const rows = repeats.map((repeat) => {
       const metrics = repeat.metrics || {};
-      const values = keys.map(([, key]) => metrics[key] == null
-        ? "N/A"
-        : (isClassification && key !== "mcc" ? `${(Number(metrics[key]) * 100).toFixed(2)}%` : !isClassification && key === "mape" ? `${Number(metrics[key]).toFixed(2)}%` : Number(metrics[key]).toFixed(3)));
+      const values = keys.map(([, key]) => formatMetricValue(key, metrics[key], key === "mape" ? 2 : 3));
       return `<tr><td class="py-2 px-3">${escapeHtml(repeat.repeat)}</td><td class="py-2 px-3 ${repeat.status === "success" ? "text-emerald-300" : "text-rose-300"}">${escapeHtml(repeat.status)}</td>${values.map((value) => `<td class="py-2 px-3 font-mono">${value}</td>`).join("")}<td class="py-2 px-3 text-rose-300">${repeat.error ? escapeHtml(repeat.error) : "—"}</td></tr>`;
     }).join("");
     const headers = keys.map(([label]) => `<th class="py-2 px-3">${label}</th>`).join("");

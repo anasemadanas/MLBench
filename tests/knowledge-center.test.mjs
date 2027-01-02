@@ -766,8 +766,8 @@ test("live Flask discovery inventory agrees with the educational map and exposes
   }
   const regressors = available.filter((item) => regressionArticleTopics[item.id]);
   assert.equal(regressors.length, 37);
-  assert.equal(regressors.reduce((sum, item) => sum + Object.keys(item.parameter_schema || {}).length, 0), 301);
-  assert.equal(regressors.reduce((sum, item) => sum + Object.values(item.parameter_schema || {}).reduce((n, schema) => n + (schema.options?.length || 0), 0), 0), 169);
+  assert.equal(regressors.reduce((sum, item) => sum + Object.keys(item.parameter_schema || {}).length, 0), 309);
+  assert.equal(regressors.reduce((sum, item) => sum + Object.values(item.parameter_schema || {}).reduce((n, schema) => n + (schema.options?.length || 0), 0), 0), 174);
   assert.equal(regressors.filter((item) => ["verified", "verified_with_omissions"].includes(item.implementation_metadata?.native_defaults_status)).length, 36);
   for (const item of regressors) {
     const article = topics[regressionArticleTopics[item.id]];
@@ -781,8 +781,8 @@ test("live Flask discovery inventory agrees with the educational map and exposes
   assert.equal(ransacCallableLoss?.support_status, "unsupported");
   const clusterers = available.filter((item) => clusteringArticleTopics[item.id]);
   assert.equal(clusterers.length, 13);
-  assert.equal(clusterers.reduce((sum, item) => sum + Object.keys(item.parameter_schema || {}).length, 0), 79);
-  assert.equal(clusterers.reduce((sum, item) => sum + Object.values(item.parameter_schema || {}).reduce((n, schema) => n + (schema.options?.length || 0), 0), 0), 84);
+  assert.equal(clusterers.reduce((sum, item) => sum + Object.keys(item.parameter_schema || {}).length, 0), 89);
+  assert.equal(clusterers.reduce((sum, item) => sum + Object.values(item.parameter_schema || {}).reduce((n, schema) => n + (schema.options?.length || 0), 0), 0), 85);
   assert.equal(clusterers.filter((item) => ["verified", "verified_with_omissions"].includes(item.implementation_metadata?.native_defaults_status)).length, 13);
   for (const item of clusterers) {
     const article = topics[clusteringArticleTopics[item.id]];
@@ -794,7 +794,7 @@ test("live Flask discovery inventory agrees with the educational map and exposes
   }
   const reducers = available.filter((item) => dimensionalityReductionArticleTopics[item.id]);
   assert.equal(reducers.length, 14);
-  assert.equal(reducers.reduce((sum, item) => sum + Object.keys(item.parameter_schema || {}).length, 0), 114);
+  assert.equal(reducers.reduce((sum, item) => sum + Object.keys(item.parameter_schema || {}).length, 0), 118);
   assert.equal(reducers.reduce((sum, item) => sum + Object.values(item.parameter_schema || {}).reduce((n, schema) => n + (schema.options?.length || 0), 0), 0), 116);
   assert.equal(reducers.filter((item) => item.implementation_metadata?.native_defaults_status === "verified").length, 14);
   for (const item of reducers) {
@@ -808,7 +808,7 @@ test("live Flask discovery inventory agrees with the educational map and exposes
   }
   const anomalyDetectors = available.filter((item) => anomalyDetectionArticleTopics[item.id]);
   assert.equal(anomalyDetectors.length, 5);
-  assert.equal(anomalyDetectors.reduce((sum, item) => sum + Object.keys(item.parameter_schema || {}).length, 0), 35);
+  assert.equal(anomalyDetectors.reduce((sum, item) => sum + Object.keys(item.parameter_schema || {}).length, 0), 36);
   assert.equal(anomalyDetectors.reduce((sum, item) => sum + Object.values(item.parameter_schema || {}).reduce((n, schema) => n + (schema.options?.length || 0), 0), 0), 32);
   assert.equal(anomalyDetectors.filter((item) => item.implementation_metadata?.native_defaults_status === "verified").length, 5);
   for (const item of anomalyDetectors) {
@@ -1415,6 +1415,23 @@ test("A–S family records are searchable and render their original details and 
   assert.match(encyclopediaSearchText(section, family, c45.sourceEntry, c45.crossReferences), /no registered estimator/);
 });
 
+test("semi-supervised and self-supervised runtime articles expose their exact limitations", () => {
+  const sourceEntries = encyclopediaSections.flatMap((section) => section.groups.flatMap((family) => family.entries));
+  const contrastive = sourceEntries.find((entry) => entry.runtime_id === "linear_contrastive");
+  const autoencoder = sourceEntries.find((entry) => entry.runtime_id === "linear_autoencoder");
+  assert.ok(contrastive && autoencoder);
+  assert.match(contrastive.description, /Gaussian-noise views.*randomly paired rows.*squared-hinge distance-margin/);
+  assert.match(contrastive.limitations, /temperature.*compatibility name.*not downstream representation quality/);
+  assert.match(autoencoder.description, /masks feature values independently.*reconstructs clean numeric input/);
+  assert.match(autoencoder.limitations, /pretraining rows.*not held-out reconstruction quality/);
+  for (const source of [contrastive, autoencoder]) {
+    const html = renderKnowledgeEntryHtml({ canonical_id: `runtime:${source.runtime_id}`, name: source.name,
+      family_name: "Self-Supervised Learning", support_status: "supported", explanation: source.description,
+      source_record: source });
+    assert.ok(html.includes(source.limitations), `${source.name} limitations render in article details`);
+  }
+});
+
 test("Knowledge Center input events preserve canonical search results across all three views", async () => {
   const registry = expectedIds.map((id) => ({
     id, name: id.replaceAll("_", " "), category: "classification",
@@ -1831,10 +1848,10 @@ test("option mapping against live discovery preserves registry IDs and derives p
     (discovery.native_constructor_parameters[item.runtimeId] || []).includes(group.nativeParameter || group.parameter)).length;
   assert.equal(sharedSupervisedOptionGroups.length, 125);
   assert.equal(supervisedGroups.length, 366);
-  assert.equal(supervisedMapped.reduce((sum, item) => sum + Object.keys(item.registry.parameter_schema || {}).length, 0), 277);
+  assert.equal(supervisedMapped.reduce((sum, item) => sum + Object.keys(item.registry.parameter_schema || {}).length, 0), 289);
   assert.equal(supervisedMapped.reduce((sum, item) => sum + (discovery.native_constructor_parameters[item.runtimeId]?.length || 0), 0), 353);
   assert.equal(verifiedNativeMappings, 355);
-  assert.equal(nativeOnlyGroups.length, 84);
+  assert.equal(nativeOnlyGroups.length, 72);
   for (const { item, group } of nativeOnlyGroups) {
     assert.ok(group.nativeConstraints.length, `${item.runtimeId}.${group.parameter} needs installed native accepted constraints`);
     assert.equal(group.nativeConstraintStatus, "verified_installed_sklearn_validators");
@@ -1844,9 +1861,9 @@ test("option mapping against live discovery preserves registry IDs and derives p
     assert.ok(group.nativeConstraints.every((constraint) => !/object at 0x/i.test(constraint)), `${item.runtimeId}.${group.parameter} must not expose unstable validator reprs`);
     assert.ok(searchKnowledgeCatalog(optionIndex, group.parameter)?.has(item.identity), `${item.runtimeId}.${group.parameter} must be found by canonical local search`);
   }
-  assert.equal(values.length, 623);
-  assert.equal(values.filter((item) => item.supportStatus === "supported").length, 439);
-  assert.equal(values.filter((item) => item.supportStatus === "unsupported").length, 184);
+  assert.equal(values.length, 626);
+  assert.equal(values.filter((item) => item.supportStatus === "supported").length, 460);
+  assert.equal(values.filter((item) => item.supportStatus === "unsupported").length, 166);
   assert.equal(discovery.algorithms.length, 110);
   assert.equal(runtime.length, 109);
   assert.equal(mapped.filter((item) => item.paradigm === "supervised").length, 70);

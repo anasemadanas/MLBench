@@ -1,7 +1,7 @@
 import unittest
 
 import sklearn
-from core.discovery import discover
+from core.discovery import discover, load_algorithm
 from core.execution.supervised_factory import create_builtin_model
 from core.parameter_validation import validate_algorithm_parameters
 
@@ -128,6 +128,125 @@ class NativeVariantCoverageTests(unittest.TestCase):
             model = self.construct(algorithm_id)
             self.assertEqual(model.criterion, criterion)
             self.assertEqual(model.splitter, splitter)
+
+    def test_native_only_scientific_controls_are_exposed_with_native_defaults(self):
+        perceptron = self.algorithms["perceptron"]
+        self.assertEqual(perceptron["parameters"]["alpha"], 0.0001)
+        self.assertEqual(perceptron["parameters"]["random_state"], 42)
+        self.assertEqual(perceptron["parameters"]["n_iter_no_change"], 5)
+        model = self.construct(
+            "perceptron", alpha=0.002, penalty="elasticnet", l1_ratio=0.3,
+            early_stopping=True, validation_fraction=0.2, n_iter_no_change=7,
+            fit_intercept=False, shuffle=False, random_state=9,
+        )
+        self.assertEqual(model.alpha, 0.002)
+        self.assertEqual(model.penalty, "elasticnet")
+        self.assertEqual(model.l1_ratio, 0.3)
+        self.assertTrue(model.early_stopping)
+        self.assertEqual(model.validation_fraction, 0.2)
+        self.assertEqual(model.n_iter_no_change, 7)
+        self.assertFalse(model.fit_intercept)
+        self.assertFalse(model.shuffle)
+        self.assertEqual(model.random_state, 9)
+
+        with self.assertRaisesRegex(ValueError, "validation_fraction.*only valid"):
+            self.construct("perceptron", validation_fraction=0.2)
+        with self.assertRaisesRegex(ValueError, "l1_ratio.*only valid"):
+            self.construct("perceptron", l1_ratio=0.3)
+
+        for algorithm_id, parameters, expected in (
+            ("gamma_reg", {"fit_intercept": False}, False),
+            ("poisson_reg", {"fit_intercept": False}, False),
+            ("tweedie_reg", {"fit_intercept": False}, False),
+            ("theil_sen_reg", {"fit_intercept": False}, False),
+        ):
+            estimator = self.construct(algorithm_id, **parameters)
+            self.assertIs(estimator.fit_intercept, expected)
+
+        dbscan_metadata, dbscan_module = load_algorithm("dbscan")
+        dbscan = dbscan_module.create_estimator(validate_algorithm_parameters(dbscan_metadata, {"metric": "minkowski", "p": 1.5}))
+        self.assertEqual(dbscan.p, 1.5)
+        optics_metadata, optics_module = load_algorithm("optics")
+        optics = optics_module.create_estimator(validate_algorithm_parameters(optics_metadata, {"p": 3.0}))
+        self.assertEqual(optics.p, 3.0)
+        with self.assertRaisesRegex(ValueError, "p.*only valid"):
+            validate_algorithm_parameters(dbscan_metadata, {"metric": "euclidean", "p": 1.5})
+
+        hdbscan_metadata, hdbscan_module = load_algorithm("hdbscan")
+        hdbscan = hdbscan_module.create_estimator(validate_algorithm_parameters(hdbscan_metadata, {"cluster_selection_epsilon": 0.25, "max_cluster_size": 12}))
+        self.assertEqual(hdbscan.cluster_selection_epsilon, 0.25)
+        self.assertEqual(hdbscan.max_cluster_size, 12)
+        minibatch_metadata, minibatch_module = load_algorithm("minibatch_kmeans")
+        minibatch = minibatch_module.create_estimator(validate_algorithm_parameters(minibatch_metadata, {"init_size": 20}))
+        self.assertEqual(minibatch.init_size, 20)
+
+        one_class_metadata, one_class_module = load_algorithm("one_class_svm")
+        one_class = one_class_module.create_estimator(validate_algorithm_parameters(one_class_metadata, {"gamma": "0.25"}))
+        self.assertEqual(one_class.gamma, 0.25)
+        for invalid_gamma in ("0", "nan", "inf"):
+            with self.subTest(gamma=invalid_gamma), self.assertRaisesRegex(ValueError, "finite and positive"):
+                one_class_module.create_estimator({"gamma": invalid_gamma})
+
+    def test_parameter_catalog_native_only_defaults_and_resource_bounds(self):
+        for algorithm_id in ("perceptron", "dbscan", "optics", "hdbscan", "minibatch_kmeans"):
+            metadata = self.algorithms[algorithm_id]
+            self.assertIn("verified_installed_sklearn_validators", metadata["implementation_metadata"]["native_constraints_status"])
+        hdbscan = self.algorithms["hdbscan"]["parameter_schema"]["max_cluster_size"]
+        init_size = self.algorithms["minibatch_kmeans"]["parameter_schema"]["init_size"]
+        self.assertEqual(hdbscan["maximum"], "training_samples")
+        self.assertEqual(init_size["maximum"], "training_samples")
+
+    def test_extra_tree_native_complexity_controls_reach_estimators(self):
+        classifier = self.construct("extra_tree_clf", max_features="log2", ccp_alpha=0.02, max_leaf_nodes=8)
+        self.assertEqual(classifier.max_features, "log2")
+        self.assertEqual(classifier.ccp_alpha, 0.02)
+        self.assertEqual(classifier.max_leaf_nodes, 8)
+        regressor = self.construct("extra_tree_reg", max_features=0.5, ccp_alpha=0.01, max_leaf_nodes=None)
+        self.assertEqual(regressor.max_features, 0.5)
+        self.assertEqual(regressor.ccp_alpha, 0.01)
+        self.assertIsNone(regressor.max_leaf_nodes)
+        self.assertEqual(self.construct("extra_tree_clf").max_features, 1.0)
+        self.assertIsNone(self.construct("extra_tree_clf").class_weight)
+        self.assertEqual(self.construct("extra_tree_clf", class_weight="balanced").class_weight, "balanced")
+
+    def test_neighbor_and_cluster_native_controls_preserve_conditional_contracts(self):
+        for algorithm_id in ("radius_neighbors_clf", "radius_neighbors_reg"):
+            estimator = self.construct(algorithm_id, metric="cosine")
+            self.assertEqual(estimator.metric, "cosine")
+            with self.assertRaisesRegex(ValueError, "p.*only valid"):
+                validate_algorithm_parameters(self.algorithms[algorithm_id], {"metric": "cosine", "p": 3.0})
+
+        optics_metadata, optics_module = load_algorithm("optics")
+        optics_parameters = validate_algorithm_parameters(optics_metadata, {"min_cluster_size": 0.2})
+        optics = optics_module.create_estimator(optics_parameters)
+        self.assertEqual(optics.min_cluster_size, 0.2)
+        with self.assertRaisesRegex(ValueError, "min_cluster_size.*only valid"):
+            validate_algorithm_parameters(optics_metadata, {"cluster_method": "dbscan", "min_cluster_size": 8})
+
+        hdbscan_metadata, hdbscan_module = load_algorithm("hdbscan")
+        hdbscan = hdbscan_module.create_estimator(validate_algorithm_parameters(
+            hdbscan_metadata, {"alpha": 1.5, "min_samples": 3}, {"training_samples": 20},
+        ))
+        self.assertEqual(hdbscan.alpha, 1.5)
+        self.assertEqual(hdbscan.min_samples, 3)
+
+        nmf_metadata, nmf_module = load_algorithm("nmf")
+        nmf = nmf_module.create_estimator(validate_algorithm_parameters(nmf_metadata, {"shuffle": True}))
+        self.assertTrue(nmf.shuffle)
+
+        kernel_pca_metadata, kernel_pca_module = load_algorithm("kernel_pca")
+        kernel_pca = kernel_pca_module.create_estimator(validate_algorithm_parameters(
+            kernel_pca_metadata, {"kernel": "poly", "coef0": 0.5, "eigen_solver": "arpack", "max_iter": 80},
+        ))
+        self.assertEqual(kernel_pca.coef0, 0.5)
+        self.assertEqual(kernel_pca.max_iter, 80)
+
+        tsne_metadata, tsne_module = load_algorithm("tsne")
+        tsne = tsne_module.create_estimator(validate_algorithm_parameters(tsne_metadata, {"min_grad_norm": 1e-5}))
+        self.assertEqual(tsne.min_grad_norm, 1e-5)
+
+        with self.assertRaisesRegex(ValueError, "eps.*only valid"):
+            validate_algorithm_parameters(optics_metadata, {"cluster_method": "xi", "eps": 0.5})
 
     def test_native_defaults_and_documented_overrides_are_constructible_without_fit(self):
         for algorithm_id in ("logistic_regression", "ridge_regression", "elastic_net", "lasso", "svm", "linear_svc", "linear_svr", "sgd_clf", "mlp_clf", "lda", "qda", "knn", "gradient_boosting_reg", "adaboost_reg", "gaussian_process_clf", "gaussian_process_reg"):

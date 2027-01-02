@@ -154,11 +154,37 @@ test("regression reports use exact predictions for actual-versus-predicted and r
   assert.match(html, /Actual vs Predicted/);
   assert.match(html, /Residual Analysis/);
   assert.match(html, /MAPE \(%\)/);
-  assert.match(html, /12\.50%/);
+  assert.match(html, /12\.5%/);
   assert.match(html, /Individual Fold Results/);
   assert.match(html, /Mean ± SD \(valid folds\)/);
   assert.match(html, /Cross-Validation Score Distribution/);
   assert.match(html, /Residual Analysis/);
+});
+
+test("report metrics use shared units for percentage rates and distinct MAPE definitions", () => {
+  const bundle = classificationBundle();
+  bundle.report.result.models = [{
+    algorithm: "decision_tree_clf", name: "Decision Tree", status: "success",
+    metrics: {
+      accuracy: 0.8, auc: 0.75, balanced_accuracy: 0.68, average_precision: 0.72,
+      hamming_loss: 0.25, mcc: -0.4, mape: 12.5, mean_absolute_percentage_error: 0.125,
+    },
+    details: {},
+  }];
+  const html = renderBenchmarkReport(bundle, {}, svg);
+  assert.match(html, /Accuracy \(%\)/);
+  assert.match(html, /Balanced Accuracy \(%\)/);
+  assert.match(html, /Average Precision \(%\)/);
+  assert.match(html, /80%/);
+  assert.match(html, /68%/);
+  assert.match(html, /72%/);
+  assert.match(html, /25%/);
+  assert.match(html, /Matthews Correlation Coefficient/);
+  assert.match(html, /-0\.4/);
+  assert.match(html, /MAPE \(%\)/);
+  assert.match(html, /Mean Absolute Percentage Error \(ratio\)/);
+  assert.match(html, /12\.5%/);
+  assert.match(html, /0\.125/);
 });
 
 test("all supported evaluation strategies are identified from the stored result", () => {

@@ -7,7 +7,7 @@ import {
   openDashboardInNewTab, consumeDashboardTransfer,
 } from "../static/js/utils/dashboard-data.mjs";
 import { chartConfig, dashboardChartDefinitions, normalizeEmbeddingAxes, renderChartCard, svgForChart } from "../static/js/utils/dashboard-charts.mjs";
-import { formatMetricValue, metricLabel } from "../static/js/utils/formatters.js";
+import { addMetricDefinitions, formatMetricValue, metricDefinition, metricDefinitionsForModels, metricExportLabel, metricLabel } from "../static/js/utils/formatters.js";
 
 class MemoryStorage {
   #data = new Map();
@@ -118,7 +118,7 @@ test("only retained supported outputs produce chart definitions and SVG stays lo
   assert.deepEqual(dashboardChartDefinitions([noData], "accuracy").map((definition) => definition.id), ["metric-comparison"]);
 });
 
-test("MAPE dashboard values and chart labels retain percent-point units without rescaling", () => {
+test("MAPE dashboard values and chart labels retain percentage units without rescaling", () => {
   const record = createDashboardRecord(result([{ algorithm_id: "gamma_reg", algorithm_name: "Gamma Regression", status: "success",
     metrics: { mape: 30.91340183 }, fold_results: [{ fold: 1, metrics: { mape: 30.91340183 } }] }]),
   { paradigm: "supervised", id: "mape-result", name: "MAPE fixture" });
@@ -128,6 +128,39 @@ test("MAPE dashboard values and chart labels retain percent-point units without 
   assert.equal(metricLabel("mape"), "MAPE (%)");
   assert.equal(formatMetricValue("mape", 30.91340183), "30.91340%");
   assert.equal(formatMetricValue("mean_absolute_percentage_error", 0.3091340183), "0.30913");
+});
+
+test("shared metric contracts distinguish rates, MAPE semantics, target units, and vector metrics", () => {
+  assert.equal(metricLabel("accuracy"), "Accuracy (%)");
+  assert.equal(formatMetricValue("accuracy", 0.8), "80.00000%");
+  assert.equal(formatMetricValue("auc", 0.75), "75.00000%");
+  assert.equal(formatMetricValue("balanced_accuracy", 0.68), "68.00000%");
+  assert.equal(formatMetricValue("hamming_loss", 0.25), "25.00000%");
+  assert.equal(formatMetricValue("mcc", -0.4), "-0.40000");
+  assert.equal(formatMetricValue("mape", 12.5), "12.50000%");
+  assert.equal(metricDefinition("mape").unit, "percentage; zero-valued targets excluded and counted separately");
+  assert.equal(metricLabel("mean_absolute_percentage_error"), "Mean Absolute Percentage Error (ratio)");
+  assert.equal(metricExportLabel("accuracy"), "Accuracy [raw ratio 0–1]");
+  assert.equal(metricLabel("rmse"), "RMSE (target units)");
+  assert.equal(metricDefinition("explained_variance", 0.8).unit, "dimensionless score");
+  assert.match(metricLabel("explained_variance", [4, 1]), /per-component feature variance units/);
+  assert.equal(formatMetricValue("explained_variance_ratio", [0.8, 0.2]), "[80.00000%, 20.00000%]");
+  assert.equal(formatMetricValue("predicted_label_coverage", 0.75), "75.00000%");
+  assert.equal(formatMetricValue("outlier_fraction", 0.2), "20.00000%");
+  assert.equal(formatMetricValue("success_rate", 0.9), "90.00000%");
+  const definitions = metricDefinitionsForModels([
+    { algorithm_id: "reg", metrics: { explained_variance: 0.8 } },
+    { algorithm_id: "pca", metrics: { explained_variance: [4, 1], explained_variance_ratio: [0.8, 0.2] } },
+  ]);
+  assert.equal(definitions[0].metrics.explained_variance.unit, "dimensionless score");
+  assert.equal(definitions[1].metrics.explained_variance.unit, "per-component feature variance units");
+  const raw = { models: [{ algorithm_id: "clf", metrics: { accuracy: 0.8 } }] };
+  const exported = addMetricDefinitions(raw);
+  assert.equal(exported.models[0].metrics.accuracy, 0.8);
+  assert.equal(exported.metric_definitions_by_model[0].metrics.accuracy.unit, "ratio in [0, 1]");
+  assert.equal(addMetricDefinitions({ config: {} }).models, undefined);
+  assert.equal(formatMetricValue("accuracy", 0), "0.00000%");
+  assert.equal(formatMetricValue("accuracy", null), "—");
 });
 
 test("probability charts use retained binary scores only, with tie-aware thresholds and sampled disclosure", () => {
@@ -142,6 +175,12 @@ test("probability charts use retained binary scores only, with tie-aware thresho
   assert.deepEqual(roc.points[0], { x: 0, y: 0 });
   assert.equal(roc.points.length, 4);
   assert.equal(definitions.some((definition) => definition.id === "calibration"), true);
+  const gain = definitions.find((definition) => definition.id === "cumulative-gain");
+  const lift = definitions.find((definition) => definition.id === "lift-curve");
+  assert.deepEqual(gain.points, [{ x: 0, y: 0 }, { x: 0.25, y: 0.5 }, { x: 0.75, y: 1 }, { x: 1, y: 1 }]);
+  assert.equal(lift.points[0].y, 2);
+  assert.match(lift.note, /Positive class: yes/);
+  assert.equal(chartConfig(lift).options.scales.x.max, 1);
 });
 
 test("relative radar profile uses only compatible, direction-aware metrics and exports as SVG", () => {
@@ -149,7 +188,7 @@ test("relative radar profile uses only compatible, direction-aware metrics and e
   const definitions = dashboardChartDefinitions([build("a", "A", 0.9, 0.85, 0.95), build("b", "B", 0.7, 0.65, 0.75)], "accuracy");
   const radar = definitions.find((definition) => definition.id === "metric-radar");
   assert.ok(radar);
-  assert.deepEqual(radar.labels, ["accuracy", "f1_score", "roc_auc"]);
+  assert.deepEqual(radar.labels, ["Accuracy (%)", "F1 Score (%)", "ROC AUC (%)"]);
   assert.equal(chartConfig(radar).type, "radar");
   assert.match(svgForChart(radar), /<polygon/);
   assert.match(radar.note, /no combined score/i);
@@ -170,6 +209,8 @@ test("all-paradigm dashboard charts preserve bounded fitted outputs and distinct
   for (const id of ["cluster-sizes", "clustering-quality", "cluster-centers", "reduction-explained_variance", "reduction-explained_variance_ratio", "reduction-singular_values", "reduction-components", "reduction-cumulative-explained-variance", "semi-supervised-coverage", "self-supervised-embedding-autoencoder", "rl-episode_rewards-q_learning", "rl-cumulative-rewards-q_learning", "rl-evaluation_episode_rewards-q_learning", "rl-lengths-q_learning", "rl-successes-q_learning", "rl-q-table-q_learning", "anomaly-scores"]) assert.ok([...ids].some((candidate) => candidate === id || candidate.startsWith(`${id}-`)), id);
   const confusion = dashboardChartDefinitions([records[3]], "accuracy").find((item) => item.id === "confusion-matrix");
   assert.match(confusion.html, /Row-normalized/);
+  assert.match(confusion.html, /Column-normalized by predicted class/);
+  assert.match(confusion.html, /66\.7%/);
   assert.match(confusion.html, /Per-class scores/);
   assert.equal(records[1].result.models[0].scientific_details.components.length, 2);
   assert.deepEqual(records[5].result.models[0].episode_lengths, [4, 3]);
@@ -181,6 +222,21 @@ test("all-paradigm dashboard charts preserve bounded fitted outputs and distinct
   assert.match(semiTable.html, /withheld for training/);
   assert.match(semiTable.html, /Held-out evaluation/);
   assert.match(semiTable.html, /Original label used/);
+});
+
+test("regression diagnostics use actual-minus-predicted residuals and retained-population labels", () => {
+  const record = createDashboardRecord(result([{ algorithm_id: "reg", algorithm_name: "Regression", status: "success", metrics: { evaluated_samples: 400 }, details: { predicted: Array.from({ length: 400 }, (_, index) => index + (index === 0 ? 0.1 : 0)), actual: Array.from({ length: 400 }, (_, index) => index) } }]), { paradigm: "supervised" });
+  const definitions = dashboardChartDefinitions([record], "");
+  const actualPredicted = definitions.find((item) => item.id === "actual-predicted");
+  const residualPredicted = definitions.find((item) => item.id === "residuals");
+  const residualActual = definitions.find((item) => item.id === "residuals-vs-actual");
+  assert.deepEqual(actualPredicted.reference_line, [{ x: 0, y: 0 }, { x: 399, y: 399 }]);
+  assert.equal(Number(residualPredicted.points[0].y.toFixed(8)), -0.1);
+  assert.deepEqual(residualActual.points.slice(0, 2).map(({ x }) => x), [0, 1]);
+  assert.ok(definitions.some((item) => item.id === "residual-distribution"));
+  assert.match(definitions.find((item) => item.id === "error-quantiles").note, /sampled from 400 evaluated rows/);
+  assert.deepEqual(chartConfig(actualPredicted).data.datasets[1].data, actualPredicted.reference_line);
+  assert.match(svgForChart(actualPredicted), /stroke-dasharray/);
 });
 
 test("embedding axes select actual stored coordinates, reject duplicates, and render bounded 3D SVG", () => {

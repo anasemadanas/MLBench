@@ -7,7 +7,7 @@ from unittest.mock import patch
 from pathlib import Path
 
 from app import app, validate_paradigm_file
-from benchmark import CLASSIFICATION, REGRESSION
+from benchmark import CLASSIFICATION, REGRESSION, run_benchmark
 from core.result_schema import public_error_message
 import dataset_store
 from core.discovery import ALGORITHM_ROOT, discover, load_algorithm
@@ -61,7 +61,8 @@ class AlgorithmExecutionTests(unittest.TestCase):
         self.dataset_ids[paradigm] = dataset_id
         return dataset_id
 
-    def _run(self, paradigm, algorithms, algorithm_params=None, confirm_workload=False):
+    def _run(self, paradigm, algorithms, algorithm_params=None, confirm_workload=False,
+             preprocessing=None, feature_selection=None, optimization=None):
         dataset_id = self.dataset_ids.get(paradigm)
         if paradigm == "supervised":
             config = {
@@ -72,6 +73,9 @@ class AlgorithmExecutionTests(unittest.TestCase):
                 "evaluation_method": "holdout",
                 "test_size": 0.25,
                 "random_state": 3,
+                **({"preprocessing": preprocessing} if preprocessing is not None else {}),
+                **({"feature_selection": feature_selection} if feature_selection is not None else {}),
+                **({"optimization": optimization} if optimization is not None else {}),
                 **({"algorithm_params": algorithm_params} if algorithm_params is not None else {}),
             }
             if confirm_workload:
@@ -434,6 +438,177 @@ class AlgorithmExecutionTests(unittest.TestCase):
         self.assertIn("training sample count (30)", knn["error"])
         self.assertEqual(logistic["status"], "success", logistic)
 
+    def test_new_preprocessing_pipeline_runs_fold_local_inside_nested_search(self):
+        from core.common.preprocessing import BoundedPCA
+        from sklearn.linear_model import LogisticRegression
+
+        estimator_fits = []
+        pca_fits = []
+        original_estimator_fit = LogisticRegression.fit
+        original_pca_fit_transform = BoundedPCA.fit_transform
+
+        def count_estimator_fit(estimator, *args, **kwargs):
+            estimator_fits.append(1)
+            return original_estimator_fit(estimator, *args, **kwargs)
+
+        def count_pca_fit_transform(transformer, *args, **kwargs):
+            pca_fits.append(1)
+            return original_pca_fit_transform(transformer, *args, **kwargs)
+
+        config_optimization = {
+            "method": "grid_search", "cv": 2, "n_iter": 1, "scoring": "accuracy",
+            "parameter_spaces": {"logistic_regression": {"C": [1.0]}},
+        }
+        with patch.object(LogisticRegression, "fit", new=count_estimator_fit), patch.object(
+            BoundedPCA, "fit_transform", new=count_pca_fit_transform,
+        ):
+            response = self._run(
+                "supervised", ["logistic_regression"], optimization=config_optimization,
+                preprocessing={
+                    "missing_indicators": True, "encoding": "frequency",
+                    "numeric_transform": "power", "power_method": "yeo-johnson",
+                    "feature_extraction": "pca", "feature_components": 2,
+                },
+            )
+        self.assertEqual(response.status_code, 200, response.get_json())
+        model = response.get_json()["models"][0]
+        self.assertEqual(model["status"], "success", model)
+        self.assertEqual(len(estimator_fits), 3, "two inner-fold fits plus one inner-search refit")
+        self.assertEqual(len(pca_fits), 3, "preprocessing is fitted separately in each inner training fold and refit")
+
+    def test_excessive_rfe_nested_search_is_rejected_before_any_selector_or_model_fit(self):
+        from sklearn.svm import LinearSVC
+        from sklearn.tree import DecisionTreeClassifier
+
+        estimator_fits = []
+        selector_fits = []
+        original_estimator_fit = DecisionTreeClassifier.fit
+        original_selector_fit = LinearSVC.fit
+
+        def count_estimator_fit(estimator, *args, **kwargs):
+            estimator_fits.append(1)
+            return original_estimator_fit(estimator, *args, **kwargs)
+
+        def count_selector_fit(estimator, *args, **kwargs):
+            selector_fits.append(1)
+            return original_selector_fit(estimator, *args, **kwargs)
+
+        optimization = {
+            "method": "grid_search", "cv": 10, "n_iter": 10, "scoring": "accuracy",
+            "parameter_spaces": {"decision_tree_clf": {
+                "max_depth": list(range(1, 21)), "min_samples_split": [2, 3, 4, 5, 6],
+            }},
+        }
+        with patch.object(DecisionTreeClassifier, "fit", new=count_estimator_fit), patch.object(
+            LinearSVC, "fit", new=count_selector_fit,
+        ):
+            response = self._run(
+                "supervised", ["decision_tree_clf"], optimization=optimization,
+                feature_selection={"method": "rfe", "max_features": 1, "step": 0.01},
+            )
+        self.assertEqual(response.status_code, 400, response.get_json())
+        self.assertIn("per-model limit", response.get_json()["error"])
+        self.assertEqual(estimator_fits, [])
+        self.assertEqual(selector_fits, [])
+
+    def test_rfe_fit_counts_are_fold_local_in_a_real_benchmark_request(self):
+        from sklearn.svm import LinearSVC
+        from sklearn.tree import DecisionTreeClassifier
+
+        estimator_fits = []
+        selector_fits = []
+        original_estimator_fit = DecisionTreeClassifier.fit
+        original_selector_fit = LinearSVC.fit
+
+        def count_estimator_fit(estimator, *args, **kwargs):
+            estimator_fits.append(1)
+            return original_estimator_fit(estimator, *args, **kwargs)
+
+        def count_selector_fit(estimator, *args, **kwargs):
+            selector_fits.append(1)
+            return original_selector_fit(estimator, *args, **kwargs)
+
+        with patch.object(DecisionTreeClassifier, "fit", new=count_estimator_fit), patch.object(
+            LinearSVC, "fit", new=count_selector_fit,
+        ):
+            response = self._run(
+                "supervised", ["decision_tree_clf"],
+                feature_selection={"method": "rfe", "max_features": 1, "step": 0.5},
+            )
+        self.assertEqual(response.status_code, 200, response.get_json())
+        self.assertEqual(response.get_json()["models"][0]["status"], "success")
+        self.assertEqual(len(estimator_fits), 1)
+        self.assertEqual(len(selector_fits), 3)
+
+    def test_fold_local_numeric_and_categorical_transforms_cover_split_contracts(self):
+        from core.common.preprocessing import BoundedQuantileTransformer, CategoryCountEncoder
+
+        frame = pd.DataFrame({
+            "signal": range(40), "aux": [index % 7 for index in range(40)],
+            "category": ["red" if index % 2 else "blue" for index in range(40)],
+            "group": [index // 2 for index in range(40)], "time": pd.date_range("2024-01-01", periods=40),
+            "target": ["yes" if index % 2 else "no" for index in range(40)],
+        })
+        external = pd.DataFrame({
+            "signal": range(100, 110), "aux": [index % 7 for index in range(10)],
+            "category": ["unseen"] * 10, "group": [100 + index for index in range(10)],
+            "time": pd.date_range("2025-01-01", periods=10),
+            "target": ["yes" if index % 2 else "no" for index in range(10)],
+        })
+        preprocessing = {
+            "numeric_transform": "quantile", "quantile_n_quantiles": 10,
+            "encoding": "frequency", "missing_indicators": True,
+        }
+        scenarios = [
+            ("holdout", "holdout", None, 30),
+            ("cross_validation", "stratified_kfold", None, 32),
+            ("group", "group_kfold", None, 32),
+            ("chronological", "time_series_split", None, None),
+            ("external", "external_test", external, 40),
+        ]
+        original_quantile_fit = BoundedQuantileTransformer.fit
+        original_category_fit = CategoryCountEncoder.fit
+        for name, evaluation_method, external_frame, expected_rows in scenarios:
+            quantile_rows = []
+            category_rows = []
+
+            def count_quantile_fit(transformer, values, *args, **kwargs):
+                quantile_rows.append(int(values.shape[0]))
+                return original_quantile_fit(transformer, values, *args, **kwargs)
+
+            def count_category_fit(transformer, values, *args, **kwargs):
+                category_rows.append(int(values.shape[0]))
+                return original_category_fit(transformer, values, *args, **kwargs)
+
+            roles = {
+                "signal": "num", "aux": "num", "category": "cat", "target": "target_clf",
+            }
+            if name == "group":
+                roles["group"] = "group"
+            if name == "chronological":
+                roles["time"] = "time"
+            config = {
+                "task": "classification", "roles": roles, "algorithms": ["logistic_regression"],
+                "evaluation_method": evaluation_method, "random_state": 31,
+                "preprocessing": preprocessing,
+                **({"n_splits": 5} if evaluation_method in {"stratified_kfold", "group_kfold", "time_series_split"} else {}),
+                **({"test_size": 0.25} if evaluation_method == "holdout" else {}),
+            }
+            with patch.object(BoundedQuantileTransformer, "fit", new=count_quantile_fit), patch.object(
+                CategoryCountEncoder, "fit", new=count_category_fit,
+            ):
+                result = run_benchmark(frame, config, external_test_frame=external_frame)
+            with self.subTest(split=evaluation_method):
+                self.assertEqual(result["models"][0]["status"], "success", result["models"][0])
+                self.assertEqual(len(quantile_rows), len(category_rows))
+                self.assertEqual(quantile_rows, category_rows)
+                if expected_rows is not None:
+                    expected_fits = 5 if evaluation_method in {"stratified_kfold", "group_kfold"} else 1
+                    self.assertEqual(quantile_rows, [expected_rows] * expected_fits)
+                elif evaluation_method == "time_series_split":
+                    self.assertEqual(len(quantile_rows), 5)
+                    self.assertTrue(all(rows < len(frame) for rows in quantile_rows), quantile_rows)
+
     def test_invalid_selection_is_reported_without_discarding_compatible_results(self):
         selections = {
             "supervised": ["knn", "invalid_algorithm"],
@@ -774,6 +949,91 @@ def create_model():
         self.assertTrue(all(model["status"] == "success" for model in regression_models), regression_models)
         self.assertTrue(any(item[0] == "ridge_regression" and item[1]["solver"] == "svd" for item in regression_created))
         self.assertTrue(any(item[0] == "ridge_regression" and item[1]["solver"] == "lsqr" for item in regression_created))
+
+    def test_perceptron_catalog_options_reach_benchmark_execution(self):
+        response = self._run("supervised", ["perceptron"], {
+            "perceptron": {
+                "alpha": 0.002,
+                "penalty": "elasticnet",
+                "l1_ratio": 0.3,
+                "early_stopping": True,
+                "validation_fraction": 0.2,
+                "n_iter_no_change": 7,
+                "fit_intercept": False,
+                "shuffle": False,
+                "random_state": 9,
+            },
+        })
+        self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        model = response.get_json()["models"][0]
+        self.assertEqual(model["status"], "success", model)
+        configured = model["algorithm_configuration"]["parameters"]
+        for name, expected in {
+            "alpha": 0.002,
+            "penalty": "elasticnet",
+            "l1_ratio": 0.3,
+            "early_stopping": True,
+            "validation_fraction": 0.2,
+            "n_iter_no_change": 7,
+            "fit_intercept": False,
+            "shuffle": False,
+            "random_state": 9,
+        }.items():
+            self.assertEqual(configured[name], expected)
+
+        search_config = {
+            "task": "classification",
+            "roles": {"x": "num", "z": "num", "category": "cat", "target": "target_clf"},
+            "algorithms": ["perceptron"],
+            "algorithm_params": {"perceptron": {"early_stopping": True, "validation_fraction": 0.2, "random_state": 9}},
+            "evaluation_method": "holdout",
+            "test_size": 0.25,
+            "random_state": 3,
+            "optimization": {
+                "method": "grid_search", "cv": 2, "n_iter": 2,
+                "parameter_spaces": {"perceptron": {"alpha": [0.001, 0.002]}},
+            },
+        }
+        searched = self.client.post("/api/benchmark", data={
+            "dataset_id": self.dataset_ids["supervised"], "config": json.dumps(search_config),
+        }, content_type="multipart/form-data")
+        self.assertEqual(searched.status_code, 200, searched.get_data(as_text=True))
+        searched_model = searched.get_json()["models"][0]
+        self.assertEqual(searched_model["status"], "success", searched_model)
+        best_parameters = searched_model["fold_results"][0]["optimization"]["best_parameters"]
+        self.assertIn(best_parameters["alpha"], [0.001, 0.002])
+
+        config = {
+            "learning_paradigm": "supervised",
+            "task": "classification",
+            "roles": {"x": "num", "z": "num", "category": "cat", "target": "target_clf"},
+            "algorithms": ["perceptron"],
+            "evaluation_method": "holdout",
+            "test_size": 0.25,
+            "random_state": 3,
+            "algorithm_params": {"perceptron": {
+                "alpha": 0.002, "penalty": "elasticnet", "l1_ratio": 0.3,
+                "early_stopping": True, "validation_fraction": 0.2,
+                "n_iter_no_change": 7, "fit_intercept": False,
+                "shuffle": False, "random_state": 9,
+            }},
+            "optimization": {
+                "method": "grid_search", "cv": 2, "n_iter": 2,
+                "parameter_spaces": {"perceptron": {"alpha": [0.001, 0.002]}},
+            },
+        }
+        final = self.client.post("/api/models/train-final", json={
+            "algorithm_id": "perceptron", "dataset_id": self.dataset_ids["supervised"],
+            "config": config, "name": "Perceptron native options",
+        })
+        self.assertEqual(final.status_code, 201, final.get_json())
+        model_id = final.get_json()["model"]["model_id"]
+        prediction = self.client.post(f"/api/models/{model_id}/predict", json={
+            "values": {"x": 0.2, "z": 0.1, "category": "red"},
+        })
+        self.assertEqual(prediction.status_code, 200, prediction.get_json())
+        self.assertIn("prediction", prediction.get_json())
+        self.client.delete(f"/api/models/{model_id}")
 
     def test_unimplemented_variant_is_listed_unavailable_and_cannot_load(self):
         source = ALGORITHM_ROOT / "supervised" / "classification" / "test_unimplemented_variant.py"

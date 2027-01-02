@@ -72,7 +72,14 @@ def validate_precomputed_preprocessing(options, feature_selection, permutation_i
         "numeric_imputation": "median", "categorical_imputation": "most_frequent",
         "scaling": "auto", "encoding": "onehot", "imputation_neighbors": 5,
         "imputation_max_iter": 5, "discretization": "none", "discretization_bins": 5,
-        "target_encoder_cv": 5, "max_categories": 1000,
+        "target_encoder_cv": 5, "max_categories": 1000, "hashing_features": 256,
+        "numeric_fill_value": 0.0, "categorical_fill_value": "missing",
+        "missing_indicators": False, "row_normalization": "none",
+        "numeric_transform": "none", "power_method": "yeo-johnson",
+        "quantile_output": "uniform", "quantile_n_quantiles": 100,
+        "clip_quantile": 0.0, "min_category_frequency": 1,
+        "feature_extraction": "none", "polynomial_degree": 2,
+        "polynomial_interaction_only": False, "feature_components": 2,
     }
     resolved = {**defaults, **(options or {})}
     if resolved["scaling"] not in {"auto", "none"} or any(

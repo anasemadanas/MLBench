@@ -76,7 +76,7 @@ _CONFIGURATION_EXPLANATIONS = {
     "isolation_forest": "Training and retained trees grow with estimator count and sampled rows.",
     "label_propagation": "The RBF graph uses dense pairwise affinity and repeated propagation; the backend applies graph work and memory limits.",
     "label_spreading": "The RBF graph uses dense pairwise affinity and repeated propagation; the backend applies graph work and memory limits.",
-    "self_training": "Repeated pseudo-label rounds can fit the base estimator several times; workload grows with max_iter and dataset size.",
+    "self_training": "Each pseudo-label round may refit the configured Random Forest; workload scales with base tree count, max_iter, feature count, and dataset size.",
     "linear_autoencoder": "Training repeats matrix operations for every epoch and retains per-epoch loss values.",
     "linear_contrastive": "Training repeats positive/negative pair operations for every epoch and retains per-epoch loss values.",
     "q_learning": "Agent work is bounded by training plus evaluation episodes times maximum steps; the server enforces a five-million-step request cap.",

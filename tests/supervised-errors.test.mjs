@@ -233,7 +233,7 @@ test("regression details use scatter diagnostics and summarize valid fold metric
   }
 });
 
-test("MAPE values already expressed in percent points are formatted without rescaling", () => {
+test("MAPE values already expressed as percentages are formatted without rescaling", () => {
   assert.equal(formatPercentPointsMeanStd(30.91340183, null), "30.91%");
   assert.equal(formatPercentPointsMeanStd(35.7876, null), "35.79%");
   assert.equal(formatPercentPointsMeanStd(30.91340183, 0.9142031), "30.91% ± 0.91%");

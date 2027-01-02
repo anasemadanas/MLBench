@@ -6,12 +6,14 @@ import {
 } from "../static/js/utils/data-explorer.mjs";
 
 const preview = {
-  filename: "sample.csv", total_rows: 4, total_columns: 3,
+  filename: "sample.csv", total_rows: 4, total_columns: 4,
   columns: [
     { name: "z_score", dtype: "float64", detected_type: "Numeric", missing_values: 1, missing_ratio: 0.25, non_missing_unique_count: 3,
       class_distribution: { top_values: [{ value: "1", count: 2 }, { value: "2", count: 1 }], other_count: 0, truncated: false, minimum_class_count: 1, maximum_class_count: 2, imbalance_ratio: 2 } },
     { name: "group", dtype: "str", detected_type: "Categorical", missing_values: 0, missing_ratio: 0, non_missing_unique_count: 2,
       class_distribution: { top_values: [{ value: "a", count: 3 }, { value: "b", count: 1 }], other_count: 0, truncated: false, minimum_class_count: 1, maximum_class_count: 3, imbalance_ratio: 3 } },
+    { name: "pair", dtype: "str", detected_type: "Categorical", missing_values: 0, missing_ratio: 0, non_missing_unique_count: 2,
+      class_distribution: { top_values: [{ value: "x", count: 2 }, { value: "y", count: 2 }], other_count: 0, truncated: false, minimum_class_count: 2, maximum_class_count: 2, imbalance_ratio: 1 } },
     { name: "a_score", dtype: "float64", detected_type: "Numeric", missing_values: 0, missing_ratio: 0, non_missing_unique_count: 4,
       class_distribution: { top_values: [], minimum_class_count: 0, maximum_class_count: 0, imbalance_ratio: null } },
   ],
@@ -21,6 +23,7 @@ const preview = {
     group: { kind: "categorical", count: 4, distinct: 2, top_values: [{ value: "a", count: 3 }, { value: "b", count: 1 }], other_count: 0 },
   },
   exploration_sample: { sampled: true, total_rows: 100, rows_used: 4, columns: ["z_score", "a_score"], values: [[1, 2], [2, 4], [3, 6], [4, 8]] },
+  ranking_sample: { sampled: true, total_rows: 100, rows_used: 4, columns: ["z_score", "group", "pair", "a_score"], values: [[1, "a", "x", 2], [2, "a", "x", 4], [3, "b", "y", 6], [4, "b", "y", 8]] },
 };
 
 test("preview summary histogram consumes the API statistics object schema", async () => {
@@ -50,8 +53,13 @@ test("data explorer renders bounded histogram, box plot, class distribution, sca
   assert.match(scatter, /sampled row pairs/);
   assert.match(scatter, /Association does not imply causation/);
   const matrix = renderDataExplorer(preview, { mode: "correlation" });
-  assert.match(matrix, /Pearson correlations use 4 bounded numeric sampled rows/);
+  assert.match(matrix, /Pearson correlation uses at most 4 sampled rows/);
   assert.match(matrix, /Correlation does not imply causation/);
+  assert.match(renderDataExplorer(preview, { mode: "spearman" }), /Spearman rank correlation/);
+  assert.match(renderDataExplorer(preview, { mode: "kendall" }), /Kendall tau-b/);
+  assert.match(renderDataExplorer(preview, { mode: "association" }), /Cramér's V/);
+  assert.match(renderDataExplorer(preview, { mode: "association" }), /association does not imply causation/);
+  assert.match(renderDataExplorer(preview, { mode: "class_conditioned", column: "z_score", classTarget: "group", task: "classification" }), /Sampled class-conditioned summaries/);
 });
 
 test("class counts are limited to an active classification target", () => {

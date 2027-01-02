@@ -12,4 +12,7 @@ ALGORITHM = {
 }
 
 def create_model(**parameters):
+    parameters = dict(parameters)
+    if parameters.get("max_features") == "all":
+        parameters["max_features"] = None
     return ExtraTreeRegressor(**parameters), False

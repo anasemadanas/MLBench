@@ -2,13 +2,16 @@ import json
 import unittest
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import numpy as np
 import pandas as pd
 import sklearn
+from sklearn.model_selection import train_test_split
+from unittest.mock import patch
 from sklearn.metrics import silhouette_score, davies_bouldin_score, calinski_harabasz_score
 
-from core.discovery import ALGORITHM_ROOT, discover, validate_module
+from core.discovery import ALGORITHM_ROOT, discover, load_algorithm, validate_module
 from core.unsupervised import _matrix, run_unsupervised
 from core.semi_supervised import run_semi_supervised
 from core.reinforcement import run_reinforcement
@@ -27,6 +30,13 @@ class FourParadigmTests(unittest.TestCase):
         self.assertEqual(len(ids), 110)
         self.assertEqual(discovered["diagnostics"], [])
         self.assertEqual(discovered["installed_versions"]["scikit-learn"], sklearn.__version__)
+
+    def test_self_training_controls_follow_native_criterion_semantics(self):
+        self_training = next(item for item in discover()["algorithms"] if item["id"] == "self_training")
+        schema = self_training["parameter_schema"]
+        self.assertEqual(schema["threshold"]["requires"], {"criterion": ["threshold"]})
+        self.assertEqual(schema["k_best"]["requires"], {"criterion": ["k_best"]})
+        self.assertIn("Confidence cutoff", schema["threshold"]["help"])
 
     def test_native_constructor_defaults_are_json_safe_and_separate_from_mlbench_values(self):
         discovered = discover()
@@ -161,6 +171,75 @@ ALGORITHM = {
             self.assertEqual(len(model["details"]["evaluation_samples"]), len(model["details"]["actual"]))
             for row in model["details"]["evaluation_samples"]:
                 self.assertEqual(row["evaluation_label"], frame.iloc[row["row_index"]]["target"])
+
+    def test_semi_supervised_label_encoder_sees_only_revealed_training_labels(self):
+        frame = pd.DataFrame({
+            "x": np.arange(60, dtype=float),
+            "target": np.tile(["a", "b", "c"], 20),
+        })
+        seed = 19
+        ratio = 0.4
+        labeled_positions = np.flatnonzero(frame["target"].notna().to_numpy())
+        labels = frame["target"].iloc[labeled_positions]
+        train_labeled, _ = train_test_split(
+            labeled_positions, test_size=0.2, random_state=seed, stratify=labels,
+        )
+        y_train = frame["target"].iloc[train_labeled]
+        revealed_positions, _ = train_test_split(
+            train_labeled, train_size=ratio, random_state=seed, stratify=y_train,
+        )
+        expected_revealed = frame["target"].iloc[revealed_positions].tolist()
+        observed = []
+        from core import semi_supervised
+        original_encoder = semi_supervised.LabelEncoder
+
+        class RecordingLabelEncoder(original_encoder):
+            def fit(self, values, *args, **kwargs):
+                observed.append(list(values))
+                return super().fit(values, *args, **kwargs)
+
+        with patch("core.semi_supervised.LabelEncoder", RecordingLabelEncoder):
+            result = run_semi_supervised(frame, {
+                "algorithms": ["label_spreading"],
+                "roles": {"x": "num", "target": "target_clf"},
+                "labeled_ratio": ratio, "random_state": seed,
+            })
+        self.assertEqual(result["models"][0]["status"], "success", result["models"][0].get("error"))
+        self.assertEqual(observed, [expected_revealed])
+
+    def test_semi_supervised_rejects_too_small_labeled_mask_before_preprocessing(self):
+        frame = pd.DataFrame({"x": np.arange(60, dtype=float), "target": np.tile(["a", "b", "c"], 20)})
+        with patch("core.semi_supervised.make_preprocessor") as make_preprocessor:
+            with self.assertRaisesRegex(ValueError, "one labeled training sample per class"):
+                run_semi_supervised(frame, {
+                    "algorithms": ["label_spreading"],
+                    "roles": {"x": "num", "target": "target_clf"},
+                    "labeled_ratio": 0.05, "random_state": 19,
+                })
+        make_preprocessor.assert_not_called()
+
+    def test_semi_supervised_confusion_matrix_includes_predicted_only_class(self):
+        frame = pd.DataFrame({"x": np.arange(40, dtype=float), "target": ["a"] * 39 + ["b"]})
+        metadata, _ = load_algorithm("label_spreading")
+
+        class PredictOtherKnownClass:
+            def fit(self, matrix, labels):
+                self.transduction_ = np.zeros(len(labels), dtype=int)
+                return self
+
+            def predict(self, matrix):
+                return np.ones(len(matrix), dtype=int)
+
+        module = SimpleNamespace(create_estimator=lambda params: PredictOtherKnownClass())
+        with patch("core.semi_supervised.load_algorithm", return_value=(metadata, module)):
+            result = run_semi_supervised(frame, {
+                "algorithms": ["label_spreading"], "roles": {"x": "num", "target": "target_clf"},
+                "labeled_ratio": 0.5, "evaluation_test_size": 0.2, "random_state": 0,
+            })
+        model = result["models"][0]
+        self.assertEqual(model["status"], "success", model.get("error"))
+        self.assertEqual(model["details"]["labels"], ["a", "b"])
+        self.assertEqual(sum(map(sum, model["details"]["confusion_matrix"])), model["metrics"]["evaluated_samples"])
 
     def test_semi_supervised_sample_artifacts_are_bounded_and_aligned(self):
         frame = pd.DataFrame({

@@ -19,6 +19,9 @@ import numpy as np
 from core.common.gaussian_process import (
     MAX_GAUSSIAN_PROCESS_KERNEL_BYTES, MAX_GAUSSIAN_PROCESS_WORK,
 )
+from core.common.preprocessing import (
+    MAX_DENSE_TRANSFORM_BYTES, MAX_SELECT_FROM_MODEL_TREES, MAX_TRANSFORMED_FEATURES,
+)
 
 
 SEARCH_CLASSES = {
@@ -266,19 +269,22 @@ def model_fit_units(metadata, overrides=None, parameter_grid=None, class_count=1
     return 1
 
 
-def feature_selection_fit_units(settings=None):
+def feature_selection_fit_units(settings=None, feature_count=1):
     settings = settings or {}
     method = settings.get("method", "none")
     if method == "select_from_model":
-        return 32
+        return MAX_SELECT_FROM_MODEL_TREES
     if method == "rfe":
         step = float(settings.get("step", 0.2))
-        return int(math.ceil(1 / step)) + 1
+        count = max(1, int(feature_count))
+        selected = min(count, max(1, int(settings.get("max_features", 10))))
+        elimination_step = max(1, int(step * count))
+        return max(1, int(math.ceil((count - selected) / elimination_step)) + 1)
     return 0
 
 
 def model_fit_costs(algorithms, metadata_by_id, overrides=None, optimization=None,
-                    feature_selection=None, class_count=1):
+                    feature_selection=None, class_count=1, feature_count=1):
     overrides = overrides or {}
     spaces = (optimization or {}).get("parameter_spaces", {})
     return {
@@ -286,7 +292,7 @@ def model_fit_costs(algorithms, metadata_by_id, overrides=None, optimization=Non
             metadata_by_id.get(algorithm_id, {"id": algorithm_id}),
             overrides.get(algorithm_id), spaces.get(algorithm_id),
             class_count,
-        ) + feature_selection_fit_units(feature_selection)
+        ) + feature_selection_fit_units(feature_selection, feature_count)
         for algorithm_id in algorithms
     }
 
@@ -611,7 +617,10 @@ def validate_non_supervised_resource_work(algorithms, metadata_by_id, overrides,
             work = rows * features * max(1, clusters - 1) * iterations * n_init
             peak_pairwise_bytes = max(peak_pairwise_bytes, rows * features * 8 * 2)
         elif algorithm_id == "self_training":
-            work = rows * features * (integer(parameters, "max_iter", 10) + 1)
+            base_fits = integer(parameters, "max_iter", 10) + 1
+            tree_count = integer(parameters, "base_n_estimators", 100)
+            work = (rows * features * tree_count * base_fits
+                    * max(1, math.ceil(math.log2(max(2, rows)))))
         elif algorithm_id in {"linear_autoencoder", "linear_contrastive"}:
             work = (rows * features * integer(parameters, "embedding_dim", min(8, features))
                     * integer(parameters, "epochs", 100))
@@ -655,7 +664,8 @@ def validate_non_supervised_resource_work(algorithms, metadata_by_id, overrides,
     return {"estimated_work": total_work, "pairwise_bytes": peak_pairwise_bytes}
 
 
-def _preprocessing_work_per_fit(options, rows, numeric_features, categorical_features):
+def _preprocessing_work_per_fit(options, rows, numeric_features, categorical_features,
+                                categorical_cardinalities=None):
     options = options or {}
     numeric_features = max(1, int(numeric_features))
     categorical_features = max(0, int(categorical_features))
@@ -676,16 +686,69 @@ def _preprocessing_work_per_fit(options, rows, numeric_features, categorical_fea
     encoding = options.get("encoding", "onehot")
     if encoding == "target" and categorical_features:
         units += int(rows) * categorical_features * int(options.get("target_encoder_cv", 5)) / 1_000_000
+    if encoding == "hashing" and categorical_features:
+        units += int(rows) * int(options.get("hashing_features", 256)) / 1_000_000
     if options.get("discretization") == "kmeans":
         units += int(rows) * numeric_features * int(options.get("discretization_bins", 5)) * 5 / 1_000_000
+    numeric_transform = options.get("numeric_transform", "none")
+    if numeric_transform == "quantile":
+        quantile_rows = min(int(rows), 100_000)
+        quantile_rank_work = int(rows) * numeric_features * max(1, math.ceil(math.log2(max(2, quantile_rows))))
+        units += quantile_rank_work / 1_000_000
+    elif numeric_transform == "power":
+        units += int(rows) * numeric_features * 20 / 1_000_000
+    if options.get("clip_quantile", 0) > 0 or options.get("row_normalization", "none") != "none":
+        units += int(rows) * numeric_features / 1_000_000
+    if options.get("missing_indicators") is True:
+        units += int(rows) * (numeric_features + categorical_features) / 1_000_000
+    extraction = options.get("feature_extraction", "none")
+    if encoding == "onehot":
+        category_cap = min(1000, max(2, int(options.get("max_categories", 1000))))
+        category_width = (
+            sum(min(category_cap, max(1, int(value))) for value in categorical_cardinalities)
+            if categorical_cardinalities is not None else categorical_features * category_cap
+        )
+    elif encoding == "hashing":
+        category_width = int(options.get("hashing_features", 256)) if categorical_features else 0
+    else:
+        category_width = categorical_features
+    input_width = numeric_features + category_width
+    if options.get("missing_indicators") is True:
+        input_width += numeric_features + categorical_features
+    if extraction == "polynomial":
+        degree = int(options.get("polynomial_degree", 2))
+        if options.get("polynomial_interaction_only") is True:
+            output_width = sum(math.comb(input_width, order) for order in range(1, min(degree, input_width) + 1))
+        else:
+            output_width = math.comb(input_width + degree, degree) - 1
+        if output_width > MAX_TRANSFORMED_FEATURES:
+            raise ValueError(
+                f"Polynomial preprocessing would create up to {output_width} features; "
+                f"the existing limit is {MAX_TRANSFORMED_FEATURES}. Reduce degree or categorical caps."
+            )
+        dense_bytes = int(rows) * output_width * 8
+        if dense_bytes > MAX_DENSE_TRANSFORM_BYTES:
+            raise ValueError("Polynomial preprocessing may exceed the existing 512 MiB dense temporary-memory limit.")
+        units += int(rows) * output_width / 1_000_000
+    elif extraction in {"pca", "truncated_svd"}:
+        components = int(options.get("feature_components", 2))
+        if components > input_width or (extraction == "pca" and components > int(rows)):
+            raise ValueError(f"{extraction} feature_components exceed the estimated training matrix dimensions.")
+        output_bytes = int(rows) * components * 8
+        input_bytes = int(rows) * input_width * 8 if extraction == "pca" else 0
+        if input_bytes + output_bytes > MAX_DENSE_TRANSFORM_BYTES:
+            raise ValueError(f"{extraction} preprocessing may exceed the existing 512 MiB dense memory limit.")
+        units += int(rows) * input_width * components / 1_000_000
     return units
 
 
 def estimated_preprocessing_work(algorithms, outer_splits, minimum_training_samples,
                                  optimization=None, preprocessing=None,
-                                 numeric_features=1, categorical_features=0):
+                                 numeric_features=1, categorical_features=0,
+                                 categorical_cardinalities=None):
     per_fit = _preprocessing_work_per_fit(
         preprocessing, minimum_training_samples, numeric_features, categorical_features,
+        categorical_cardinalities,
     )
     spaces = optimization.get("parameter_spaces", {}) if optimization else {}
     total = 0.0

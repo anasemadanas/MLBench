@@ -64,6 +64,22 @@ test("local estimate includes feature selection and bounded preprocessing cost",
   assert.deepEqual(estimate, { fitUnits: 12, outerSplits: 3, preprocessingWorkUnits: 0.06, explanationPredictionEvaluations: 0, exceedsLimit: false });
 });
 
+test("RFE fit budget follows transformed width, selected count, and search multiplication", () => {
+  const algorithms = [{ id: "decision_tree_clf", default_parameters: {} }];
+  const base = {
+    algorithms, selected: ["decision_tree_clf"], evaluationMethod: "holdout", rows: 100,
+    numericFeatures: 10, preprocessing: { encoding: "ordinal" },
+    featureSelection: { method: "rfe", max_features: 5, step: 0.5 },
+  };
+  assert.equal(estimateBenchmarkWorkload(base).fitUnits, 3);
+  const searched = estimateBenchmarkWorkload({
+    ...base, optimization: { method: "grid_search", cv: 2, n_iter: 1, parameter_spaces: {
+      decision_tree_clf: { max_depth: [2] },
+    } },
+  });
+  assert.equal(searched.fitUnits, 9, "two inner RFE fits, one search refit, each with two selector fits plus estimator fit");
+});
+
 test("local estimate signals preprocessing resource limits before submission", () => {
   const estimate = estimateBenchmarkWorkload({
     algorithms: [{ id: "decision_tree_clf", default_parameters: {} }],
@@ -189,4 +205,44 @@ test("non-supervised workload estimates follow native auto initialization and ex
   });
   assert.equal(pairwise.exceedsLimit, true);
   assert.equal(pairwise.pairwiseBytes, 10_000 ** 2 * 8 * 3);
+});
+
+test("non-supervised estimate includes configured preprocessing width and rejects bounded extraction overflow", () => {
+  const algorithms = [{ id: "kmeans", default_parameters: { n_clusters: 3, max_iter: 20, n_init: 1 } }];
+  const extracted = estimateNonSupervisedWorkload({
+    algorithms, selected: ["kmeans"], rows: 100, features: 3,
+    numericFeatures: 2, categoricalFeatures: 1,
+    preprocessing: { encoding: "onehot", max_categories: 100, feature_extraction: "pca", feature_components: 2 },
+  });
+  assert.equal(extracted.exceedsLimit, false);
+  assert.ok(extracted.operations > 100 * 2 * 3 * 20);
+  const rejected = estimateNonSupervisedWorkload({
+    algorithms, selected: ["kmeans"], rows: 100, features: 50,
+    numericFeatures: 50, categoricalFeatures: 0,
+    preprocessing: { feature_extraction: "polynomial", polynomial_degree: 3 },
+  });
+  assert.equal(rejected.exceedsLimit, true);
+  assert.equal(rejected.preprocessingRejected, true);
+});
+
+test("hashing preprocessing uses bounded bucket width in local cost and expansion estimates", () => {
+  const algorithms = [{ id: "kmeans", default_parameters: { n_clusters: 3, max_iter: 20, n_init: 1 } }];
+  const hashed = estimateNonSupervisedWorkload({
+    algorithms, selected: ["kmeans"], rows: 100, features: 3,
+    numericFeatures: 2, categoricalFeatures: 1,
+    preprocessing: { encoding: "hashing", hashing_features: 64 },
+  });
+  const ordinal = estimateNonSupervisedWorkload({
+    algorithms, selected: ["kmeans"], rows: 100, features: 3,
+    numericFeatures: 2, categoricalFeatures: 1,
+    preprocessing: { encoding: "ordinal" },
+  });
+  assert.ok(hashed.operations > ordinal.operations);
+  const polynomial = estimateBenchmarkWorkload({
+    algorithms: [{ id: "decision_tree_clf", default_parameters: {} }], selected: ["decision_tree_clf"],
+    rows: 100, numericFeatures: 2, categoricalFeatures: 1,
+    preprocessing: { encoding: "hashing", hashing_features: 64, feature_extraction: "polynomial", polynomial_degree: 2 },
+    includeDetails: true,
+  });
+  assert.equal(polynomial.memoryEstimateBytes, 100 * 2_277 * 8);
 });

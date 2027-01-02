@@ -185,12 +185,14 @@ class UploadFlowTests(unittest.TestCase):
 
     def test_uploaded_preview_histogram_contract_handles_numeric_categorical_mixed_missing_and_constant(self):
         payload = b"numeric,constant,category,mixed,all_missing\n1,5,red,1,\n,5,blue,word,\n3,5,red,3,\n"
-        response = self.client.post(
-            "/api/preview",
-            data={"dataset": (io.BytesIO(payload), "histogram-contract.csv")},
-            content_type="multipart/form-data",
-        )
+        with patch.object(app_module, "load_dataset", wraps=app_module.load_dataset) as parser:
+            response = self.client.post(
+                "/api/preview",
+                data={"dataset": (io.BytesIO(payload), "histogram-contract.csv")},
+                content_type="multipart/form-data",
+            )
         self.assertEqual(response.status_code, 200, response.get_data(as_text=True))
+        self.assertEqual(parser.call_count, 1, "preview statistics and ranking sample reuse the one parsed dataset")
         preview = response.get_json()
         self.dataset_ids.append(preview["dataset_id"])
         statistics = preview["statistics"]
@@ -202,6 +204,11 @@ class UploadFlowTests(unittest.TestCase):
         self.assertEqual(statistics["category"]["kind"], "categorical")
         self.assertEqual(statistics["mixed"]["kind"], "categorical")
         self.assertEqual(statistics["all_missing"]["count"], 0)
+        self.assertEqual(statistics["numeric"]["variance"], 2.0)
+        self.assertEqual(statistics["numeric"]["population_variance"], 1.0)
+        self.assertAlmostEqual(statistics["category"]["entropy_bits"], -(2 / 3 * np.log2(2 / 3) + 1 / 3 * np.log2(1 / 3)))
+        self.assertEqual(preview["ranking_sample"]["rows_used"], 3)
+        self.assertEqual(preview["ranking_sample"]["columns"], ["numeric", "constant", "category", "mixed", "all_missing"])
 
     def test_preview_marks_high_cardinality_class_summary_unavailable(self):
         preview = dataset_preview(pd.DataFrame({"identifier": np.arange(10_001)}), "ids.csv")
@@ -244,6 +251,47 @@ class UploadFlowTests(unittest.TestCase):
         target = preview["columns"][0]
         self.assertEqual(target["missing_values"], 1)
         self.assertEqual(target["numeric_value_count"], 3)
+
+    def test_preview_has_full_statistics_and_bounded_mixed_ranking_sample(self):
+        frame = pd.DataFrame({
+            "signal": [0.0, 0.0, 1.0, 1.0, np.nan, np.inf],
+            "category": ["a", "a", "b", "b", None, "rare"],
+            "target": ["no", "no", "yes", "yes", "yes", "no"],
+        }, index=[20, 21, 22, 23, 24, 25])
+        preview = dataset_preview(frame, "ranking.csv", "r" * 32)
+        numeric = preview["statistics"]["signal"]
+        self.assertEqual(numeric["count"], 4)
+        self.assertEqual(numeric["missing_count"], 1)
+        self.assertEqual(numeric["invalid_numeric_count"], 1)
+        self.assertEqual(numeric["zero_count"], 2)
+        self.assertTrue(numeric["constant"] is False)
+        self.assertAlmostEqual(numeric["population_variance"], 0.25)
+        self.assertAlmostEqual(numeric["variance"], 1 / 3)
+        self.assertAlmostEqual(numeric["population_std"], 0.5)
+        self.assertEqual(numeric["skewness"], 0.0)
+        self.assertEqual(numeric["kurtosis_excess"], -6.0)
+        categorical = preview["statistics"]["category"]
+        expected_entropy = -(2 / 5 * np.log2(2 / 5) * 2 + 1 / 5 * np.log2(1 / 5))
+        self.assertAlmostEqual(categorical["entropy_bits"], expected_entropy)
+        self.assertEqual(categorical["most_frequent"], "a")
+        sample = preview["ranking_sample"]
+        self.assertEqual(sample["rows_used"], 6)
+        self.assertEqual(sample["columns"], ["signal", "category", "target"])
+        self.assertEqual(len(sample["values"]), 6)
+        self.assertEqual(set(sample["source_row_ids"]), {"20", "21", "22", "23", "24", "25"})
+        self.assertTrue(any(value is None for row in sample["values"] for value in row))
+
+    def test_preview_mixed_ranking_sample_enforces_row_column_and_cell_text_bounds(self):
+        frame = pd.DataFrame({f"c{column}": [f"v{row}" for row in range(305)] for column in range(52)})
+        frame["c0"] = ["x" * 300] * len(frame)
+        sample = dataset_preview(frame, "bounded.csv")["ranking_sample"]
+        self.assertEqual(sample["rows_used"], 300)
+        self.assertEqual(len(sample["columns"]), 50)
+        self.assertEqual(len(sample["values"]), 300)
+        self.assertTrue(sample["sampled"])
+        self.assertTrue(sample["columns_truncated"])
+        self.assertIn("c0", sample["truncated_columns"])
+        self.assertTrue(all(len(value) <= 256 for row in sample["values"] for value in row if isinstance(value, str)))
 
     def test_complete_dataset_editor_data_is_opt_in_and_available_for_tabular_paradigms(self):
         response = self.client.post(

@@ -880,12 +880,14 @@ export const topics = Object.freeze({
 
 export const guideTopics = Object.freeze({
   preprocessing: { title: "Preprocessing without leakage", sections: [
-    ["Missing values", "Mean, median, most-frequent and constant imputers learn statistics. KNN and iterative imputation add compute. Fit each imputer only on that training partition."],
-    ["Scaling and encoding", "Standard, min-max, robust and max-absolute scaling change numeric geometry. One-hot/ordinal encoding turns categories into estimator-compatible values; target encoding must be cross-fitted."],
+    ["Missing values", "Mean, median, most-frequent and configurable constant imputers learn values from training rows. KNN and iterative imputation add compute. Optional fixed-width missing indicators are also derived inside each training partition; target columns are never imputed."],
+    ["Scaling and numerical transforms", "Standard, min-max, robust and max-absolute scaling act feature-wise. Row L1/L2/max normalization acts across each row's numeric branch. Yeo-Johnson supports signed numeric values; Box-Cox requires strictly positive values. Quantile transforms can emit uniform or normal values, and their fitted empirical mapping is bounded by a training sample cap. log1p rejects negative values; signed log1p accepts them. Optional symmetric quantile clipping learns bounds on training rows."],
+    ["Categorical encoding", "One-hot supports bounded maximum categories and optional rare-category grouping; ordinal encodes order and uses a negative unknown sentinel. Target encoding uses training-only cross-fitting and is unavailable for group-isolated or chronological evaluation. Frequency/count encoders learn one value per category column and encode unseen values as zero. Native FeatureHasher maps stable column/category tokens into a fixed sparse, nonnegative bucket vector (8–20,000 buckets, default 256); collisions are expected, bucket names do not identify original categories, and downstream importance must be read as bucket importance."],
+    ["Pipeline order and compatibility", "Numeric input is sanitized and imputed, then optionally clipped, transformed, discretized or scaled, and row-normalized. Categorical input is imputed before encoding; optional indicators are derived from the original feature columns. Polynomial/PCA/TruncatedSVD extraction follows column preprocessing, then optional feature selection and the estimator. Chi-square requires nonnegative values; nonnegative estimators reject ordinal and target encoding; Box-Cox requires strictly positive values; ordinary preprocessing is rejected for precomputed kernels."],
     ["Discretization", "Uniform-width, quantile and k-means binning turn numeric values into intervals. The fitted bin edges are learned from training rows only; bins can lose detail and k-means binning adds work."],
-    ["Feature selection", "Variance filtering, task-appropriate univariate scores, mutual information and model-based selection must be fitted inside the training fold."],
+    ["Feature selection", "Variance filtering, task-appropriate F tests, mutual information and bounded model-based selection are fitted inside the training fold. Chi-square requires nonnegative transformed values. Wrapper methods with internal cross-validation require split-compatible isolation and explicit fit budgets."],
     ["Leakage", "Any transform that learns from all rows before splitting can expose validation information. Pipelines must refit preprocessing independently within each fold and inner search split."],
-    ["Sparse data", "One-hot and text-like data may be sparse. Avoid dense conversions when the estimator supports sparse input; high-cardinality expansion can consume substantial memory."],
+    ["Sparse data", "One-hot and hashed data may be sparse. Avoid dense conversions when the estimator supports sparse input; high-cardinality expansion can consume substantial memory. TruncatedSVD preserves sparse input; PCA and polynomial expansion use explicit dense-memory and feature-count guards. Binary encoding and supervised entropy bins have no compatible native transformer in the installed stack. Resampling needs an imbalanced-learn pipeline/dependency and remains deferred; internal-CV selection that cannot preserve group/time isolation is not exposed."],
   ]},
   evaluation: { title: "Splits, validation and optimization", sections: [
     ["Holdout and cross-validation", "Holdout evaluates a chosen untouched partition. K-fold fits on K−1 folds and validates on the remaining fold; repeated K-fold repeats that process. Leave-one-out and leave-P-out use many overlapping training fits and can be expensive."],
@@ -918,6 +920,7 @@ export const guideTopics = Object.freeze({
   ]},
   workflows: { title: "MLBench practical workflow", sections: [
     ["01 · Upload and preview", "Choose a local CSV, JSON, TXT or XLSX file in the existing Dataset workspace. Review the parsed preview, row/column counts, missing values and warnings before using its returned dataset ID."],
+    ["Data Explorer and feature ranking", "Preview tables and full-dataset descriptive summaries are distinct from the bounded random mixed-type sample used for local predictive scores. Supported classification scores are categorical Information Gain, Gain Ratio, Gini reduction and discrete mutual information; numeric ANOVA F; and chi-square for categorical contingency tables or nonnegative numeric values. Numeric information-theoretic scores require an explicit 2–10 quantile-bin choice. Regression supports numeric F, Pearson and tie-aware Spearman; unsupervised scores describe variance, missingness, cardinality, entropy and sampled numeric redundancy, not predictive importance. Continuous MI, ReliefF/RReliefF and FCBF are unsupported. Complete-dataset target ranking can bias evaluation; use fold-local feature selection for unbiased benchmarking. Ranking does not train or change a dataset/configuration."],
     ["02 · Assign data roles", "Set the target for supervised runs; set group or time roles only for their matching split methods. For clustering, anomaly detection and dimensionality reduction, exclude identifier and reference-label columns from features."],
     ["03 · Edit and preserve identity", "Dataset Editor changes produce a new dataset version/ID. Confirm the updated preview and use that ID; configuration changes alone should retain the current dataset."],
     ["04 · Choose a learning paradigm", "Select the task matching the scientific question and data roles. The available estimators and compatible evaluation methods depend on the selected paradigm."],
@@ -1087,6 +1090,7 @@ export function renderKnowledgeEntryHtml(item) {
     ["Variants and options", item.variants || source.variants],
     ["Objective", item.objective || source.objective],
     ["Implementation", item.implementation || source.implementation],
+    ["Limitations", item.limitations || source.limitations],
     ["Availability", item.library_availability || source.library_availability],
     ["Computational cost", item.cost || source.cost],
   ].filter(([, value]) => value);
@@ -1129,9 +1133,9 @@ export function renderLegacyKnowledgeSources(sources = [], query = "") {
 export function knowledgeEntrySearchText(item) {
   const source = item.source_record || {};
   const article = source.article || item.article || {};
-  return [item.name, item.official_name, item.family_name, item.category, item.source_kind, item.explanation, item.implementation,
+  return [item.name, item.official_name, item.family_name, item.category, item.source_kind, item.explanation, item.implementation, item.limitations,
     item.reason, item.variants, item.objective, item.cost, item.library_availability, ...(item.references || []),
-    source.name, source.description, ...(source.aliases || []), source.variants, source.objective, source.cost,
+    source.name, source.description, ...(source.aliases || []), source.variants, source.objective, source.limitations, source.cost,
     ...(source.references || []), article.definition, article.formulation, article.training, article.prediction,
     ...(article.options || []).flatMap((option) => [option.name, option.category, option.operation, option.compatibility, option.availability, option.nativeDefault, option.mlbenchDefault]),
     ...(item.legacy_sources || []).flatMap((source) => [source.name, source.description, source.explanation, source.variants,

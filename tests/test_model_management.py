@@ -171,6 +171,94 @@ class ModelManagementApiTests(unittest.TestCase):
         self.assertEqual(self.client.delete(f"/api/models/{model['model_id']}").status_code, 200)
         self.assertEqual(self.client.get(f"/api/models/{model['model_id']}").status_code, 404)
 
+    def test_final_model_prediction_reuses_fitted_preprocessing_for_unseen_categories(self):
+        from core.common.preprocessing import BoundedPCA, BoundedQuantileTransformer
+
+        config = supervised_config()
+        config["preprocessing"] = {
+            "numeric_imputation": "median", "categorical_imputation": "most_frequent",
+            "encoding": "frequency", "missing_indicators": True,
+            "numeric_transform": "quantile", "quantile_n_quantiles": 20,
+            "feature_extraction": "pca", "feature_components": 2,
+        }
+        fit_counts = {"pca": 0, "quantile": 0}
+        original_pca = BoundedPCA.fit_transform
+        original_quantile = BoundedQuantileTransformer.fit_transform
+
+        def count_pca(transformer, *args, **kwargs):
+            fit_counts["pca"] += 1
+            return original_pca(transformer, *args, **kwargs)
+
+        def count_quantile(transformer, *args, **kwargs):
+            fit_counts["quantile"] += 1
+            return original_quantile(transformer, *args, **kwargs)
+
+        with patch.object(BoundedPCA, "fit_transform", new=count_pca), patch.object(
+            BoundedQuantileTransformer, "fit_transform", new=count_quantile,
+        ):
+            trained = self.train(config)
+            self.assertEqual(trained.status_code, 201, trained.get_data(as_text=True))
+            self.assertEqual(fit_counts, {"pca": 1, "quantile": 1})
+            model_id = trained.json["model"]["model_id"]
+            prediction = self.client.post(
+                f"/api/models/{model_id}/predict",
+                json={"values": {"signal": 1.5, "aux": 2.0, "kind": "never-seen"}},
+            )
+            self.assertEqual(prediction.status_code, 200, prediction.get_data(as_text=True))
+            self.assertIn(prediction.json["prediction"], {"negative", "positive"})
+            self.assertEqual(fit_counts, {"pca": 1, "quantile": 1}, "prediction must only transform, never refit")
+        self.assertEqual(self.client.delete(f"/api/models/{model_id}").status_code, 200)
+
+    def test_hashed_categorical_buckets_keep_model_identity_prediction_and_export_contract(self):
+        from core.common.preprocessing import CategoricalHashEncoder
+
+        config = supervised_config(algorithm="decision_tree_clf")
+        config["preprocessing"] = {
+            "encoding": "hashing", "hashing_features": 64,
+            "numeric_imputation": "median", "categorical_imputation": "most_frequent",
+        }
+        fit_rows = []
+        original_fit = CategoricalHashEncoder.fit
+
+        def count_fit(encoder, values, *args, **kwargs):
+            fit_rows.append(int(values.shape[0]))
+            return original_fit(encoder, values, *args, **kwargs)
+
+        with patch.object(CategoricalHashEncoder, "fit", new=count_fit):
+            trained = self.train(config, algorithm="decision_tree_clf")
+            self.assertEqual(trained.status_code, 201, trained.get_data(as_text=True))
+            self.assertEqual(fit_rows, [60])
+            model = trained.json["model"]
+            model_id = model["model_id"]
+            names = model["transformed_feature_names"]
+            self.assertEqual(len(names), 66)
+            self.assertIn("categorical__hash_bucket_0", names)
+            self.assertFalse(any("kind=" in name for name in names))
+
+            prediction = self.client.post(
+                f"/api/models/{model_id}/predict",
+                json={"values": {"signal": 1.5, "aux": 2.0, "kind": "category-not-seen-at-training"}},
+            )
+            self.assertEqual(prediction.status_code, 200, prediction.get_data(as_text=True))
+            batch_frame = pd.DataFrame([
+                {"signal": 1.5, "aux": 2.0, "kind": "category-not-seen-at-training"},
+                {"signal": 4.0, "aux": 1.0, "kind": "another-unseen-category"},
+            ])
+            batch = self.client.post(f"/api/models/{model_id}/predict-batch", data={
+                "dataset": (io.BytesIO(batch_frame.to_csv(index=False).encode()), "hash-batch.csv"),
+            }, content_type="multipart/form-data")
+            self.assertEqual(batch.status_code, 200, batch.get_data(as_text=True))
+            self.assertEqual(batch.json["row_count"], 2)
+            inspection = self.client.get(f"/api/models/{model_id}?include_inspection=true")
+            self.assertEqual(inspection.status_code, 200, inspection.get_data(as_text=True))
+            tree_data = inspection.json["inspection"]["tree_data"]
+            self.assertTrue(all("hash_bucket_" in item["feature"] for item in tree_data["feature_importances"]))
+            exported = self.client.get(f"/api/models/{model_id}/download")
+            self.assertEqual(exported.status_code, 200)
+            self.assertGreater(len(exported.data), 0)
+            self.assertEqual(fit_rows, [60], "prediction, inspection, and export must not refit hashing")
+            self.assertEqual(self.client.delete(f"/api/models/{model_id}").status_code, 200)
+
     def test_workload_confirmation_is_configuration_bound_and_hard_limit_remains(self):
         config = supervised_config()
         with patch("core.model_management.estimated_total_model_fits", return_value=6000):

@@ -35,14 +35,14 @@ export function dashboardChartDefinitions(records, metric, { comparable = true, 
   const models = (records || []).flatMap((record) => (record.result?.models || []).map((model) => ({ record, model })));
   const definitions = [];
   const metrics = dashboardLeaderboard(records, metric, { comparable, topN, catalog: [] }).filter((row) => row.status === "success" && finite(row.metric_value));
-  if (metric && metrics.length) definitions.push({ id: "metric-comparison", title: `${metricLabel(metric)} comparison`, kind: "bar", wide: true, note: comparable ? "Recorded values; only available finite values are plotted." : "Experiments are configuration-incompatible; values are shown without a cross-experiment rank.", labels: metrics.map((row) => `${row.algorithm_name} · ${row.experiment_name}`), values: metrics.map((row) => row.metric_value) });
+  if (metric && metrics.length) definitions.push({ id: "metric-comparison", title: `${metricLabel(metric, metrics[0].metric_value)} comparison`, kind: "bar", wide: true, note: comparable ? "Recorded values; only available finite values are plotted." : "Experiments are configuration-incompatible; values are shown without a cross-experiment rank.", labels: metrics.map((row) => `${row.algorithm_name} · ${row.experiment_name}`), values: metrics.map((row) => row.metric_value) });
 
   const paradigmSet = new Set((records || []).map((record) => record.learning_paradigm));
   if (comparable && paradigmSet.size <= 1 && models.length >= 2) {
     const names = [...new Set(models.flatMap(({ model }) => Object.keys(model.metrics || {}).filter((name) => metricDirection(name) && finite(model.metrics[name]))))].filter((name) => models.filter(({ model }) => finite(model.metrics?.[name])).length >= 2).slice(0, 8);
     if (names.length >= 2) {
       const rows = models.filter(({ model }) => model.status === "success").slice(0, 30);
-      const headers = names.map((name) => `<th>${esc(metricLabel(name))}</th>`).join("");
+      const headers = names.map((name) => `<th>${esc(metricLabel(name, rows.find(({ model }) => finite(model.metrics?.[name]))?.model.metrics[name]))}</th>`).join("");
       const values = rows.map(({ record, model }) => `<tr><th>${esc(model.algorithm_name)} · ${esc(record.name)}</th>${names.map((name) => {
         const candidateValues = rows.map(({ model: candidate }) => candidate.metrics?.[name]).filter(finite);
         const value = model.metrics?.[name];
@@ -60,7 +60,7 @@ export function dashboardChartDefinitions(records, metric, { comparable = true, 
         const all = radarRows.map(({ model: candidate }) => candidate.metrics[name]); const min = Math.min(...all); const max = Math.max(...all); const value = model.metrics[name];
         return max === min ? 0.5 : (metricDirection(name) === "higher" ? value - min : max - value) / (max - min);
       }) }));
-      definitions.push({ id: "metric-radar", title: "Relative metric profile", kind: "radar", note: "Each metric is min-max normalized across these results with its documented direction. Axes are not directly comparable; no combined score or significance is implied.", labels: radarMetrics.map(metricLabel), datasets: datasets.map((dataset) => ({ ...dataset, values: dataset.values })) });
+      definitions.push({ id: "metric-radar", title: "Relative metric profile", kind: "radar", note: "Each metric is min-max normalized across these results with its documented direction. Axes are not directly comparable; no combined score or significance is implied.", labels: radarMetrics.map((name) => metricLabel(name, radarRows[0].model.metrics[name])), datasets: datasets.map((dataset) => ({ ...dataset, values: dataset.values })) });
     }
   }
 
@@ -69,7 +69,7 @@ export function dashboardChartDefinitions(records, metric, { comparable = true, 
   const prediction = models.filter(({ model }) => model.status === "success" && finite(model.prediction_time));
   if (prediction.length) definitions.push({ id: "prediction-time", title: "Recorded prediction time", kind: "bar", note: "Per-model prediction time as reported by the existing result.", labels: prediction.slice(0, 100).map(({ record, model }) => `${model.algorithm_name} · ${record.name}`), values: prediction.slice(0, 100).map(({ model }) => model.prediction_time) });
   const cost = models.filter(({ model }) => model.status === "success" && finite(model.training_time) && finite(model.metrics?.[metric]));
-  if (metric && cost.length) definitions.push({ id: "cost-performance", title: `${metricLabel(metric)} versus training time`, kind: "scatter", note: "Each point is a recorded model result; different experiments may not be directly comparable.", points: cost.slice(0, 200).map(({ model }) => ({ x: model.training_time, y: model.metrics[metric] })) });
+  if (metric && cost.length) definitions.push({ id: "cost-performance", title: `${metricLabel(metric, cost[0].model.metrics[metric])} versus training time`, kind: "scatter", note: "Each point is a recorded model result; different experiments may not be directly comparable.", points: cost.slice(0, 200).map(({ model }) => ({ x: model.training_time, y: model.metrics[metric] })) });
 
   const foldRows = [];
   for (const { record, model } of models) {
@@ -84,10 +84,22 @@ export function dashboardChartDefinitions(records, metric, { comparable = true, 
   const diagnostic = models.find(({ model }) => model.status === "success" && model.predictions?.rows?.some((row) => finite(row.actual) && finite(row.predicted)));
   if (diagnostic) {
     const rows = diagnostic.model.predictions.rows.filter((row) => finite(row.actual) && finite(row.predicted)).slice(0, 300);
-    definitions.push({ id: "actual-predicted", title: `Actual vs predicted · ${diagnostic.model.algorithm_name}`, kind: "scatter", note: `${rows.length} retained${diagnostic.model.predictions.sampled ? ` of ${diagnostic.model.predictions.source_count} evaluated rows (sampled)` : ""}.`, points: rows.map((row) => ({ x: row.actual, y: row.predicted })) });
-    definitions.push({ id: "residuals", title: `Residuals · ${diagnostic.model.algorithm_name}`, kind: "scatter", note: "Residual is predicted minus actual; this uses retained prediction rows.", points: rows.map((row, index) => ({ x: index + 1, y: row.predicted - row.actual })) });
-    const absoluteErrors = rows.map((row) => Math.abs(row.predicted - row.actual));
-    if (absoluteErrors.length) definitions.push({ id: "absolute-error-distribution", title: `Absolute error distribution · ${diagnostic.model.algorithm_name}`, kind: "bar", note: "Ten bins summarize retained predicted-minus-actual errors; this is not a refit or a new metric estimate.", ...histogram(absoluteErrors, 10) });
+    const retainedNote = `${rows.length} retained prediction rows${diagnostic.model.predictions.sampled ? ` sampled from ${diagnostic.model.predictions.source_count} evaluated rows` : ""}; residual = actual − predicted.`;
+    const actual = rows.map((row) => row.actual); const predicted = rows.map((row) => row.predicted);
+    const identityMin = Math.min(...actual, ...predicted); const identityMax = Math.max(...actual, ...predicted);
+    definitions.push({ id: "actual-predicted", title: `Actual vs predicted · ${diagnostic.model.algorithm_name}`, kind: "scatter", x_axis_label: "Actual (target units)", y_axis_label: "Predicted (target units)", reference_line: [{ x: identityMin, y: identityMin }, { x: identityMax, y: identityMax }], note: `${retainedNote} Dashed line is the identity reference, not a fitted trend.`, points: rows.map((row) => ({ x: row.actual, y: row.predicted })) });
+    const residualPoints = rows.flatMap((row) => { const residual = row.actual - row.predicted; return finite(residual) ? [{ residual, actual: row.actual, predicted: row.predicted }] : []; });
+    definitions.push({ id: "residuals", title: `Residuals vs predicted · ${diagnostic.model.algorithm_name}`, kind: "scatter", x_axis_label: "Predicted (target units)", y_axis_label: "Residual: actual − predicted (target units)", note: retainedNote, points: residualPoints.map((row) => ({ x: row.predicted, y: row.residual })) });
+    definitions.push({ id: "residuals-vs-actual", title: `Residuals vs actual · ${diagnostic.model.algorithm_name}`, kind: "scatter", x_axis_label: "Actual (target units)", y_axis_label: "Residual: actual − predicted (target units)", note: retainedNote, points: residualPoints.map((row) => ({ x: row.actual, y: row.residual })) });
+    const residuals = residualPoints.map((row) => row.residual); const absoluteErrors = residuals.map(Math.abs);
+    if (residuals.length) {
+      const residualNote = `${retainedNote} ${residuals.length} finite residuals; ten bins are descriptive, not an assumption test.`;
+      definitions.push({ id: "residual-distribution", title: `Residual distribution · ${diagnostic.model.algorithm_name}`, kind: "bar", note: residualNote, ...histogram(residuals, 10) });
+      definitions.push({ id: "absolute-error-distribution", title: `Absolute error distribution · ${diagnostic.model.algorithm_name}`, kind: "bar", note: `${residualNote} Not a refit or a full-population metric estimate.`, ...histogram(absoluteErrors, 10) });
+      const orderedErrors = [...absoluteErrors].sort((a, b) => a - b);
+      const quantiles = [["50th", 0.5], ["90th", 0.9], ["95th", 0.95], ["99th", 0.99]].map(([label, probability]) => `<tr><th>${label}</th><td>${orderedErrors[Math.max(0, Math.ceil(probability * orderedErrors.length) - 1)].toPrecision(6)}</td></tr>`).join("");
+      definitions.push({ id: "error-quantiles", title: `Absolute error quantiles · ${diagnostic.model.algorithm_name}`, kind: "table", note: `${residualNote} Nearest-rank quantiles; values are in target units.`, html: `<table class="chart-table-data"><thead><tr><th>Quantile</th><th>Absolute error</th></tr></thead><tbody>${quantiles}</tbody></table>` });
+    }
   }
 
   const confusionModels = models.filter(({ model }) => Array.isArray(model.confusion_matrix) && model.confusion_matrix.length).slice(0, 8);
@@ -97,8 +109,10 @@ export function dashboardChartDefinitions(records, metric, { comparable = true, 
       const header = `<thead><tr><th>Actual ↓ / Predicted →</th>${(matrix[0] || []).map((_, index) => `<th>${esc(labels[index] ?? index)}</th>`).join("")}</tr></thead>`;
       const body = `<tbody>${matrix.map((row, rowIndex) => `<tr><th>${esc(labels[rowIndex] ?? rowIndex)}</th>${row.map((value) => `<td>${finite(value) ? value : "—"}</td>`).join("")}</tr>`).join("")}</tbody>`;
       const normalizedBody = `<tbody>${matrix.map((row, rowIndex) => { const total = row.reduce((sum, value) => sum + (finite(value) ? value : 0), 0); return `<tr><th>${esc(labels[rowIndex] ?? rowIndex)}</th>${row.map((value) => `<td>${total && finite(value) ? (value / total * 100).toFixed(1) + "%" : "—"}</td>`).join("")}</tr>`; }).join("")}</tbody>`;
+      const columnTotals = (matrix[0] || []).map((_, columnIndex) => matrix.reduce((sum, row) => sum + (finite(row[columnIndex]) ? row[columnIndex] : 0), 0));
+      const columnNormalizedBody = `<tbody>${matrix.map((row, rowIndex) => `<tr><th>${esc(labels[rowIndex] ?? rowIndex)}</th>${row.map((value, columnIndex) => `<td>${columnTotals[columnIndex] && finite(value) ? (value / columnTotals[columnIndex] * 100).toFixed(1) + "%" : "—"}</td>`).join("")}</tr>`).join("")}</tbody>`;
       const perClass = matrix.map((row, index) => { const tp = finite(row[index]) ? row[index] : 0; const support = row.reduce((sum, value) => sum + (finite(value) ? value : 0), 0); const predicted = matrix.reduce((sum, candidate) => sum + (finite(candidate[index]) ? candidate[index] : 0), 0); const precision = predicted ? tp / predicted : null; const recall = support ? tp / support : null; const f1 = precision !== null && recall !== null && precision + recall ? 2 * precision * recall / (precision + recall) : null; return `<tr><th>${esc(labels[index] ?? index)}</th><td>${precision === null ? "—" : (precision * 100).toFixed(2) + "%"}</td><td>${recall === null ? "—" : (recall * 100).toFixed(2) + "%"}</td><td>${f1 === null ? "—" : (f1 * 100).toFixed(2) + "%"}</td><td>${support}</td></tr>`; }).join("");
-      return `<h4>${esc(model.algorithm_name)} · ${esc(record.name)}</h4><h5>Raw counts</h5><table class="chart-table-data">${header}${body}</table><h5>Row-normalized (%)</h5><table class="chart-table-data">${header}${normalizedBody}</table><h5>Per-class scores derived from the retained confusion matrix</h5><table class="chart-table-data"><thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr></thead><tbody>${perClass}</tbody></table>`;
+      return `<h4>${esc(model.algorithm_name)} · ${esc(record.name)}</h4><h5>Raw counts</h5><table class="chart-table-data">${header}${body}</table><h5>Row-normalized by actual class (%)</h5><table class="chart-table-data">${header}${normalizedBody}</table><h5>Column-normalized by predicted class (%)</h5><table class="chart-table-data">${header}${columnNormalizedBody}</table><h5>Per-class scores derived from the retained confusion matrix</h5><table class="chart-table-data"><thead><tr><th>Class</th><th>Precision</th><th>Recall</th><th>F1</th><th>Support</th></tr></thead><tbody>${perClass}</tbody></table>`;
     }).join("");
     definitions.push({ id: "confusion-matrix", title: "Confusion matrix comparisons", kind: "table", note: "Each matrix retains its own stored class order. Counts are not normalized or pooled.", html });
   }
@@ -107,23 +121,29 @@ export function dashboardChartDefinitions(records, metric, { comparable = true, 
   if (probabilities) {
     const rows = probabilities.model.predictions.rows;
     const positive = probabilities.model.metrics?.positive_class ?? rows.find((row) => row.probabilities && Object.keys(row.probabilities).length)?.actual;
-    const scored = rows.map((row) => ({ actual: row.actual === positive ? 1 : 0, score: Number(row.probabilities?.[positive]) })).filter((row) => finite(row.score));
+    const scored = rows.filter((row) => row.actual !== null && row.actual !== undefined).map((row) => ({ actual: row.actual === positive ? 1 : 0, score: Number(row.probabilities?.[positive]) })).filter((row) => finite(row.score) && row.score >= 0 && row.score <= 1);
     if (scored.some((row) => row.actual === 1) && scored.some((row) => row.actual === 0)) {
       const sorted = [...scored].sort((a, b) => b.score - a.score);
       let tp = 0; let fp = 0; const positives = scored.filter((row) => row.actual).length; const negatives = scored.length - positives;
-      const roc = [{ x: 0, y: 0 }]; const pr = [{ x: 0, y: 1 }];
+      const roc = [{ x: 0, y: 0 }]; const pr = [{ x: 0, y: 1 }]; const cumulativeGain = [{ x: 0, y: 0 }]; const lift = [];
       for (let index = 0; index < sorted.length;) {
         const score = sorted[index].score; let groupPositive = 0; let groupNegative = 0;
         while (index < sorted.length && sorted[index].score === score) { if (sorted[index].actual) groupPositive++; else groupNegative++; index++; }
         tp += groupPositive; fp += groupNegative;
-        const recall = tp / positives; roc.push({ x: fp / negatives, y: recall }); pr.push({ x: recall, y: tp / (tp + fp) });
+        const recall = tp / positives; const populationFraction = (tp + fp) / scored.length;
+        roc.push({ x: fp / negatives, y: recall }); pr.push({ x: recall, y: tp / (tp + fp) });
+        cumulativeGain.push({ x: populationFraction, y: recall });
+        if (populationFraction > 0) lift.push({ x: populationFraction, y: recall / populationFraction });
       }
       definitions.push({ id: "roc-curve", title: `Retained binary ROC · ${probabilities.model.algorithm_name}`, kind: "scatter", note: `Positive class: ${String(positive)}. Derived from ${scored.length} retained probability rows${probabilities.model.predictions.sampled ? " (sampled)" : ""}; this may differ from pooled/fold AUC aggregation.`, points: roc });
       definitions.push({ id: "precision-recall", title: `Retained precision-recall · ${probabilities.model.algorithm_name}`, kind: "scatter", note: `Positive class: ${String(positive)}. Derived only from retained probability rows.`, points: pr });
+      const sampleNote = `${scored.length} retained probability rows${probabilities.model.predictions.sampled ? " (sampled from the evaluated population)" : ""}; tied scores advance together at each threshold.`;
+      definitions.push({ id: "cumulative-gain", title: `Retained cumulative gain · ${probabilities.model.algorithm_name}`, kind: "scatter", x_axis_label: "Fraction of retained population inspected", y_axis_label: "Fraction of positive class captured", note: `Positive class: ${String(positive)}. ${sampleNote}`, points: cumulativeGain });
+      definitions.push({ id: "lift-curve", title: `Retained lift · ${probabilities.model.algorithm_name}`, kind: "scatter", x_axis_label: "Fraction of retained population inspected", y_axis_label: "Cumulative lift over retained prevalence", note: `Positive class: ${String(positive)}. ${sampleNote} Lift is cumulative gain divided by inspected population fraction.`, points: lift });
       const bins = Array.from({ length: 10 }, () => ({ count: 0, score: 0, correct: 0 }));
       for (const row of scored) { const index = Math.min(9, Math.floor(row.score * 10)); bins[index].count++; bins[index].score += row.score; bins[index].correct += row.actual; }
       const calibration = bins.filter((bin) => bin.count).map((bin) => ({ x: bin.score / bin.count, y: bin.correct / bin.count }));
-      if (calibration.length >= 2) definitions.push({ id: "calibration", title: `Retained calibration bins · ${probabilities.model.algorithm_name}`, kind: "scatter", note: `Ten-bin reliability summary from ${scored.length} retained rows. No calibrator was fitted.`, points: calibration });
+      if (calibration.length >= 2) definitions.push({ id: "calibration", title: `Retained calibration bins · ${probabilities.model.algorithm_name}`, kind: "scatter", note: `Ten-bin reliability summary from ${scored.length} retained rows${probabilities.model.predictions.sampled ? " (sampled)" : ""}. No calibrator was fitted.`, points: calibration });
     }
   }
 
@@ -166,7 +186,7 @@ export function dashboardChartDefinitions(records, metric, { comparable = true, 
     definitions.push({ id: "cluster-sizes", title: "Recorded cluster and noise sizes", kind: "bar", labels: rows.map((row) => row.label), values: rows.map((row) => row.value), note: "Counts come from retained assigned labels. Noise label −1 is shown separately." });
     const metrics = ["number_of_clusters", "noise_points", "silhouette_score", "davies_bouldin_index", "calinski_harabasz_index"];
     const body = clusterModels.map(({ record, model }) => `<tr><th>${esc(model.algorithm_name)} · ${esc(record.name)}</th>${metrics.map((name) => `<td>${formatMetricValue(name, model.metrics?.[name])}</td>`).join("")}</tr>`).join("");
-    definitions.push({ id: "clustering-quality", title: "Clustering quality and coverage", kind: "table", note: "Internal metrics are shown only when the backend computed them. No automatic embedding or projection is fitted.", html: `<table class="chart-table-data"><thead><tr><th>Model · experiment</th>${metrics.map((name) => `<th>${esc(metricLabel(name))}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>` });
+    definitions.push({ id: "clustering-quality", title: "Clustering quality and coverage", kind: "table", note: "Internal metrics are shown only when the backend computed them. No automatic embedding or projection is fitted.", html: `<table class="chart-table-data"><thead><tr><th>Model · experiment</th>${metrics.map((name) => `<th>${esc(metricLabel(name, clusterModels.find(({ model }) => model.metrics?.[name] !== undefined)?.model.metrics[name]))}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>` });
     const centerRows = clusterModels.flatMap(({ record, model }) => (model.scientific_details?.cluster_centers || []).slice(0, 100).map((center, index) => ({ name: `${model.algorithm_name} · ${record.name} · cluster ${index}`, center })));
     if (centerRows.length) {
       const columns = Math.min(30, ...centerRows.map(({ center }) => Array.isArray(center) ? center.length : 0));
@@ -276,12 +296,13 @@ function chartConfigBase(definition, chartType = null, requestedAxes = {}) {
       datasets = groups.map((group, index) => ({ label: group, data: definition.points.filter((point) => String(point.group) === group), backgroundColor: palette(index), borderColor: palette(index) }));
       if (new Set(definition.points.map((point) => String(point.group))).size > 8) datasets.push({ label: "Other groups", data: definition.points.filter((point) => !groups.includes(String(point.group))), backgroundColor: "#64748b", borderColor: "#64748b" });
     } else {
-      datasets = [{ label: definition.title, data: dataPoints, backgroundColor: palette(0), borderColor: palette(0), showLine: definition.id === "roc-curve" || definition.id === "precision-recall" || definition.id === "calibration" }];
+      datasets = [{ label: definition.title, data: dataPoints, backgroundColor: palette(0), borderColor: palette(0), showLine: ["roc-curve", "precision-recall", "calibration", "cumulative-gain", "lift-curve"].includes(definition.id) }];
+      if (Array.isArray(definition.reference_line)) datasets.push({ label: "Identity reference", data: definition.reference_line, backgroundColor: "#94a3b8", borderColor: "#94a3b8", pointRadius: 0, borderDash: [6, 4], showLine: true });
     }
-    const boundedCurve = ["roc-curve", "precision-recall", "calibration"].includes(definition.id);
-    const xText = axes ? `Component ${axes.xAxis + 1}` : definition.threshold_value !== undefined ? "Anomaly score (higher = more anomalous)" : definition.id === "roc-curve" ? "False positive rate" : definition.id === "precision-recall" ? "Recall" : definition.id === "calibration" ? "Mean predicted probability" : "Actual / retained row";
-    const yText = axes ? `Component ${axes.yAxis + 1}` : definition.threshold_value !== undefined ? "Retained sample count" : definition.id === "roc-curve" ? "True positive rate" : definition.id === "precision-recall" ? "Precision" : definition.id === "calibration" ? "Observed positive fraction" : "Predicted / residual";
-    return { type: "scatter", data: { datasets }, options: { responsive: true, maintainAspectRatio: false, animation: false, parsing: false, scales: { x: { title: { display: true, text: xText }, min: boundedCurve ? 0 : undefined, max: boundedCurve ? 1 : undefined, ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } }, y: { title: { display: true, text: yText }, min: boundedCurve ? 0 : undefined, max: boundedCurve ? 1 : undefined, ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } } }, plugins: { legend: { display: datasets.length > 1 || definition.points?.some((point) => point.group !== undefined), labels: { color: "#cbd5e1" } } } } };
+    const boundedCurve = ["roc-curve", "precision-recall", "calibration", "cumulative-gain"].includes(definition.id);
+    const xText = axes ? `Component ${axes.xAxis + 1}` : definition.x_axis_label || (definition.threshold_value !== undefined ? "Anomaly score (higher = more anomalous)" : definition.id === "roc-curve" ? "False positive rate" : definition.id === "precision-recall" ? "Recall" : definition.id === "calibration" ? "Mean predicted probability" : "X value");
+    const yText = axes ? `Component ${axes.yAxis + 1}` : definition.y_axis_label || (definition.threshold_value !== undefined ? "Retained sample count" : definition.id === "roc-curve" ? "True positive rate" : definition.id === "precision-recall" ? "Precision" : definition.id === "calibration" ? "Observed positive fraction" : "Y value");
+    return { type: "scatter", data: { datasets }, options: { responsive: true, maintainAspectRatio: false, animation: false, parsing: false, scales: { x: { title: { display: true, text: xText }, min: boundedCurve || definition.id === "lift-curve" ? 0 : undefined, max: boundedCurve || definition.id === "lift-curve" ? 1 : undefined, ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } }, y: { title: { display: true, text: yText }, min: boundedCurve ? 0 : undefined, max: boundedCurve ? 1 : undefined, ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } } }, plugins: { legend: { display: datasets.length > 1 || definition.points?.some((point) => point.group !== undefined), labels: { color: "#cbd5e1" } } } } };
   }
   const type = chartType && ["bar", "line"].includes(chartType) && ["bar", "line"].includes(definition.kind) ? chartType : definition.kind;
   return { type, data: { labels: definition.labels, datasets: [{ label: definition.title, data: definition.values, backgroundColor: type === "bar" ? definition.labels.map((_, index) => palette(index)) : palette(0), borderColor: palette(0), pointRadius: definition.values.length > 100 ? 0 : 2, tension: 0.15 }] }, options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false } }, scales: { x: { ticks: { color: "#94a3b8", maxRotation: 55, autoSkip: true }, grid: { color: "#1e293b" } }, y: { ticks: { color: "#94a3b8" }, grid: { color: "#1e293b" } } } } };
@@ -353,6 +374,14 @@ function svgForChartBase(definition, requestedAxes = {}) {
     const xMin = Math.min(...xs, ...(finite(definition.threshold_value) ? [definition.threshold_value] : [])); const xRange = Math.max(...xs, ...(finite(definition.threshold_value) ? [definition.threshold_value] : [])) - xMin || 1; const yMin = Math.min(...ys); const yRange = Math.max(...ys) - yMin || 1;
     const groups = [...new Set(definition.points.map((point) => point.group).filter((value) => value != null))].slice(0, 8);
     marks = definition.points.slice(0, 300).filter((point) => finite(point.x) && finite(point.y)).map((point) => `<circle cx="${pad + (point.x - xMin) / xRange * (width - 2 * pad)}" cy="${height - pad - (point.y - yMin) / yRange * (height - 2 * pad)}" r="3" fill="${groups.length ? groups.indexOf(point.group) < 0 ? "#64748b" : palette(groups.indexOf(point.group)) : "#38bdf8"}"><title>${esc(point.group ?? "Row")}: (${point.x}, ${point.y})</title></circle>`).join("");
+    if (Array.isArray(definition.reference_line) && definition.reference_line.length > 1) {
+      const line = definition.reference_line.filter((point) => finite(point.x) && finite(point.y));
+      if (line.length > 1) marks += `<polyline fill="none" stroke="#94a3b8" stroke-width="2" stroke-dasharray="6 4" points="${line.map((point) => `${pad + (point.x - xMin) / xRange * (width - 2 * pad)},${height - pad - (point.y - yMin) / yRange * (height - 2 * pad)}`).join(" ")}"/>`;
+    }
+    if (["roc-curve", "precision-recall", "calibration", "cumulative-gain", "lift-curve"].includes(definition.id)) {
+      const line = definition.points.filter((point) => finite(point.x) && finite(point.y));
+      marks += `<polyline fill="none" stroke="#38bdf8" stroke-width="2" points="${line.map((point) => `${pad + (point.x - xMin) / xRange * (width - 2 * pad)},${height - pad - (point.y - yMin) / yRange * (height - 2 * pad)}`).join(" ")}"/>`;
+    }
     if (finite(definition.threshold_value)) {
       const x = pad + (definition.threshold_value - xMin) / xRange * (width - 2 * pad);
       marks += `<line x1="${x}" x2="${x}" y1="${pad}" y2="${height - pad}" stroke="#fb923c" stroke-width="2" stroke-dasharray="6 4"><title>Fitted anomaly threshold: ${definition.threshold_value}</title></line>`;

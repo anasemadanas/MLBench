@@ -124,7 +124,8 @@
         <div class="mt-4 space-y-3">
           <div class="flex flex-wrap items-center gap-2 text-xs">
             <label>Column <select id="explorerColumn" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"></select></label>
-            <label>View <select id="explorerMode" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"><option value="distribution">Distribution</option><option value="classes">Class distribution</option><option value="box">Box plot</option><option value="scatter">Scatter</option><option value="correlation">Correlation matrix</option></select></label>
+            <label>View <select id="explorerMode" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"><option value="distribution">Distribution</option><option value="classes">Target distribution</option><option value="class_conditioned">Numeric feature by class</option><option value="box">Box plot</option><option value="scatter">Scatter</option><option value="correlation">Pearson matrix</option><option value="spearman">Spearman matrix</option><option value="kendall">Kendall matrix</option><option value="association">Categorical association</option></select></label>
+            <label id="explorerClassTargetControl" class="hidden">Class target <select id="explorerClassTarget" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"></select></label>
             <label id="explorerXControl" class="hidden">X <select id="explorerX" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"></select></label>
             <label id="explorerYControl" class="hidden">Y <select id="explorerY" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"></select></label>
             <label>Filter columns <input id="explorerFilter" type="search" class="bg-slate-900 border border-slate-700 rounded px-2 py-1" /></label>
@@ -136,6 +137,29 @@
             <button id="explorerExportPng" type="button" class="secondary-button">Chart PNG</button>
           </div>
           <div id="dataExplorerView" class="overflow-x-auto text-slate-200"></div>
+        </div>
+      </details>
+
+      <details id="featureRanking" class="rounded-xl border border-slate-800 bg-slate-950/50 p-4">
+        <summary class="cursor-pointer font-semibold text-slate-100">Feature Statistics &amp; Ranking</summary>
+        <div class="mt-3 space-y-3">
+          <p class="text-xs text-slate-400">Dataset-wide descriptive statistics are exact. Predictive scores use the fixed, bounded mixed-type preview sample and can be optimistic when used to choose features before evaluation. Use the fold-local selector in Benchmark configuration for unbiased evaluation. This tool does not train a model or change data/configuration.</p>
+          <div class="flex flex-wrap items-end gap-2 text-xs">
+            <label>Analysis <select id="rankingTask" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"><option value="classification">Classification</option><option value="regression">Regression</option><option value="unsupervised">Unsupervised</option></select></label>
+            <label id="rankingTargetControl">Target <select id="rankingTarget" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"></select></label>
+            <label id="rankingMethodsControl">Scores <select id="rankingMethods" multiple size="4" class="bg-slate-900 border border-slate-700 rounded px-2 py-1 min-w-52"></select></label>
+            <label id="rankingBinsControl" class="hidden">Numeric IG bins <input id="rankingBins" type="number" min="2" max="10" value="0" class="w-20 bg-slate-900 border border-slate-700 rounded px-2 py-1" /><span class="block text-slate-500">0 disables binning</span></label>
+            <button id="runFeatureRanking" type="button" class="secondary-button" disabled>Calculate selected scores</button>
+            <label>Sort score <select id="rankingSortScore" class="bg-slate-900 border border-slate-700 rounded px-2 py-1"></select></label>
+            <label>Filter <input id="rankingFilter" type="search" class="bg-slate-900 border border-slate-700 rounded px-2 py-1" /></label>
+            <label>Top rows <input id="rankingTopCount" type="number" min="1" max="50" value="10" class="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1" /></label>
+            <button id="rankingExportCsv" type="button" class="secondary-button" disabled>Ranking CSV</button>
+            <button id="rankingExportJson" type="button" class="secondary-button" disabled>Ranking JSON</button>
+            <button id="rankingCopyFeatures" type="button" class="secondary-button" disabled>Copy selected feature names</button>
+          </div>
+          <p id="rankingExplanation" class="text-xs text-slate-400" aria-live="polite"></p>
+          <p id="rankingStatus" class="text-xs text-slate-300" aria-live="polite">Choose an analysis and calculate scores to start.</p>
+          <div id="rankingResults" class="overflow-x-auto"></div>
         </div>
       </details>
 
@@ -265,6 +289,9 @@
             <label class="flex items-center gap-2">Numeric imputation
               <select id="numericImputation" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="median">Median</option><option value="mean">Mean</option><option value="most_frequent">Most frequent</option><option value="constant">Constant zero</option><option value="knn">KNN</option><option value="iterative">Iterative</option></select>
             </label>
+            <label id="numericFillValueControl" class="hidden flex items-center gap-2">Numeric fill
+              <input id="numericFillValue" type="number" step="any" value="0" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
             <label id="imputationNeighborsControl" class="hidden flex items-center gap-2">KNN neighbors
               <input id="imputationNeighbors" type="number" min="1" max="20" value="5" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
             </label>
@@ -274,17 +301,61 @@
             <label class="flex items-center gap-2">Categorical imputation
               <select id="categoricalImputation" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="most_frequent">Most frequent</option><option value="constant">Constant “missing”</option></select>
             </label>
+            <label id="categoricalFillValueControl" class="hidden flex items-center gap-2">Category fill
+              <input id="categoricalFillValue" type="text" maxlength="128" value="missing" class="w-28 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label class="flex items-center gap-2" title="Adds one stable missingness flag per selected feature. Flags are derived separately within each training fold.">
+              <input id="missingIndicators" type="checkbox" class="accent-sky-500" /> Missing indicators
+            </label>
             <label class="flex items-center gap-2">Scaling
               <select id="featureScaling" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="auto">Per estimator</option><option value="standard">Standard</option><option value="none">None</option><option value="minmax">Min-max</option><option value="robust">Robust</option><option value="maxabs">Max-abs</option></select>
             </label>
+            <label class="flex items-center gap-2" title="Normalizer acts across each row's numeric features; scaling acts independently on each feature.">
+              Row normalization
+              <select id="rowNormalization" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="none">None</option><option value="l1">L1</option><option value="l2">L2</option><option value="max">Max norm</option></select>
+            </label>
+            <label class="flex items-center gap-2">Numeric transform
+              <select id="numericTransform" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="none">None</option><option value="log1p">Log1p</option><option value="signed_log1p">Signed log1p</option><option value="power">Power</option><option value="quantile">Quantile</option></select>
+            </label>
+            <label id="powerMethodControl" class="hidden flex items-center gap-2">Power method
+              <select id="powerMethod" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="yeo-johnson">Yeo-Johnson</option><option value="box-cox">Box-Cox (positive only)</option></select>
+            </label>
+            <label id="quantileOutputControl" class="hidden flex items-center gap-2">Quantile output
+              <select id="quantileOutput" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="uniform">Uniform</option><option value="normal">Normal</option></select>
+            </label>
+            <label id="quantileCountControl" class="hidden flex items-center gap-2">Quantiles
+              <input id="quantileCount" type="number" min="10" max="1000" value="100" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label class="flex items-center gap-2" title="Learns symmetric lower and upper quantile bounds on training rows; zero disables clipping.">
+              Clip quantile
+              <input id="clipQuantile" type="number" min="0" max="0.49" step="0.01" value="0" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label class="flex items-center gap-2">Feature extraction
+              <select id="featureExtraction" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="none">None</option><option value="polynomial">Polynomial</option><option value="pca">PCA (dense, bounded)</option><option value="truncated_svd">Truncated SVD (sparse-compatible)</option></select>
+            </label>
+            <label id="polynomialDegreeControl" class="hidden flex items-center gap-2">Degree
+              <input id="polynomialDegree" type="number" min="2" max="3" value="2" class="w-14 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label id="polynomialInteractionControl" class="hidden flex items-center gap-2" title="Keep interaction terms and omit powers of an individual feature.">
+              <input id="polynomialInteractionOnly" type="checkbox" class="accent-sky-500" /> Interactions only
+            </label>
+            <label id="featureComponentsControl" class="hidden flex items-center gap-2">Components
+              <input id="featureComponents" type="number" min="1" max="500" value="2" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
             <label class="flex items-center gap-2">Categorical encoding
-              <select id="categoricalEncoding" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="onehot">One-hot</option><option value="ordinal">Ordinal</option><option value="target">Target (cross-fit)</option></select>
+              <select id="categoricalEncoding" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="onehot">One-hot</option><option value="ordinal">Ordinal</option><option value="target">Target (cross-fit)</option><option value="frequency">Frequency</option><option value="count">Count</option><option value="hashing">Hash buckets</option></select>
+            </label>
+            <label id="minCategoryFrequencyControl" class="hidden flex items-center gap-2">Rare group count
+              <input id="minCategoryFrequency" type="number" min="1" max="1000" value="1" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
             </label>
             <label id="targetEncoderCvControl" class="hidden flex items-center gap-2">Target encoder CV
               <input id="targetEncoderCv" type="number" min="2" max="10" value="5" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
             </label>
             <label id="maxCategoriesControl" class="flex items-center gap-2">Max categories / feature
               <input id="maxCategories" type="number" min="2" max="1000" value="1000" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
+            <label id="hashingFeaturesControl" class="hidden flex items-center gap-2">Hash buckets
+              <input id="hashingFeatures" type="number" min="8" max="20000" value="256" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
             </label>
             <label class="flex items-center gap-2">Numeric discretization
               <select id="discretization" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="none">None</option><option value="uniform">Uniform</option><option value="quantile">Quantile</option><option value="kmeans">K-means</option></select>
@@ -293,7 +364,7 @@
               <input id="discretizationBins" type="number" min="2" max="64" value="5" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
             </label>
             <label class="flex items-center gap-2">Feature selection
-              <select id="featureSelection" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="none">None</option><option value="variance">Variance threshold</option><option value="k_best">Select K best</option><option value="percentile">Select percentile</option><option value="select_from_model">Select from model (opt-in)</option><option value="rfe">RFE (opt-in)</option></select>
+              <select id="featureSelection" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="none">None</option><option value="variance">Variance threshold</option><option value="k_best">Select K best</option><option value="percentile">Select percentile</option><option value="fpr">Select FPR</option><option value="fdr">Select FDR</option><option value="fwe">Select FWE</option><option value="select_from_model">Select from model (opt-in)</option><option value="rfe">RFE (opt-in)</option></select>
             </label>
             <label id="featureSelectionKControl" class="hidden flex items-center gap-2">k
               <input id="featureSelectionK" type="number" min="1" max="500" value="10" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
@@ -304,6 +375,9 @@
             <label id="featureSelectionPercentileControl" class="hidden flex items-center gap-2">Percentile
               <input id="featureSelectionPercentile" type="number" min="1" max="100" value="20" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
             </label>
+            <label id="featureSelectionAlphaControl" class="hidden flex items-center gap-2">Selection alpha
+              <input id="featureSelectionAlpha" type="number" min="0.001" max="1" step="0.001" value="0.05" class="w-20 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
+            </label>
             <label id="featureSelectionMaxControl" class="hidden flex items-center gap-2">Selected features
               <input id="featureSelectionMax" type="number" min="1" max="200" value="10" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
             </label>
@@ -311,7 +385,7 @@
               <input id="featureSelectionStep" type="number" min="0.05" max="0.5" step="0.05" value="0.2" class="w-16 bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white" />
             </label>
             <label id="featureSelectionScoreControl" class="hidden flex items-center gap-2">Score
-              <select id="featureSelectionScore" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="f">F statistic</option><option value="mutual_info">Mutual information</option></select>
+              <select id="featureSelectionScore" class="bg-slate-950 border border-slate-700 rounded-lg px-2 py-1.5 text-white"><option value="f">F statistic</option><option value="mutual_info">Mutual information</option><option value="chi2">Chi-square (nonnegative features)</option></select>
             </label>
           </div>
           <div class="basis-full rounded-xl border border-slate-800 bg-slate-950/50 p-3 space-y-3">

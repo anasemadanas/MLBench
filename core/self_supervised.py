@@ -31,6 +31,46 @@ def run_self_supervised(frame, config, evaluation_frame=None, artifact_owner=Non
     if len(set(feature_columns)) != len(feature_columns):
         raise ValueError("Pretraining feature columns must be unique.")
 
+    seed = read_random_state(config)
+    eval_target = config.get("evaluation_target")
+    eval_features = config.get("evaluation_feature_columns") or feature_columns
+    evaluation_labels = None
+    downstream_split = None
+    if evaluation_frame is not None:
+        if not eval_target or eval_target not in evaluation_frame.columns:
+            raise ValueError("The downstream evaluation dataset must include its configured target column.")
+        if len(evaluation_frame) < 4:
+            raise ValueError("Downstream evaluation requires at least four labeled samples.")
+        if list(eval_features) != list(feature_columns):
+            raise ValueError("Downstream evaluation features must match the pretraining feature columns in the same order.")
+        evaluation_labels = evaluation_frame[eval_target]
+        valid = evaluation_labels.notna().to_numpy()
+        evaluation_labels = evaluation_labels.iloc[np.flatnonzero(valid)]
+        if len(evaluation_labels) < 4 or evaluation_labels.nunique() < 2:
+            raise ValueError("Downstream evaluation requires at least four labeled samples across two classes.")
+        class_counts = evaluation_labels.value_counts()
+        if int(class_counts.min()) < 2:
+            raise ValueError("Downstream evaluation requires at least two labeled samples in every class for an independent split.")
+        test_size_value = config.get("downstream_test_size", 0.25)
+        if isinstance(test_size_value, bool):
+            raise ValueError("Downstream test size must be a finite fraction strictly between 0 and 1.")
+        try:
+            downstream_test_size = float(test_size_value)
+        except (TypeError, ValueError, OverflowError) as exc:
+            raise ValueError("Downstream test size must be a finite fraction strictly between 0 and 1.") from exc
+        if not np.isfinite(downstream_test_size) or not 0 < downstream_test_size < 1:
+            raise ValueError("Downstream test size must be a finite fraction strictly between 0 and 1.")
+        class_count = int(evaluation_labels.nunique())
+        evaluation_count = int(np.ceil(len(evaluation_labels) * downstream_test_size))
+        training_count = len(evaluation_labels) - evaluation_count
+        if min(evaluation_count, training_count) < class_count:
+            raise ValueError("Downstream test size must leave at least one sample from every class in both splits.")
+        labels = evaluation_labels.to_numpy()
+        indices = np.arange(len(labels))
+        downstream_split = train_test_split(
+            indices, test_size=downstream_test_size, random_state=seed, stratify=labels
+        )
+
     preprocessing_options = config.get("preprocessing") or {}
     if not isinstance(preprocessing_options, dict):
         raise ValueError("preprocessing must be an object.")
@@ -51,28 +91,12 @@ def run_self_supervised(frame, config, evaluation_frame=None, artifact_owner=Non
         matrix.shape[0], matrix.shape[1], "self_supervised",
     )
 
-    eval_target = config.get("evaluation_target")
-    eval_features = config.get("evaluation_feature_columns") or feature_columns
     evaluation_matrix = None
-    evaluation_labels = None
     if evaluation_frame is not None:
-        if not eval_target or eval_target not in evaluation_frame.columns:
-            raise ValueError("The downstream evaluation dataset must include its configured target column.")
-        if len(evaluation_frame) < 4:
-            raise ValueError("Downstream evaluation requires at least four labeled samples.")
-        if list(eval_features) != list(feature_columns):
-            raise ValueError("Downstream evaluation features must match the pretraining feature columns in the same order.")
         evaluation_matrix, _ = numeric_feature_matrix(
-            evaluation_frame, feature_columns, preprocessor
+            evaluation_frame.iloc[np.flatnonzero(valid)], feature_columns, preprocessor
         )
-        evaluation_labels = evaluation_frame[eval_target]
-        valid = evaluation_labels.notna().to_numpy()
-        evaluation_matrix = evaluation_matrix[valid]
-        evaluation_labels = evaluation_labels.loc[valid]
-        if len(evaluation_labels) < 4 or evaluation_labels.nunique() < 2:
-            raise ValueError("Downstream evaluation requires at least four labeled samples across two classes.")
 
-    seed = read_random_state(config)
     models = []
     run_id = uuid.uuid4().hex
     for algorithm_index, item in enumerate(plan, 1):
@@ -130,11 +154,7 @@ def run_self_supervised(frame, config, evaluation_frame=None, artifact_owner=Non
             if evaluation_matrix is not None:
                 eval_embeddings = np.asarray(algorithm.transform(evaluation_matrix), dtype=float)
                 labels = evaluation_labels.to_numpy()
-                stratify = labels if pd.Series(labels).value_counts().min() >= 2 else None
-                train_rows, test_rows = train_test_split(
-                    np.arange(len(labels)), test_size=float(config.get("downstream_test_size", 0.25)),
-                    random_state=seed, stratify=stratify,
-                )
+                train_rows, test_rows = downstream_split
                 probe = LogisticRegression(max_iter=2000, random_state=seed)
                 probe.fit(eval_embeddings[train_rows], labels[train_rows])
                 predictions = probe.predict(eval_embeddings[test_rows])

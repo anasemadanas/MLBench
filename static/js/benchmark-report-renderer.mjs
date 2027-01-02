@@ -1,4 +1,5 @@
-const PERCENT_RATIO_METRICS = new Set(["accuracy", "precision", "recall", "f1_score", "auc"]);
+import { formatMetricValue, metricLabel } from "./utils/formatters.js";
+
 const TREE_ALGORITHMS = new Set([
   "decision_tree_clf",
   "decision_tree_id3",
@@ -38,38 +39,6 @@ function safeId(value, index = 0) {
   return normalized || `algorithm-${index + 1}`;
 }
 
-function metricLabel(name) {
-  const known = {
-    accuracy: "Accuracy",
-    precision: "Precision",
-    recall: "Recall",
-    f1_score: "F1-Score",
-    auc: "AUC",
-  average_precision: "Average Precision",
-  balanced_accuracy: "Balanced Accuracy",
-  cohen_kappa: "Cohen's Kappa",
-  log_loss: "Log Loss",
-  median_absolute_error: "Median Absolute Error",
-  explained_variance: "Explained Variance",
-    mcc: "Matthews Correlation Coefficient",
-    r2: "R²",
-    mae: "MAE",
-    mse: "MSE",
-    rmse: "RMSE",
-    mape: "MAPE (%)",
-    evaluated_samples: "Evaluated Samples",
-    successful_repeats: "Successful Repeats",
-    failed_repeats: "Failed Repeats",
-    requested_repeats: "Requested Repeats",
-    auc_valid_folds: "Valid AUC Folds",
-    auc_total_folds: "AUC Folds",
-    auc_valid_repeats: "Valid AUC Repeats",
-    auc_total_repeats: "AUC Repeats",
-    mape_excluded_zero_targets: "Zero Targets Excluded from MAPE",
-  };
-  return known[name] || String(name).replaceAll("_", " ");
-}
-
 function numericValue(value) {
   if (value === null || value === undefined || value === "") return null;
   const number = Number(value);
@@ -79,10 +48,11 @@ function numericValue(value) {
 function formatMetric(name, value) {
   const number = numericValue(value);
   if (number === null) return "Unavailable";
-  if (PERCENT_RATIO_METRICS.has(name)) return `${(number * 100).toFixed(2)}%`;
-  if (name === "mape") return `${number.toFixed(2)}%`;
   if (Number.isInteger(number) && /samples|repeats|folds|excluded/i.test(name)) return String(number);
-  return number.toFixed(4).replace(/\.?0+$/, "");
+  const formatted = formatMetricValue(name, number, 4);
+  return formatted.endsWith("%")
+    ? `${formatted.slice(0, -1).replace(/\.?0+$/, "")}%`
+    : formatted.replace(/\.?0+$/, "");
 }
 
 function metricValue(name, value, deviation) {
@@ -202,7 +172,10 @@ function comparisonMetricNames(models) {
 function renderComparison(models) {
   if (!models.length) return `<p class="notice">No algorithm results are available for comparison.</p>`;
   const metrics = comparisonMetricNames(models);
-  const headers = metrics.map((name) => `<th>${escapeHtml(metricLabel(name))}</th>`).join("");
+  const headers = metrics.map((name) => {
+    const value = models.find((model) => model.metrics?.[name] !== undefined)?.metrics?.[name];
+    return `<th>${escapeHtml(metricLabel(name, value))}</th>`;
+  }).join("");
   const rows = models.map((model, index) => {
     const id = getAlgorithm(model, index);
     const status = model.status || "Unavailable";
@@ -230,7 +203,7 @@ function renderMetricGrid(metrics = {}, deviations = {}) {
   return `<dl class="metric-grid">${entries.map(([name, value]) => {
     const rendered = metricValue(name, value, deviations[name]);
     const explanation = value == null ? "Not defined or unavailable in the benchmark result." : "";
-    return `<div><dt>${escapeHtml(metricLabel(name))}</dt><dd>${escapeHtml(rendered)}</dd>${explanation ? `<small>${escapeHtml(explanation)}</small>` : ""}</div>`;
+    return `<div><dt>${escapeHtml(metricLabel(name, value))}</dt><dd>${escapeHtml(rendered)}</dd>${explanation ? `<small>${escapeHtml(explanation)}</small>` : ""}</div>`;
   }).join("")}</dl>`;
 }
 
@@ -592,7 +565,10 @@ function renderFoldResults(folds, task, holdout = false) {
     const deviation = Math.sqrt(values.reduce((sum, value) => sum + (value - mean) ** 2, 0) / values.length);
     return `<td>${escapeHtml(formatMetric(key, mean))} ± ${escapeHtml(formatMetric(key, deviation))}</td>`;
   }).join("")}</tr>`;
-  return `<div class="table-wrap"><table><thead><tr><th>${holdout ? "Evaluation split" : "Fold"}</th>${keys.map((key) => `<th>${escapeHtml(metricLabel(key))}</th>`).join("")}</tr></thead><tbody>${tableRows}${summary}</tbody></table></div>`;
+  return `<div class="table-wrap"><table><thead><tr><th>${holdout ? "Evaluation split" : "Fold"}</th>${keys.map((key) => {
+    const value = folds.find((fold) => fold.metrics?.[key] !== undefined)?.metrics?.[key];
+    return `<th>${escapeHtml(metricLabel(key, value))}</th>`;
+  }).join("")}</tr></thead><tbody>${tableRows}${summary}</tbody></table></div>`;
 }
 
 function renderFoldScoreDistribution(folds, task) {

@@ -101,8 +101,8 @@ test("duplicate and missing-value cleaning is explicit and undoable", () => {
 
 test("quality report identifies missing, constant, ID, cardinality, outlier, and leakage warnings", () => {
   const model = createDatasetModel({
-    columns: ["record_id", "measure", "constant", "category", "target", "target_copy"],
-    rows: Array.from({ length: 30 }, (_, index) => [index + 1, index === 29 ? 1000 : index, "same", `value-${index}`, index % 2 ? "yes" : "no", index % 2 ? "yes" : "no"]),
+    columns: ["record_id", "measure", "constant", "category", "target", "target_copy", "near_constant"],
+    rows: Array.from({ length: 30 }, (_, index) => [index + 1, index === 29 ? 1000 : index, "same", `value-${index}`, index % 2 ? "yes" : "no", index % 2 ? "yes" : "no", index ? "common" : "rare"]),
   });
   model.columns[0].type = "numeric";
   model.columns[1].type = "numeric";
@@ -110,15 +110,18 @@ test("quality report identifies missing, constant, ID, cardinality, outlier, and
   model.columns[3].type = "categorical";
   model.columns[4].type = "categorical";
   model.columns[5].type = "categorical";
+  model.columns[6].type = "categorical";
   const quality = datasetQuality(model, "target");
   assert.equal(quality.rows, 30);
   assert.ok(quality.identifierColumns.includes("record_id"));
   assert.ok(quality.constantColumns.includes("constant"));
   assert.ok(quality.highCardinalityColumns.includes("category"));
+  assert.ok(quality.nearConstantColumns.includes("near_constant"));
+  assert.equal(quality.columnsQuality.find((column) => column.name === "near_constant").dominantRatio, 29 / 30);
   assert.ok(quality.columnsQuality.find((column) => column.name === "measure").outlierIqr > 0);
   assert.ok(quality.leakageWarnings.some((message) => message.includes("target_copy")));
   assert.equal(quality.classDistribution.classes.length, 2);
-  assert.match(datasetToQualityCsv(quality), /"iqr_outliers","zscore_outliers"/);
+  assert.match(datasetToQualityCsv(quality), /"near_constant","dominant_value_ratio"/);
 });
 
 test("task-aware target quality uses bounded class counts and numeric regression statistics", () => {

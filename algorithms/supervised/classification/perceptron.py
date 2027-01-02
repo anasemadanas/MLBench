@@ -12,6 +12,9 @@ ALGORITHM = {
 }
 
 def create_model(**parameters):
+    parameters = dict(parameters)
     if parameters.get("penalty") == "none":
         parameters["penalty"] = None
+    if parameters.get("class_weight") == "none":
+        parameters["class_weight"] = None
     return Perceptron(**parameters), True

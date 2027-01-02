@@ -62,6 +62,20 @@ class PhaseThreeResourceProtectionTests(unittest.TestCase):
         self.assertEqual(two["estimated_work"], one["estimated_work"] * 2)
         self.assertGreater(more_epochs["estimated_work"], one["estimated_work"])
 
+    def test_self_training_operation_estimate_accounts_for_base_forest_and_refits(self):
+        metadata = {"self_training": {"id": "self_training", "default_parameters": {
+            "max_iter": 4, "base_n_estimators": 12,
+        }}}
+        estimate = validate_non_supervised_resource_work(
+            ["self_training"], metadata, {}, 32, 5, "semi_supervised",
+        )
+        self.assertEqual(estimate["estimated_work"], 32 * 5 * 12 * 5 * 5)
+        larger_forest = validate_non_supervised_resource_work(
+            ["self_training"], metadata,
+            {"self_training": {"base_n_estimators": 24}}, 32, 5, "semi_supervised",
+        )
+        self.assertEqual(larger_forest["estimated_work"], estimate["estimated_work"] * 2)
+
     def test_kmeans_auto_initialization_estimate_matches_native_random_init(self):
         metadata = {"kmeans": {"id": "kmeans", "default_parameters": {
             "n_clusters": 3, "max_iter": 20, "n_init": "auto", "init": "random",

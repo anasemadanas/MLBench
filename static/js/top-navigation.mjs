@@ -17,7 +17,7 @@ const groups = [
     ["Reinforcement Learning", "/index.html?paradigm=reinforcement"],
   ]],
   ["Tools", [
-    ["Dataset Manager", "/index.html#datasetSection"], ["Smart Dataset Advisor", "/advisor.html"],
+    ["Dataset Manager", "/index.html#datasetSection"], ["Data Explorer & Feature Ranking", "/index.html?tool=ranking"], ["Smart Dataset Advisor", "/advisor.html"],
     ["Experiment History", "/index.html?paradigm=experiment-history"], ["Results Dashboard", "/dashboard.html"],
     ["Statistical Analysis", "/statistical-analysis.html"], ["Model Manager", "/model-manager.html"],
     ["Job Manager", "/jobs.html"],
@@ -47,6 +47,9 @@ function isActive(href) {
   if (url.pathname !== location.pathname) return false;
   const target = url.searchParams;
   const current = new URLSearchParams(location.search);
+  const targetTool = target.get("tool");
+  const currentTool = current.get("tool");
+  if (targetTool || currentTool) return targetTool === currentTool && Boolean(targetTool);
   const targetParadigm = target.get("paradigm");
   const currentParadigm = current.get("paradigm");
   const targetTask = target.get("task") || (!targetParadigm ? "classification" : null);

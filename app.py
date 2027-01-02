@@ -130,6 +130,9 @@ DATASET_EXTENSIONS = SUPPORTED_DATASET_EXTENSIONS
 FILE_PARADIGMS = {"supervised", "unsupervised", "semi_supervised", "self_supervised"}
 ALL_PARADIGMS = FILE_PARADIGMS | {"reinforcement"}
 MAX_PREVIEW_CLASS_CARDINALITY = 10_000
+MAX_RANKING_SAMPLE_ROWS = 300
+MAX_RANKING_SAMPLE_COLUMNS = 50
+MAX_RANKING_SAMPLE_VALUE_LENGTH = 256
 
 
 def server_bind_config(environ=None):
@@ -746,6 +749,14 @@ def load_stored_dataset(dataset_id, paradigm, owner=None):
     return frame, metadata
 
 
+def _finite_stat(value):
+    try:
+        result = float(value)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return result if np.isfinite(result) else None
+
+
 def dataset_preview(frame, filename, dataset_id=None):
     columns = []
     statistics = {}
@@ -795,6 +806,8 @@ def dataset_preview(frame, filename, dataset_id=None):
         if pd.api.types.is_numeric_dtype(series.dtype) and not pd.api.types.is_bool_dtype(series.dtype):
             numeric = pd.to_numeric(series, errors="coerce").dropna()
             numeric = numeric[np.isfinite(numeric.to_numpy(dtype=float))]
+            raw_numeric = pd.to_numeric(series, errors="coerce")
+            finite_mask = np.isfinite(raw_numeric.to_numpy(dtype=float, na_value=np.nan))
             quantiles = numeric.quantile([0.25, 0.5, 0.75]) if len(numeric) else {}
             if len(numeric) > 1 and numeric.nunique() > 1:
                 histogram_counts, histogram_edges = np.histogram(numeric.to_numpy(dtype=float), bins=8)
@@ -811,8 +824,8 @@ def dataset_preview(frame, filename, dataset_id=None):
             else:
                 histogram = []
                 histogram_bins = []
-            q25 = float(quantiles.loc[0.25]) if len(numeric) else None
-            q75 = float(quantiles.loc[0.75]) if len(numeric) else None
+            q25 = _finite_stat(quantiles.loc[0.25]) if len(numeric) else None
+            q75 = _finite_stat(quantiles.loc[0.75]) if len(numeric) else None
             iqr = q75 - q25 if q25 is not None and q75 is not None else None
             lower_fence = q25 - 1.5 * iqr if iqr is not None else None
             upper_fence = q75 + 1.5 * iqr if iqr is not None else None
@@ -821,26 +834,46 @@ def dataset_preview(frame, filename, dataset_id=None):
             outlier_count = int(outliers.sum())
             statistics[str(column)] = {
                 "kind": "numeric", "count": int(numeric.count()),
-                "mean": float(numeric.mean()) if len(numeric) else None,
-                "std": float(numeric.std()) if len(numeric) > 1 else None,
-                "min": float(numeric.min()) if len(numeric) else None,
+                "missing_count": int(series.isna().sum()),
+                "missing_ratio": _finite_stat(series.isna().mean()) if len(series) else 0.0,
+                "invalid_numeric_count": int((series.notna().to_numpy() & ~finite_mask).sum()),
+                "zero_count": int((numeric == 0).sum()),
+                "distinct": int(numeric.nunique(dropna=True)),
+                "constant": bool(len(numeric) > 0 and numeric.nunique(dropna=True) == 1),
+                "mean": _finite_stat(numeric.mean()) if len(numeric) else None,
+                "std": _finite_stat(numeric.std()) if len(numeric) > 1 else None,
+                "population_std": _finite_stat(numeric.std(ddof=0)) if len(numeric) else None,
+                "variance": _finite_stat(numeric.var()) if len(numeric) > 1 else None,
+                "population_variance": _finite_stat(numeric.var(ddof=0)) if len(numeric) else None,
+                "skewness": _finite_stat(numeric.skew()) if len(numeric) > 2 and numeric.nunique() > 1 else None,
+                "kurtosis_excess": _finite_stat(numeric.kurt()) if len(numeric) > 3 and numeric.nunique() > 1 else None,
+                "min": _finite_stat(numeric.min()) if len(numeric) else None,
                 "q25": q25,
-                "median": float(quantiles.loc[0.5]) if len(numeric) else None,
+                "median": _finite_stat(quantiles.loc[0.5]) if len(numeric) else None,
                 "q75": q75,
-                "max": float(numeric.max()) if len(numeric) else None,
+                "max": _finite_stat(numeric.max()) if len(numeric) else None,
                 "histogram": [int(value) for value in histogram],
                 "histogram_bins": histogram_bins,
                 "outlier_count_iqr_1_5": outlier_count,
                 "outlier_rule": "outside 1.5 × IQR fences",
-                "lower_whisker": float(inlier_values.min()) if len(inlier_values) else None,
-                "upper_whisker": float(inlier_values.max()) if len(inlier_values) else None,
+                "lower_whisker": _finite_stat(inlier_values.min()) if len(inlier_values) else None,
+                "upper_whisker": _finite_stat(inlier_values.max()) if len(inlier_values) else None,
             }
         else:
             all_counts = class_counts
             counts = all_counts.head(20) if all_counts is not None else pd.Series(dtype=int)
+            probabilities = all_counts / all_counts.sum() if all_counts is not None and all_counts.sum() else pd.Series(dtype=float)
+            rare_cutoff = max(5, int(np.ceil(0.01 * len(series))))
             statistics[str(column)] = {
                 "kind": "categorical", "count": int(series.notna().sum()),
                 "distinct": distinct_count,
+                "missing_count": int(series.isna().sum()),
+                "missing_ratio": float(series.isna().mean()) if len(series) else 0.0,
+                "constant": bool(series.notna().any() and distinct_count == 1),
+                "most_frequent": str(all_counts.index[0]) if all_counts is not None and len(all_counts) else None,
+                "entropy_bits": float(-(probabilities * np.log2(probabilities)).sum()) if len(probabilities) else None,
+                "rare_category_cutoff": rare_cutoff,
+                "rare_category_count": int((all_counts < rare_cutoff).sum()) if all_counts is not None else None,
                 "top_values": [{"value": str(value), "count": int(count)} for value, count in counts.items()],
                 "other_count": int(max(0, int(all_counts.sum()) - int(counts.sum())))
                 if all_counts is not None else int(series.notna().sum()),
@@ -862,6 +895,43 @@ def dataset_preview(frame, filename, dataset_id=None):
     else:
         exploration_sample = {"sampled": False, "total_rows": int(len(frame)), "rows_used": 0,
                               "columns": [], "values": []}
+    ranking_columns = list(frame.columns[:MAX_RANKING_SAMPLE_COLUMNS])
+    ranking_count = min(MAX_RANKING_SAMPLE_ROWS, len(frame))
+    ranking_frame = frame[ranking_columns].sample(n=ranking_count, random_state=42) if ranking_count else frame[ranking_columns].head(0)
+    truncated_ranking_columns = []
+    ranking_values = []
+    for _, row in ranking_frame.iterrows():
+        values = []
+        for column, value in row.items():
+            if isinstance(value, (dict, list, tuple, set)):
+                text_value = str(value)
+                if len(text_value) > MAX_RANKING_SAMPLE_VALUE_LENGTH:
+                    truncated_ranking_columns.append(str(column))
+                values.append(text_value[:MAX_RANKING_SAMPLE_VALUE_LENGTH])
+            elif value is None or bool(pd.isna(value)):
+                values.append(None)
+            elif isinstance(value, (int, float, np.integer, np.floating)) and not isinstance(value, (bool, np.bool_)) and not np.isfinite(value):
+                values.append(None)
+            elif isinstance(value, (str, bytes)):
+                text_value = value.decode(errors="replace") if isinstance(value, bytes) else value
+                if len(text_value) > MAX_RANKING_SAMPLE_VALUE_LENGTH:
+                    truncated_ranking_columns.append(str(column))
+                values.append(text_value[:MAX_RANKING_SAMPLE_VALUE_LENGTH])
+            elif isinstance(value, np.generic):
+                values.append(value.item())
+            else:
+                values.append(value)
+        ranking_values.append(values)
+    ranking_sample = {
+        "sampled": ranking_count < len(frame),
+        "total_rows": int(len(frame)),
+        "rows_used": int(ranking_count),
+        "columns": [str(column) for column in ranking_columns],
+        "values": ranking_values,
+        "source_row_ids": [str(index)[:100] for index in ranking_frame.index],
+        "truncated_columns": sorted(set(truncated_ranking_columns)),
+        "columns_truncated": len(frame.columns) > len(ranking_columns),
+    }
     result = {
         "filename": filename,
         "format": Path(filename or "").suffix.lstrip(".").upper(),
@@ -871,6 +941,7 @@ def dataset_preview(frame, filename, dataset_id=None):
         "missing_values": int(frame.isna().sum().sum()),
         "statistics": statistics,
         "exploration_sample": exploration_sample,
+        "ranking_sample": ranking_sample,
         "sample": frame.head(5).astype(object).where(frame.head(5).notna(), None).to_dict(orient="records"),
         "columns": columns
     }

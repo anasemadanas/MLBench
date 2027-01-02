@@ -82,7 +82,7 @@ class DemoControls {
 }
 
 test("every listed deterministic demonstration renders locally with finite bounded output", () => {
-  assert.equal(demoDefinitions.length, 19);
+  assert.equal(demoDefinitions.length, 25);
   const ids = new Set();
   for (const [id] of demoDefinitions) {
     assert.ok(!ids.has(id), `duplicate demo ${id}`);

@@ -3,10 +3,12 @@
 import math
 
 
-def _integer(default, label, minimum=1, maximum=None, help_text=None):
+def _integer(default, label, minimum=1, maximum=None, help_text=None, nullable=False):
     schema = {"type": "integer", "default": default, "label": label, "minimum": minimum}
     if maximum is not None:
         schema["maximum"] = maximum
+    if nullable:
+        schema["nullable"] = True
     if help_text:
         schema["help"] = help_text
     return schema
@@ -139,36 +141,49 @@ _KERNEL = {
 PARAMETER_CATALOG = {
     "extra_tree_clf": {"criterion": _choice("gini", "Split criterion", ["gini", "entropy", "log_loss"]),
                        "splitter": _choice("random", "Splitter", ["best", "random"]),
-                       "max_depth": {**_integer(0, "Maximum depth (0 restores native None)", 1, 512), "default": None, "nullable": True}, **_TREE},
+                       "class_weight": _choice("none", "Class weighting", ["none", "balanced"]),
+                       "max_depth": {**_integer(0, "Maximum depth (0 restores native None)", 1, 512), "default": None, "nullable": True},
+                       "max_features": _count_fraction(1.0, "Features per split", "fraction", 1, "features", native_options=["sqrt", "log2", "all"]),
+                       "ccp_alpha": _number(0.0, "Cost-complexity pruning", 0.0),
+                       "max_leaf_nodes": _integer(None, "Maximum leaves (native default disables)", 1, 1000, nullable=True), **_TREE},
     "extra_tree_reg": {"criterion": _choice("squared_error", "Split criterion", ["squared_error", "friedman_mse", "absolute_error", "poisson"]),
                        "splitter": _choice("random", "Splitter", ["best", "random"]),
-                       "max_depth": {**_integer(0, "Maximum depth (0 restores native None)", 1, 512), "default": None, "nullable": True}, **_TREE},
+                       "max_depth": {**_integer(0, "Maximum depth (0 restores native None)", 1, 512), "default": None, "nullable": True},
+                       "max_features": _count_fraction(1.0, "Features per split", "fraction", 1, "features", native_options=["sqrt", "log2", "all"]),
+                       "ccp_alpha": _number(0.0, "Cost-complexity pruning", 0.0),
+                       "max_leaf_nodes": _integer(None, "Maximum leaves (native default disables)", 1, 1000, nullable=True), **_TREE},
     "perceptron": {"penalty": _choice("none", "Penalty", ["none", "l2", "l1", "elasticnet"]),
                    "alpha": _number(0.0001, "Regularization strength", 0.0),
+                   "class_weight": _choice("none", "Class weighting", ["none", "balanced"]),
+                   "random_state": _integer(42, "Random state", 0, 2147483647),
                    "max_iter": _integer(1000, "Maximum iterations", 1, 10000),
                    "tol": _number(0.001, "Tolerance", 0.0),
                    "eta0": _number(1.0, "Initial learning rate", 0.0),
+                   "l1_ratio": _number(0.15, "Elastic-net mixing", 0.0, 1.0),
+                   "fit_intercept": _boolean(True, "Fit intercept"),
                    "early_stopping": _boolean(False, "Early stopping"),
-                   "validation_fraction": _number(0.1, "Validation fraction", 0.0, 0.5, exclusive=True)},
+                   "validation_fraction": _number(0.1, "Validation fraction", 0.0, 0.5, exclusive=True),
+                   "n_iter_no_change": _integer(5, "No-improvement iterations", 1, 1000),
+                   "shuffle": _boolean(True, "Shuffle training samples")},
     "nearest_centroid": {"metric": _choice("euclidean", "Distance metric", ["euclidean", "manhattan"]),
                          "priors": _choice("uniform", "Class prior probabilities", ["uniform", "empirical"]),
                          "shrink_threshold": _number(None, "Shrink threshold", 0.0, nullable=True)},
-    "perceptron": {"class_weight": _choice("none", "Class weighting", ["none", "balanced"]),
-                   },
     "radius_neighbors_clf": {"radius": _number(1.0, "Neighborhood radius", 0.0, exclusive=True),
+                             "metric": _choice("minkowski", "Distance metric", ["minkowski", "euclidean", "manhattan", "chebyshev", "cosine"]),
                              "weights": _choice("uniform", "Neighbor weights", ["uniform", "distance"]),
                              "algorithm": _choice("auto", "Neighbor search", ["auto", "ball_tree", "kd_tree", "brute"]),
                              "leaf_size": _integer(30, "Tree leaf size", 1, 256),
                              "p": _number(2.0, "Minkowski power", 1.0),
                              "outlier_label": _json(None, "Label for rows with no neighbors", nullable=True)},
     "radius_neighbors_reg": {"radius": _number(1.0, "Neighborhood radius", 0.0, exclusive=True),
+                             "metric": _choice("minkowski", "Distance metric", ["minkowski", "euclidean", "manhattan", "chebyshev", "cosine"]),
                              "weights": _choice("uniform", "Neighbor weights", ["uniform", "distance"]),
                              "algorithm": _choice("auto", "Neighbor search", ["auto", "ball_tree", "kd_tree", "brute"]),
                              "leaf_size": _integer(30, "Tree leaf size", 1, 256),
                              "p": _number(2.0, "Minkowski power", 1.0)},
-    "poisson_reg": {"alpha": _number(1.0, "L2 regularization", 0.0), "l1_ratio": _number(0.0, "L1 ratio", 0.0, 1.0), "solver": _choice("auto", "Solver", ["auto", "lbfgs"]), "max_iter": _integer(100, "Maximum iterations", 1, 10000), "tol": _number(0.0001, "Tolerance", 0.0, exclusive=True)},
-    "gamma_reg": {"alpha": _number(1.0, "L2 regularization", 0.0), "l1_ratio": _number(0.0, "L1 ratio", 0.0, 1.0), "solver": _choice("auto", "Solver", ["auto", "lbfgs"]), "max_iter": _integer(100, "Maximum iterations", 1, 10000), "tol": _number(0.0001, "Tolerance", 0.0, exclusive=True)},
-    "tweedie_reg": {"power": _number(0.0, "Tweedie power", -2.0, 3.0), "alpha": _number(1.0, "L2 regularization", 0.0), "l1_ratio": _number(0.0, "L1 ratio", 0.0, 1.0), "link": _choice("auto", "Link", ["auto", "identity", "log"]), "solver": _choice("auto", "Solver", ["auto", "lbfgs"]), "max_iter": _integer(100, "Maximum iterations", 1, 10000), "tol": _number(0.0001, "Tolerance", 0.0, exclusive=True)},
+    "poisson_reg": {"alpha": _number(1.0, "L2 regularization", 0.0), "l1_ratio": _number(0.0, "L1 ratio", 0.0, 1.0), "solver": _choice("auto", "Solver", ["auto", "lbfgs"]), "max_iter": _integer(100, "Maximum iterations", 1, 10000), "tol": _number(0.0001, "Tolerance", 0.0, exclusive=True), "fit_intercept": _boolean(True, "Fit intercept")},
+    "gamma_reg": {"alpha": _number(1.0, "L2 regularization", 0.0), "l1_ratio": _number(0.0, "L1 ratio", 0.0, 1.0), "solver": _choice("auto", "Solver", ["auto", "lbfgs"]), "max_iter": _integer(100, "Maximum iterations", 1, 10000), "tol": _number(0.0001, "Tolerance", 0.0, exclusive=True), "fit_intercept": _boolean(True, "Fit intercept")},
+    "tweedie_reg": {"power": _number(0.0, "Tweedie power", -2.0, 3.0), "alpha": _number(1.0, "L2 regularization", 0.0), "l1_ratio": _number(0.0, "L1 ratio", 0.0, 1.0), "link": _choice("auto", "Link", ["auto", "identity", "log"]), "solver": _choice("auto", "Solver", ["auto", "lbfgs"]), "max_iter": _integer(100, "Maximum iterations", 1, 10000), "tol": _number(0.0001, "Tolerance", 0.0, exclusive=True), "fit_intercept": _boolean(True, "Fit intercept")},
     "quantile_reg": {"quantile": _number(0.5, "Quantile", 0.0, 1.0, exclusive=True, nullable=False), "alpha": _number(1.0, "Regularization strength", 0.0), "fit_intercept": _boolean(True, "Fit intercept"), "solver": _choice("highs", "Linear programming solver", ["highs", "highs-ds", "highs-ipm"])},
     "gaussian_process_clf": {
         "kernel": _choice("native", "Kernel", ["native", "rbf", "matern", "rational_quadratic", "dot_product", "constant", "white", "exp_sine_squared"], "Use the installed native default or one bounded single kernel; kernel sums/products and callable kernels are unavailable."),
@@ -190,7 +205,7 @@ PARAMETER_CATALOG = {
         "random_state": _integer(42, "Reproducibility seed", 0, 2147483647),
     },
     "ransac_reg": {"min_samples": _count_fraction(None, "Minimum inlier samples", "none", 1, "training_samples", nullable=True), "residual_threshold": _number(None, "Inlier residual threshold (native automatic when null)", 0.0, nullable=True), "max_trials": _integer(100, "Maximum random trials", 1, 1000), "stop_probability": _number(0.99, "Stop probability", 0.0, 1.0, exclusive=True), "loss": _choice("absolute_error", "Residual loss", ["absolute_error", "squared_error"])},
-    "theil_sen_reg": {"max_subpopulation": _integer(10000, "Maximum subpopulation", 1, 10000), "n_subsamples": {**_integer(0, "Subsamples (0 restores native None)", 1, 10000), "default": None, "nullable": True}, "max_iter": _integer(300, "Maximum iterations", 1, 1000), "tol": _number(0.001, "Tolerance", 0.0, exclusive=True)},
+    "theil_sen_reg": {"max_subpopulation": _integer(10000, "Maximum subpopulation", 1, 10000), "n_subsamples": {**_integer(0, "Subsamples (0 restores native None)", 1, 10000), "default": None, "nullable": True}, "max_iter": _integer(300, "Maximum iterations", 1, 1000), "tol": _number(0.001, "Tolerance", 0.0, exclusive=True), "fit_intercept": _boolean(True, "Fit intercept")},
     "categorical_id3": {
         "max_depth": _integer(0, "Maximum tree depth", 0, 1000),
         "min_gain": _number(0.0, "Minimum information gain", 0.0, 1.0),
@@ -462,11 +477,15 @@ PARAMETER_CATALOG = {
                          "reg_covar": _number(1e-6, "Covariance regularization", 0.0)},
     "birch": {"threshold": _number(0.5, "Subcluster radius", 0.0, exclusive=True),
               "branching_factor": _integer(50, "Branching factor", 2, 512)},
-    "dbscan": {"metric": _choice("euclidean", "Distance metric", ["euclidean", "manhattan", "cosine", "chebyshev"]),
+    "dbscan": {"metric": _choice("euclidean", "Distance metric", ["euclidean", "manhattan", "cosine", "chebyshev", "minkowski"]),
+               "p": _number(None, "Minkowski distance power", 1.0, nullable=True),
                "algorithm": _choice("auto", "Search algorithm", ["auto", "ball_tree", "kd_tree", "brute"]),
                "leaf_size": _integer(30, "Tree leaf size", 1, 256)},
     "hdbscan": {"metric": _choice("euclidean", "Distance metric", ["euclidean", "manhattan", "cosine"]),
-                "cluster_selection_epsilon": _number(0.0, "Cluster selection distance", 0.0),
+                "alpha": _number(1.0, "Robust single-linkage alpha", 0.0, exclusive=True),
+                "min_samples": _integer(None, "Core neighborhood size (native default derives from cluster size)", 1, "training_samples", nullable=True),
+                "cluster_selection_epsilon": _number(0.0, "Cluster selection epsilon", 0.0),
+                "max_cluster_size": _integer(None, "Maximum cluster size (native default disables)", 1, "training_samples", nullable=True),
                 "allow_single_cluster": _boolean(False, "Allow a single cluster"),
                 "cluster_selection_method": _choice("eom", "Cluster selection", ["eom", "leaf"])},
     "kmeans": {"algorithm": _choice("lloyd", "Center update algorithm", ["lloyd", "elkan"]),
@@ -474,6 +493,7 @@ PARAMETER_CATALOG = {
                "n_init": _integer_or_auto("auto", "Initializations", help_text="Use the native 'auto' setting or any positive integer number of starts."), "max_iter": _integer(300, "Maximum iterations", 1, 2000),
                "tol": _number(1e-4, "Convergence tolerance", 0.0, exclusive=True)},
     "minibatch_kmeans": {"init": _choice("k-means++", "Initialization", ["k-means++", "random"]),
+                         "init_size": _integer(None, "Initialization sample count (native default is data-dependent)", 1, "training_samples", nullable=True),
                          "batch_size": _integer(1024, "Batch size", 1, 10000),
                          "max_iter": _integer(100, "Maximum iterations", 1, 2000),
                          "n_init": _integer_or_auto("auto", "Initializations", help_text="Use the native 'auto' setting or any positive integer number of starts."),
@@ -484,6 +504,9 @@ PARAMETER_CATALOG = {
                    "cluster_all": _boolean(True, "Assign every sample to a cluster"),
                    "min_bin_freq": _integer(1, "Minimum bin frequency", 1, 10000)},
     "optics": {"metric": _choice("minkowski", "Distance metric", ["minkowski", "euclidean", "manhattan", "chebyshev", "cosine"]),
+               "p": _number(2.0, "Minkowski distance power", 1.0),
+               "eps": _number(None, "DBSCAN extraction radius", 0.0, nullable=True),
+               "min_cluster_size": _count_fraction(None, "Minimum cluster size (native default disables)", "none", 2, "training_samples", nullable=True),
                "algorithm": _choice("auto", "Neighbor search", ["auto", "ball_tree", "kd_tree", "brute"]),
                "max_eps": _choice("auto", "Maximum neighborhood radius", ["auto", "0.5", "1", "2", "5"]),
                "cluster_method": _choice("xi", "Cluster extraction", ["xi", "dbscan"]),
@@ -504,12 +527,15 @@ PARAMETER_CATALOG = {
                  "whiten_solver": _choice("svd", "Whitening solver", ["svd", "eigh"])},
     "kernel_pca": {"gamma": _choice("auto", "Kernel coefficient", ["auto", "0.1", "0.5", "1", "2"]),
                    "degree": _integer(3, "Polynomial degree", 1, 12),
+                   "coef0": _number(1.0, "Kernel offset", -100.0, 100.0),
+                   "max_iter": _integer(None, "ARPACK iterations (native default)", 1, 1000, nullable=True),
                    "alpha": _number(1.0, "Inverse transform regularization", 0.0),
                    "eigen_solver": _choice("auto", "Eigen solver", ["auto", "dense", "arpack", "randomized"]),
                    "fit_inverse_transform": _boolean(False, "Fit inverse transform"),
                    "remove_zero_eig": _boolean(False, "Remove zero eigenvalues"),
                    "iterated_power": _choice("auto", "Power iterations", ["auto", "3", "5", "7"])},
     "nmf": {"init": _choice("nndsvda", "Initialization", ["random", "nndsvd", "nndsvda", "nndsvdar"]),
+            "shuffle": _boolean(False, "Shuffle coordinate updates"),
             "solver": _choice("cd", "Solver", ["cd", "mu"]),
             "max_iter": _integer(200, "Maximum iterations", 1, 2000),
             "alpha_W": _number(0.0, "W regularization", 0.0), "alpha_H": _number(0.0, "H regularization", 0.0),
@@ -527,6 +553,7 @@ PARAMETER_CATALOG = {
                       "power_iteration_normalizer": _choice("auto", "Power normalizer", ["auto", "QR", "LU", "none"])},
     "tsne": {"early_exaggeration": _number(12.0, "Early exaggeration", 1.0, 100.0),
              "max_iter": _integer(1000, "Maximum iterations", 250, 5000),
+             "min_grad_norm": _number(1e-7, "Minimum gradient norm", 0.0),
              "learning_rate": _choice("auto", "Learning rate", ["auto", "10", "50", "100", "200", "500", "1000"]),
              "metric": _choice("euclidean", "Distance metric", ["euclidean", "cosine", "manhattan"]),
              "init": _choice("pca", "Initialization", ["pca", "random"]),
@@ -624,6 +651,22 @@ def apply_parameter_catalog(metadata):
         schemas["batch_size"]["maximum"] = 10_000
         for name in ("beta_1", "beta_2"):
             schemas[name]["exclusive_maximum"] = True
+    if algorithm_id == "perceptron":
+        schemas["validation_fraction"]["requires"] = {"early_stopping": [True]}
+        schemas["l1_ratio"]["requires"] = {"penalty": ["elasticnet"]}
+    if algorithm_id in {"dbscan", "optics"} and "p" in schemas:
+        schemas["p"]["requires"] = {"metric": ["minkowski"]}
+    if algorithm_id in {"radius_neighbors_clf", "radius_neighbors_reg"} and "p" in schemas:
+        schemas["p"]["requires"] = {"metric": ["minkowski"]}
+    if algorithm_id == "optics" and "min_cluster_size" in schemas:
+        schemas["min_cluster_size"]["requires"] = {"cluster_method": ["xi"]}
+    if algorithm_id == "optics" and "eps" in schemas:
+        schemas["eps"]["requires"] = {"cluster_method": ["dbscan"]}
+    if algorithm_id == "kernel_pca" and "coef0" in schemas:
+        schemas["coef0"]["requires"] = {"kernel": ["poly", "sigmoid"]}
+        schemas["max_iter"]["requires"] = {"eigen_solver": ["arpack"]}
+    if algorithm_id == "minibatch_kmeans" and "init_size" in schemas:
+        schemas["init_size"]["requires"] = {"init": ["k-means++", "random"]}
     if algorithm_id == "lda":
         schemas["shrinkage"]["requires"] = {"solver": ["lsqr", "eigen"]}
     if algorithm_id == "ridge_regression":
@@ -740,8 +783,12 @@ def apply_parameter_catalog(metadata):
         schemas["max_fun"]["requires"] = {"solver": ["lbfgs"]}
     if algorithm_id in {"svm", "nu_svc"} and "break_ties" in schemas:
         schemas["break_ties"]["requires"] = {"decision_function_shape": ["ovr"]}
-    if algorithm_id == "self_training" and "k_best" in schemas:
-        schemas["k_best"]["requires"] = {"criterion": ["k_best"]}
+    if algorithm_id == "self_training":
+        if "threshold" in schemas:
+            schemas["threshold"]["requires"] = {"criterion": ["threshold"]}
+            schemas["threshold"]["help"] = "Confidence cutoff used only when the pseudo-label criterion is threshold."
+        if "k_best" in schemas:
+            schemas["k_best"]["requires"] = {"criterion": ["k_best"]}
     if algorithm_id in {"sgd_clf", "sgd_reg"} and "eta0" in schemas:
         schemas["eta0"]["requires"] = {"learning_rate": ["constant", "invscaling", "adaptive"]}
     if algorithm_id == "dummy_reg" and "quantile" in schemas:

@@ -37,9 +37,23 @@ panels.innerHTML = `
       <div class="grid md:grid-cols-3 gap-3">
         <label class="text-sm text-slate-300">Task<select id="unsupervisedTask" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"><option value="clustering">Clustering</option><option value="dimensionality_reduction">Dimensionality Reduction</option><option value="anomaly_detection">Anomaly Detection</option></select></label>
         <label class="text-sm text-slate-300">Reference label column (optional)<input id="unsupervisedReference" type="text" placeholder="Compare clusters with known labels" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"></label>
-        <label class="text-sm text-slate-300">Numeric imputation<select id="unsupImputation" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"><option value="median">Median</option><option value="mean">Mean</option><option value="most_frequent">Most frequent</option><option value="constant">Constant zero</option></select></label>
+        <label class="text-sm text-slate-300">Numeric imputation<select id="unsupImputation" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"><option value="median">Median</option><option value="mean">Mean</option><option value="most_frequent">Most frequent</option><option value="constant">Constant value</option></select></label>
+        <label class="text-sm text-slate-300">Numeric fill value<input id="unsupNumericFillValue" type="number" value="0" step="any" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"></label>
+        <label class="text-sm text-slate-300">Categorical imputation<select id="unsupCategoricalImputation" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"><option value="most_frequent">Most frequent</option><option value="constant">Constant value</option></select></label>
+        <label class="text-sm text-slate-300">Categorical fill value<input id="unsupCategoricalFillValue" type="text" value="missing" maxlength="128" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"></label>
         <label class="text-sm text-slate-300">Scaling<select id="unsupScaling" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"><option value="standard">Standard</option><option value="none">None</option><option value="minmax">Min-max</option><option value="robust">Robust</option><option value="maxabs">Max-abs</option></select></label>
-        <label class="text-sm text-slate-300">Categorical encoding<select id="unsupEncoding" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"><option value="onehot">One-hot</option><option value="ordinal">Ordinal</option></select></label>
+        <label class="text-sm text-slate-300">Numeric transform<select id="unsupNumericTransform" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"><option value="none">None</option><option value="log1p">Log1p</option><option value="signed_log1p">Signed log1p</option><option value="power">Power</option><option value="quantile">Quantile</option></select></label>
+        <label class="text-sm text-slate-300">Row normalization<select id="unsupRowNormalization" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"><option value="none">None</option><option value="l1">L1</option><option value="l2">L2</option><option value="max">Max</option></select></label>
+        <label class="text-sm text-slate-300">Power method<select id="unsupPowerMethod" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"><option value="yeo-johnson">Yeo-Johnson</option><option value="box-cox">Box-Cox</option></select></label>
+        <label class="text-sm text-slate-300">Quantile output<select id="unsupQuantileOutput" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"><option value="uniform">Uniform</option><option value="normal">Normal</option></select></label>
+        <label class="text-sm text-slate-300">Quantile count<input id="unsupQuantileCount" type="number" value="100" min="10" max="1000" step="1" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"></label>
+        <label class="text-sm text-slate-300">Categorical encoding<select id="unsupEncoding" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"><option value="onehot">One-hot</option><option value="ordinal">Ordinal</option><option value="frequency">Frequency</option><option value="count">Count</option><option value="hashing">Hash buckets</option></select></label>
+        <label class="text-sm text-slate-300">Hash buckets<input id="unsupHashingFeatures" type="number" value="256" min="8" max="20000" step="1" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"></label>
+        <label class="text-sm text-slate-300">Feature extraction<select id="unsupFeatureExtraction" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"><option value="none">None</option><option value="polynomial">Polynomial</option><option value="pca">PCA</option><option value="truncated_svd">Truncated SVD</option></select></label>
+        <label class="text-sm text-slate-300">Polynomial degree<input id="unsupPolynomialDegree" type="number" value="2" min="2" max="3" step="1" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"></label>
+        <label class="text-sm text-slate-300">Components<input id="unsupFeatureComponents" type="number" value="2" min="1" max="500" step="1" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"></label>
+        <label class="flex items-center gap-2 text-sm text-slate-300"><input id="unsupPolynomialInteractionOnly" type="checkbox" class="rounded border-slate-600 bg-slate-950"> Polynomial interactions only</label>
+        <label class="flex items-center gap-2 text-sm text-slate-300"><input id="unsupMissingIndicators" type="checkbox" class="rounded border-slate-600 bg-slate-950"> Add missing-value indicators</label>
         <div class="md:col-span-3"><h3 class="text-sm text-slate-300">Algorithms</h3><div id="unsupervisedAlgorithm" class="mt-1 grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3"></div></div>
         <p id="unsupervisedWorkload" class="md:col-span-3 text-xs text-amber-200/80" role="status"></p>
         <label class="text-sm text-slate-300">Random seed<input id="unsupervisedSeed" type="number" value="42" min="0" class="mt-1 w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2"></label>
@@ -647,9 +661,13 @@ function updateParadigmCostEstimate(paradigm) {
   const features = paradigm === "self_supervised"
     ? config.feature_columns.length
     : Object.values(config.roles || {}).filter((role) => ["num", "cat", "feature"].includes(role)).length;
+  const roleValues = Object.values(config.roles || {});
   const estimate = estimateNonSupervisedWorkload({
     algorithms: algorithmCatalog, selected: selection.selected, algorithmInstances: selection.instances,
     algorithmParams: config.algorithm_params || {}, rows, features,
+    preprocessing: paradigm === "unsupervised" ? config.preprocessing : {},
+    numericFeatures: paradigm === "unsupervised" ? roleValues.filter((role) => role === "num").length : features,
+    categoricalFeatures: paradigm === "unsupervised" ? roleValues.filter((role) => role === "cat").length : 0,
     taskType: config.task_type,
   });
   if (!estimate) {
@@ -835,9 +853,22 @@ function configFor(paradigm) {
       reference_column: document.getElementById("unsupervisedReference").value.trim() || null,
       preprocessing: {
         numeric_imputation: document.getElementById("unsupImputation").value,
-        categorical_imputation: "most_frequent",
+        categorical_imputation: document.getElementById("unsupCategoricalImputation").value,
+        numeric_fill_value: Number(document.getElementById("unsupNumericFillValue").value),
+        categorical_fill_value: document.getElementById("unsupCategoricalFillValue").value,
         scaling: document.getElementById("unsupScaling").value,
         encoding: document.getElementById("unsupEncoding").value,
+        hashing_features: Number(document.getElementById("unsupHashingFeatures").value),
+        numeric_transform: document.getElementById("unsupNumericTransform").value,
+        power_method: document.getElementById("unsupPowerMethod").value,
+        quantile_output: document.getElementById("unsupQuantileOutput").value,
+        quantile_n_quantiles: Number(document.getElementById("unsupQuantileCount").value),
+        row_normalization: document.getElementById("unsupRowNormalization").value,
+        feature_extraction: document.getElementById("unsupFeatureExtraction").value,
+        polynomial_degree: Number(document.getElementById("unsupPolynomialDegree").value),
+        feature_components: Number(document.getElementById("unsupFeatureComponents").value),
+        polynomial_interaction_only: document.getElementById("unsupPolynomialInteractionOnly").checked,
+        missing_indicators: document.getElementById("unsupMissingIndicators").checked,
       },
       algorithms: algorithmsFor("unsupervisedAlgorithm"),
       algorithm_params: parametersFor(paradigm),
@@ -939,6 +970,9 @@ function validateParadigmRestore(paradigm, config) {
   const values = paradigm === "unsupervised" ? [
     ["unsupervisedTask", config.task_type], ["unsupImputation", config.preprocessing?.numeric_imputation],
     ["unsupScaling", config.preprocessing?.scaling], ["unsupEncoding", config.preprocessing?.encoding],
+    ["unsupNumericTransform", config.preprocessing?.numeric_transform], ["unsupRowNormalization", config.preprocessing?.row_normalization],
+    ["unsupFeatureExtraction", config.preprocessing?.feature_extraction], ["unsupCategoricalImputation", config.preprocessing?.categorical_imputation],
+    ["unsupPowerMethod", config.preprocessing?.power_method], ["unsupQuantileOutput", config.preprocessing?.quantile_output],
   ] : [];
   const issues = [];
   for (const [id, value] of values) {
@@ -946,7 +980,8 @@ function validateParadigmRestore(paradigm, config) {
     const control = document.getElementById(id);
     if (!Array.from(control.options).some((option) => option.value === String(value))) issues.push(`${id}=${value}`);
   }
-  const numeric = paradigm === "semi_supervised" ? [["labeledRatio", Number(config.labeled_ratio ?? 0.3) * 100]]
+  const numeric = paradigm === "unsupervised" ? [["unsupNumericFillValue", config.preprocessing?.numeric_fill_value], ["unsupHashingFeatures", config.preprocessing?.hashing_features], ["unsupQuantileCount", config.preprocessing?.quantile_n_quantiles], ["unsupPolynomialDegree", config.preprocessing?.polynomial_degree], ["unsupFeatureComponents", config.preprocessing?.feature_components]]
+    : paradigm === "semi_supervised" ? [["labeledRatio", Number(config.labeled_ratio ?? 0.3) * 100]]
     : paradigm === "reinforcement" ? [["rlEpisodes", config.episodes], ["rlEvaluationEpisodes", config.evaluation_episodes], ["rlMaxSteps", config.max_steps_per_episode], ["rlLearningRate", config.learning_rate], ["rlDiscount", config.discount_factor], ["rlEpsilon", config.epsilon]] : [];
   for (const [id, value] of numeric) {
     if (value === undefined || value === null) continue;
@@ -988,6 +1023,20 @@ async function applyConfig(paradigm, config) {
     document.getElementById("unsupImputation").value = config.preprocessing?.numeric_imputation || "median";
     document.getElementById("unsupScaling").value = config.preprocessing?.scaling || "standard";
     document.getElementById("unsupEncoding").value = config.preprocessing?.encoding || "onehot";
+    document.getElementById("unsupHashingFeatures").value = config.preprocessing?.hashing_features ?? 256;
+    document.getElementById("unsupCategoricalImputation").value = config.preprocessing?.categorical_imputation || "most_frequent";
+    document.getElementById("unsupNumericFillValue").value = config.preprocessing?.numeric_fill_value ?? 0;
+    document.getElementById("unsupCategoricalFillValue").value = config.preprocessing?.categorical_fill_value ?? "missing";
+    document.getElementById("unsupNumericTransform").value = config.preprocessing?.numeric_transform || "none";
+    document.getElementById("unsupPowerMethod").value = config.preprocessing?.power_method || "yeo-johnson";
+    document.getElementById("unsupQuantileOutput").value = config.preprocessing?.quantile_output || "uniform";
+    document.getElementById("unsupQuantileCount").value = config.preprocessing?.quantile_n_quantiles ?? 100;
+    document.getElementById("unsupRowNormalization").value = config.preprocessing?.row_normalization || "none";
+    document.getElementById("unsupFeatureExtraction").value = config.preprocessing?.feature_extraction || "none";
+    document.getElementById("unsupPolynomialDegree").value = config.preprocessing?.polynomial_degree ?? 2;
+    document.getElementById("unsupFeatureComponents").value = config.preprocessing?.feature_components ?? 2;
+    document.getElementById("unsupPolynomialInteractionOnly").checked = config.preprocessing?.polynomial_interaction_only === true;
+    document.getElementById("unsupMissingIndicators").checked = config.preprocessing?.missing_indicators === true;
     algorithmSelections.unsupervised.selected = config.primary_algorithms || config.algorithms || [];
     algorithmSelections.unsupervised.parameters = config.algorithm_params || {};
     algorithmSelections.unsupervised.instances = structuredClone(config.algorithm_instances || []);
@@ -1234,7 +1283,7 @@ document.getElementById("sslEvalTarget").addEventListener("change", populateSslC
 document.getElementById("unsupervisedReference").addEventListener("input", () => datasetWorkspaces.unsupervised.refreshQuality());
 document.getElementById("semiTarget").addEventListener("change", () => datasetWorkspaces.semi_supervised.refreshQuality());
 document.getElementById("sslEvalTarget").addEventListener("change", () => datasetWorkspaces.self_supervised_evaluation.refreshQuality());
-for (const id of ["unsupervisedTask", "unsupervisedReference", "unsupImputation", "unsupScaling", "unsupEncoding"]) {
+for (const id of ["unsupervisedTask", "unsupervisedReference", "unsupImputation", "unsupNumericFillValue", "unsupCategoricalImputation", "unsupCategoricalFillValue", "unsupScaling", "unsupEncoding", "unsupHashingFeatures", "unsupNumericTransform", "unsupPowerMethod", "unsupQuantileOutput", "unsupQuantileCount", "unsupRowNormalization", "unsupFeatureExtraction", "unsupPolynomialDegree", "unsupFeatureComponents", "unsupPolynomialInteractionOnly", "unsupMissingIndicators"]) {
   document.getElementById(id)?.addEventListener("change", () => updateParadigmCostEstimate("unsupervised"));
 }
 for (const id of ["semiTarget", "labeledRatio"]) {

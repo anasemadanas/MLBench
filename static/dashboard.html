@@ -40,6 +40,7 @@
 
     <section id="leaderboardSection" class="panel">
       <div class="section-title"><div><p class="eyebrow">Comparable metrics only</p><h2>Algorithm leaderboard</h2></div><button id="exportLeaderboard" type="button">Export leaderboard CSV</button></div>
+      <p class="muted">Classification and normalized quality rates are displayed as percentages; saved results and CSV values retain their raw ratios. MAPE is stored as a percentage after excluding zero targets. Target errors use target units. Fold mean and population SD are separate summaries and may differ from pooled out-of-fold metrics; repeated-run metrics are means across successful repeats.</p>
       <div class="table-scroll"><table id="leaderboard"><thead></thead><tbody></tbody></table></div>
       <p class="muted">Ranks use the existing metric direction rules and omit undefined values. Incompatible experiments receive no cross-experiment rank. No statistical significance is inferred.</p>
     </section>

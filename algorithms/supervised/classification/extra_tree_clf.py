@@ -12,4 +12,9 @@ ALGORITHM = {
 }
 
 def create_model(**parameters):
+    parameters = dict(parameters)
+    if parameters.get("max_features") == "all":
+        parameters["max_features"] = None
+    if parameters.get("class_weight") == "none":
+        parameters["class_weight"] = None
     return ExtraTreeClassifier(**parameters), True

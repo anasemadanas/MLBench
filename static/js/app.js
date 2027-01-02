@@ -12,6 +12,7 @@ import { algorithmsForParadigm as catalogAlgorithmsForParadigm, algorithmVariant
 import { estimateBenchmarkWorkload } from "./utils/workload-estimate.mjs";
 import { canonicalConfiguration, configurationDigest, lightweightPreset, maximumFeasibleInnerFolds, sampledClassCounts, targetRecommendation } from "./utils/workload-confirmation.mjs";
 import { renderDataExplorer, renderPreviewHistogram, exportDataExplorerJson, exportDataExplorerCsv } from "./utils/data-explorer.mjs";
+import { FEATURE_RANKING_EXPLANATIONS, FEATURE_RANKING_METHODS, exportFeatureRankingCsv, exportFeatureRankingJson, rankFeatures, scoreFeatureRanking } from "./utils/feature-ranking.mjs";
 import { mountDataTable } from "./data-table.mjs";
 import { downloadPng, downloadSvg } from "./tree-visualization-renderer.js";
 import { mountDatasetWorkspace } from "./dataset-workspace.js";
@@ -85,6 +86,10 @@ let taskSequence = 0;
 let datasetMutationSequence = 0;
 let activeRunController = null;
 let explorerSortDescending = false;
+let featureRankingResult = null;
+let featureRankingConfiguredTask = null;
+let featureRankingDatasetId = null;
+const featureRankingSelected = new Set();
 
 const $ = (id) => document.getElementById(id);
 
@@ -357,7 +362,13 @@ function showDatasetPreview(preview) {
   $("explorerColumn").innerHTML = columnOptions;
   $("explorerX").innerHTML = numeric;
   $("explorerY").innerHTML = numeric;
+  const classTargets = (preview.ranking_sample?.columns || []).filter((name) => preview.columns.find((column) => column.name === name)?.detected_type === "Categorical");
+  $("explorerClassTarget").innerHTML = classTargets.map((name) => "<option value=\"" + escapeHtml(name) + "\">" + escapeHtml(name) + "</option>").join("");
+  const assignedClassTarget = Object.entries(state.roles).find(([, role]) => role === "target_clf")?.[0];
+  if (assignedClassTarget && classTargets.includes(assignedClassTarget)) $("explorerClassTarget").value = assignedClassTarget;
   if (numeric) $("explorerY").selectedIndex = Math.min(1, preview.exploration_sample.columns.length - 1);
+  $("featureRanking").classList.remove("hidden");
+  configureFeatureRanking(preview);
   if (explorer.open) renderDataExplorerView();
   updateWorkloadEstimate();
 }
@@ -366,20 +377,102 @@ function renderDataExplorerView() {
   if (!state.preview) return;
   const mode = $("explorerMode").value;
   const scatter = mode === "scatter";
+  $("explorerClassTargetControl").classList.toggle("hidden", mode !== "class_conditioned");
   $("explorerXControl").classList.toggle("hidden", !scatter);
   $("explorerYControl").classList.toggle("hidden", !scatter);
-  $("explorerColumn").disabled = mode === "correlation";
+  $("explorerColumn").disabled = ["correlation", "spearman", "kendall", "association"].includes(mode);
   $("dataExplorerView").innerHTML = renderDataExplorer(state.preview, {
     column: $("explorerColumn").value,
     mode,
     xColumn: $("explorerX").value,
     yColumn: $("explorerY").value,
+    classTarget: $("explorerClassTarget").value,
     filter: $("explorerFilter").value,
     sortBy: $("explorerSortBy").value,
     sortDescending: explorerSortDescending,
     task: state.task,
     targetColumn: Object.entries(state.roles).find(([, role]) => role === (state.task === "classification" ? "target_clf" : "target_reg"))?.[0],
   });
+}
+
+function configureFeatureRanking(preview) {
+  const sample = preview?.ranking_sample;
+  const target = $("rankingTarget");
+  if (!sample?.columns?.length) { $("runFeatureRanking").disabled = true; $("rankingStatus").textContent = "This preview has no bounded mixed-type ranking sample. Reload the dataset."; return; }
+  $("runFeatureRanking").disabled = false;
+  const sameDataset = featureRankingDatasetId === (preview.dataset_id || preview.filename);
+  if (!sameDataset) featureRankingSelected.clear();
+  featureRankingDatasetId = preview.dataset_id || preview.filename;
+  const previousTarget = target.value;
+  const configuredTarget = Object.entries(state.roles).find(([, role]) => role === (state.task === "classification" ? "target_clf" : "target_reg"))?.[0];
+  target.innerHTML = "<option value=\"\">Choose target from sample</option>" + sample.columns.map((name) => "<option value=\"" + escapeHtml(name) + "\">" + escapeHtml(name) + "</option>").join("");
+  const chosenTarget = sample.columns.includes(configuredTarget) ? configuredTarget : sameDataset && sample.columns.includes(previousTarget) ? previousTarget : configuredTarget ? "" : sample.columns.at(-1);
+  target.value = chosenTarget;
+  const classTarget = Object.entries(state.roles).find(([, role]) => role === "target_clf")?.[0];
+  if (classTarget && [...$("explorerClassTarget").options].some((option) => option.value === classTarget)) $("explorerClassTarget").value = classTarget;
+  $("rankingTask").value = state.task;
+  updateRankingMethods();
+  if (configuredTarget && !sample.columns.includes(configuredTarget)) $("rankingStatus").textContent = "The active target is outside the bounded first 50 columns. Choose a target present in the sample; no substitute was selected.";
+}
+
+function updateRankingMethods() {
+  const task = $("rankingTask").value;
+  if (task !== featureRankingConfiguredTask) {
+    featureRankingConfiguredTask = task;
+    const role = task === "classification" ? "target_clf" : "target_reg";
+    const configuredTarget = Object.entries(state.roles).find(([, value]) => value === role)?.[0];
+    if (configuredTarget && [...$("rankingTarget").options].some((option) => option.value === configuredTarget)) $("rankingTarget").value = configuredTarget;
+  }
+  const methods = FEATURE_RANKING_METHODS[task] || [];
+  const selected = new Set([...$("rankingMethods").selectedOptions].map((option) => option.value));
+  const labels = { information_gain: "Information Gain", gain_ratio: "Gain Ratio", gini_gain: "Gini Reduction", anova_f: "ANOVA F", chi2: "Chi-square", mutual_information: "Mutual Information (discrete)", regression_f: "Regression F", pearson: "Pearson r", spearman: "Spearman rho", variance: "Variance", missing_rate: "Missing rate", cardinality: "Cardinality", entropy: "Entropy", redundancy: "Max |Pearson r|" };
+  $("rankingMethods").innerHTML = methods.map((method) => "<option value=\"" + method + "\">" + labels[method] + "</option>").join("");
+  for (const option of $("rankingMethods").options) option.selected = selected.has(option.value);
+  if (![...$("rankingMethods").selectedOptions].length) {
+    const preferred = task === "classification" ? ["information_gain", "anova_f", "chi2"] : task === "regression" ? ["regression_f", "pearson", "spearman"] : methods;
+    for (const option of $("rankingMethods").options) option.selected = preferred.includes(option.value);
+  }
+  $("rankingTargetControl").classList.toggle("hidden", task === "unsupervised");
+  const chosen = [...$("rankingMethods").selectedOptions].map((option) => option.value);
+  $("rankingBinsControl").classList.toggle("hidden", task !== "classification" || !chosen.some((method) => ["information_gain", "gain_ratio", "gini_gain", "mutual_information"].includes(method)));
+  $("rankingSortScore").innerHTML = chosen.map((method) => "<option value=\"" + method + "\">" + labels[method] + "</option>").join("");
+  $("rankingExplanation").textContent = chosen.map((method) => FEATURE_RANKING_EXPLANATIONS[method]).join(" ");
+  featureRankingResult = null;
+  renderFeatureRankingResults();
+  $("rankingStatus").textContent = "Choose the target and scores, then calculate. Sorting and filtering reuse the result.";
+}
+
+function renderFeatureRankingResults() {
+  const result = featureRankingResult;
+  const enabled = Boolean(result);
+  for (const id of ["rankingExportCsv", "rankingExportJson", "rankingCopyFeatures"]) $(id).disabled = !enabled;
+  if (!result) { $("rankingResults").innerHTML = ""; return; }
+  const method = $("rankingSortScore").value || result.methods[0];
+  const query = $("rankingFilter").value.trim().toLocaleLowerCase();
+  const limit = Math.max(1, Math.min(50, Number($("rankingTopCount").value) || 10));
+  const rows = rankFeatures(result, method).filter((item) => item.feature.toLocaleLowerCase().includes(query)).slice(0, limit);
+  const headers = ["Select", "Rank", "Feature", "Type", "Missing %", ...result.methods.map((score) => score.replaceAll("_", " "))];
+  const body = rows.map((item) => "<tr><td><input type=\"checkbox\" data-ranking-feature=\"" + escapeHtml(item.feature) + "\" aria-label=\"Select " + escapeHtml(item.feature) + "\" " + (featureRankingSelected.has(item.feature) ? "checked" : "") + "></td><td>" + item.rank + "</td><th dir=\"auto\">" + escapeHtml(item.feature) + "</th><td>" + escapeHtml(item.type) + "</td><td>" + (item.missingRatio == null ? "—" : (item.missingRatio * 100).toFixed(1) + "%") + "</td>" + result.methods.map((score) => {
+    const entry = item.scores[score] || {};
+    const value = entry.value === Infinity ? "∞" : entry.value == null || !Number.isFinite(entry.value) ? "—" : Number(entry.value).toPrecision(5);
+    return "<td title=\"" + escapeHtml(entry.status || "Unavailable") + "; n=" + escapeHtml(entry.n ?? "—") + "\">" + value + "<span class=\"block text-[10px] text-slate-500\">" + escapeHtml(entry.status || "Unavailable") + "</span></td>";
+  }).join("") + "</tr>").join("");
+  $("rankingStatus").textContent = (result.sampled ? "Random bounded sample: " : "All rows: ") + result.rowsUsed + " of " + result.totalRows + " rows, " + result.columnsUsed + " columns." + (result.columnsTruncated ? " Only the first 50 available columns are included." : "") + (result.targetClassesFull != null && result.targetClassesSampled < result.targetClassesFull ? " The sample contains " + result.targetClassesSampled + " of " + result.targetClassesFull + " target classes." : "") + " Scores can be optimistic when used for feature choice before evaluation.";
+  $("rankingResults").innerHTML = "<div class=\"table-wrap\"><table><thead><tr>" + headers.map((header) => "<th>" + escapeHtml(header) + "</th>").join("") + "</tr></thead><tbody>" + (body || "<tr><td colspan=\"" + headers.length + "\">No matching features.</td></tr>") + "</tbody></table></div>";
+}
+
+function calculateFeatureRanking() {
+  if (!state.preview) return;
+  try {
+    featureRankingResult = scoreFeatureRanking(state.preview, { task: $("rankingTask").value, target: $("rankingTarget").value,
+      methods: [...$("rankingMethods").selectedOptions].map((option) => option.value), discretizationBins: Number($("rankingBins").value || 0) });
+    featureRankingSelected.clear();
+    renderFeatureRankingResults();
+  } catch (error) {
+    featureRankingResult = null;
+    renderFeatureRankingResults();
+    $("rankingStatus").textContent = error.message || "Feature ranking failed.";
+  }
 }
 
 function downloadLocalText(text, filename, type) {
@@ -452,6 +545,8 @@ function autoDetectRoles() {
   if (!state.headers.length) return;
   const targetRole = state.task === "classification" ? "target_clf" : "target_reg";
   state.roles = {};
+  featureRankingResult = null;
+  featureRankingSelected.clear();
   state.headers.forEach((header, idx) => {
     if (idx === state.headers.length - 1) {
       state.roles[header] = targetRole;
@@ -460,6 +555,7 @@ function autoDetectRoles() {
     }
   });
   renderColumns();
+  if (state.preview) configureFeatureRanking(state.preview);
   persistDatasetSession();
   showMessage("Auto-detected column types and assigned the last column as target.", "info");
 }
@@ -531,10 +627,14 @@ function clearDatasetState(clearStorage = true) {
   state.preview = null;
   state.sample = [];
   state.roles = {};
+  featureRankingResult = null;
+  featureRankingSelected.clear();
   $("csvFile").value = "";
   $("datasetSummary").classList.add("hidden");
   $("dataExplorer").classList.add("hidden");
   $("dataExplorerView").innerHTML = "";
+  $("rankingResults").innerHTML = "";
+  $("runFeatureRanking").disabled = true;
   $("datasetMeta").textContent = "No dataset selected. Upload a CSV, JSON, TXT, or XLSX file.";
   if (clearStorage) {
     try { localStorage.removeItem("mlBenchmarkDatasetId"); localStorage.removeItem("mlBenchmarkDatasetState"); } catch { /* storage may be unavailable */ }
@@ -601,6 +701,7 @@ function renderColumns() {
       state.roles[column] = role;
       $("targetRoleMessage").classList.add("hidden");
       renderColumns();
+      if (state.preview) configureFeatureRanking(state.preview);
       supervisedDatasetWorkspace.refreshQuality();
       persistDatasetSession();
     });
@@ -817,6 +918,7 @@ function setTask(task) {
     }
   });
   renderColumns();
+  if (state.preview) configureFeatureRanking(state.preview);
   renderAlgorithms();
   persistDatasetSession();
 }
@@ -891,8 +993,17 @@ function buildConfig() {
     positive_class: $("positiveClass").value.trim() || null,
     preprocessing: {
       numeric_imputation: $("numericImputation").value,
+      numeric_fill_value: Number($("numericFillValue").value),
       categorical_imputation: $("categoricalImputation").value,
+      categorical_fill_value: $("categoricalFillValue").value,
+      missing_indicators: $("missingIndicators").checked,
       scaling: $("featureScaling").value,
+      row_normalization: $("rowNormalization").value,
+      numeric_transform: $("numericTransform").value,
+      power_method: $("powerMethod").value,
+      quantile_output: $("quantileOutput").value,
+      quantile_n_quantiles: Number($("quantileCount").value),
+      clip_quantile: Number($("clipQuantile").value),
       encoding: $("categoricalEncoding").value,
       imputation_neighbors: Number($("imputationNeighbors").value),
       imputation_max_iter: Number($("imputationMaxIter").value),
@@ -900,6 +1011,12 @@ function buildConfig() {
       discretization_bins: Number($("discretizationBins").value),
       target_encoder_cv: Number($("targetEncoderCv").value),
       max_categories: Number($("maxCategories").value),
+      hashing_features: Number($("hashingFeatures").value),
+      min_category_frequency: Number($("minCategoryFrequency").value),
+      feature_extraction: $("featureExtraction").value,
+      polynomial_degree: Number($("polynomialDegree").value),
+      polynomial_interaction_only: $("polynomialInteractionOnly").checked,
+      feature_components: Number($("featureComponents").value),
     },
     feature_selection: {
       method: $("featureSelection").value,
@@ -912,6 +1029,10 @@ function buildConfig() {
       } : {}),
       ...( $("featureSelection").value === "percentile" ? {
         percentile: Number($("featureSelectionPercentile").value),
+        score: $("featureSelectionScore").value,
+      } : {}),
+      ...(["fpr", "fdr", "fwe"].includes($("featureSelection").value) ? {
+        alpha: Number($("featureSelectionAlpha").value),
         score: $("featureSelectionScore").value,
       } : {}),
       ...(["select_from_model", "rfe"].includes($("featureSelection").value) ? {
@@ -1004,11 +1125,26 @@ function applySavedSupervisedConfig(config) {
     else $(id).value = config[key] ?? "";
   }
   const preprocessing = config.preprocessing || {};
-  for (const [key, id] of Object.entries({ numeric_imputation: "numericImputation", categorical_imputation: "categoricalImputation", scaling: "featureScaling", encoding: "categoricalEncoding", imputation_neighbors: "imputationNeighbors", imputation_max_iter: "imputationMaxIter", discretization: "discretization", discretization_bins: "discretizationBins", target_encoder_cv: "targetEncoderCv", max_categories: "maxCategories" })) {
-    if (preprocessing[key] !== undefined) $(id).value = preprocessing[key];
+  for (const [key, id] of Object.entries({
+    numeric_imputation: "numericImputation", numeric_fill_value: "numericFillValue",
+    categorical_imputation: "categoricalImputation", categorical_fill_value: "categoricalFillValue",
+    missing_indicators: "missingIndicators", scaling: "featureScaling",
+    row_normalization: "rowNormalization", numeric_transform: "numericTransform",
+    power_method: "powerMethod", quantile_output: "quantileOutput",
+    quantile_n_quantiles: "quantileCount", clip_quantile: "clipQuantile",
+    encoding: "categoricalEncoding", imputation_neighbors: "imputationNeighbors",
+    imputation_max_iter: "imputationMaxIter", discretization: "discretization",
+    discretization_bins: "discretizationBins", target_encoder_cv: "targetEncoderCv",
+    max_categories: "maxCategories", hashing_features: "hashingFeatures", min_category_frequency: "minCategoryFrequency",
+    feature_extraction: "featureExtraction", polynomial_degree: "polynomialDegree",
+    polynomial_interaction_only: "polynomialInteractionOnly", feature_components: "featureComponents",
+  })) {
+    if (preprocessing[key] === undefined) continue;
+    if ($(id).type === "checkbox") $(id).checked = Boolean(preprocessing[key]);
+    else $(id).value = preprocessing[key];
   }
   const selection = config.feature_selection || {};
-  const selectionValues = { method: "featureSelection", k: "featureSelectionK", score: "featureSelectionScore", threshold: "featureSelectionThreshold", percentile: "featureSelectionPercentile", max_features: "featureSelectionMax", step: "featureSelectionStep" };
+  const selectionValues = { method: "featureSelection", k: "featureSelectionK", score: "featureSelectionScore", threshold: "featureSelectionThreshold", percentile: "featureSelectionPercentile", alpha: "featureSelectionAlpha", max_features: "featureSelectionMax", step: "featureSelectionStep" };
   for (const [key, id] of Object.entries(selectionValues)) if (selection[key] !== undefined) $(id).value = selection[key];
   const optimization = config.optimization || null;
   $("optimizationMethod").value = optimization?.method || "none";
@@ -1176,7 +1312,11 @@ function updateEvaluationControls() {
   $("positiveClassControl").classList.toggle("hidden", state.task !== "classification");
   const selectionMethod = $("featureSelection").value;
   $("featureSelectionKControl").classList.toggle("hidden", selectionMethod !== "k_best");
-  $("featureSelectionScoreControl").classList.toggle("hidden", !["k_best", "percentile"].includes(selectionMethod));
+  $("featureSelectionScoreControl").classList.toggle("hidden", !["k_best", "percentile", "fpr", "fdr", "fwe"].includes(selectionMethod));
+  $("featureSelectionAlphaControl").classList.toggle("hidden", !["fpr", "fdr", "fwe"].includes(selectionMethod));
+  const chiSquareOption = $("featureSelectionScore").querySelector('option[value="chi2"]');
+  if (chiSquareOption) chiSquareOption.disabled = state.task !== "classification";
+  if (state.task !== "classification" && $("featureSelectionScore").value === "chi2") $("featureSelectionScore").value = "f";
   $("featureSelectionThresholdControl").classList.toggle("hidden", selectionMethod !== "variance");
   $("featureSelectionPercentileControl").classList.toggle("hidden", selectionMethod !== "percentile");
   $("featureSelectionMaxControl").classList.toggle("hidden", !["select_from_model", "rfe"].includes(selectionMethod));
@@ -1184,9 +1324,20 @@ function updateEvaluationControls() {
   const numericImputation = $("numericImputation").value;
   $("imputationNeighborsControl").classList.toggle("hidden", numericImputation !== "knn");
   $("imputationMaxIterControl").classList.toggle("hidden", numericImputation !== "iterative");
+  $("numericFillValueControl").classList.toggle("hidden", numericImputation !== "constant");
+  $("categoricalFillValueControl").classList.toggle("hidden", $("categoricalImputation").value !== "constant");
+  $("powerMethodControl").classList.toggle("hidden", $("numericTransform").value !== "power");
+  $("quantileOutputControl").classList.toggle("hidden", $("numericTransform").value !== "quantile");
+  $("quantileCountControl").classList.toggle("hidden", $("numericTransform").value !== "quantile");
+  const extraction = $("featureExtraction").value;
+  $("polynomialDegreeControl").classList.toggle("hidden", extraction !== "polynomial");
+  $("polynomialInteractionControl").classList.toggle("hidden", extraction !== "polynomial");
+  $("featureComponentsControl").classList.toggle("hidden", !["pca", "truncated_svd"].includes(extraction));
   $("targetEncoderCvControl").classList.toggle("hidden", $("categoricalEncoding").value !== "target");
   $("discretizationBinsControl").classList.toggle("hidden", $("discretization").value === "none");
   $("maxCategoriesControl").classList.toggle("hidden", $("categoricalEncoding").value !== "onehot");
+  $("minCategoryFrequencyControl").classList.toggle("hidden", $("categoricalEncoding").value !== "onehot");
+  $("hashingFeaturesControl").classList.toggle("hidden", $("categoricalEncoding").value !== "hashing");
   const rowLimitError = updateRowLimitControl();
   $("rowLimitMessage").textContent = rowLimitError;
   updateWorkloadEstimate();
@@ -1251,9 +1402,26 @@ function updateWorkloadEstimate() {
     },
     preprocessing: {
       numeric_imputation: $("numericImputation").value,
+      numeric_fill_value: Number($("numericFillValue").value || 0),
       imputation_max_iter: Number($("imputationMaxIter").value || 5),
+      categorical_imputation: $("categoricalImputation").value,
+      categorical_fill_value: $("categoricalFillValue").value,
+      missing_indicators: $("missingIndicators").checked,
+      scaling: $("featureScaling").value,
+      row_normalization: $("rowNormalization").value,
+      numeric_transform: $("numericTransform").value,
+      power_method: $("powerMethod").value,
+      quantile_output: $("quantileOutput").value,
+      quantile_n_quantiles: Number($("quantileCount").value || 100),
+      clip_quantile: Number($("clipQuantile").value || 0),
       encoding: $("categoricalEncoding").value,
       max_categories: Number($("maxCategories").value || 1000),
+      hashing_features: Number($("hashingFeatures").value || 256),
+      min_category_frequency: Number($("minCategoryFrequency").value || 1),
+      feature_extraction: $("featureExtraction").value,
+      polynomial_degree: Number($("polynomialDegree").value || 2),
+      polynomial_interaction_only: $("polynomialInteractionOnly").checked,
+      feature_components: Number($("featureComponents").value || 2),
       target_encoder_cv: Number($("targetEncoderCv").value || 5),
       discretization: $("discretization").value,
       discretization_bins: Number($("discretizationBins").value || 5),
@@ -1732,12 +1900,12 @@ $("evaluationMethod").addEventListener("change", updateEvaluationControls);
 $("optimizationMethod").addEventListener("change", updateEvaluationControls);
 $("permutationImportance").addEventListener("change", updateEvaluationControls);
 $("featureSelection").addEventListener("change", updateEvaluationControls);
-for (const id of ["numericImputation", "categoricalEncoding", "discretization"]) {
+for (const id of ["numericImputation", "categoricalImputation", "categoricalEncoding", "discretization", "numericTransform", "featureExtraction"]) {
   $(id).addEventListener("change", updateEvaluationControls);
 }
 $("maxRows").addEventListener("change", updateEvaluationControls);
 $("customMaxRows").addEventListener("input", updateEvaluationControls);
-for (const id of ["foldCount", "customFoldCount", "repeatCount", "leaveP", "leaveGroupsP", "trainingSize", "testSize", "timeGap", "timeTestSize", "optimizationCv", "optimizationNIter", "optimizationSpaces", "imputationNeighbors", "imputationMaxIter", "targetEncoderCv", "maxCategories", "discretizationBins", "featureSelectionK", "featureSelectionThreshold", "featureSelectionPercentile", "featureSelectionMax", "featureSelectionStep"]) {
+for (const id of ["foldCount", "customFoldCount", "repeatCount", "leaveP", "leaveGroupsP", "trainingSize", "testSize", "timeGap", "timeTestSize", "optimizationCv", "optimizationNIter", "optimizationSpaces", "imputationNeighbors", "imputationMaxIter", "targetEncoderCv", "maxCategories", "discretizationBins", "featureSelectionK", "featureSelectionThreshold", "featureSelectionPercentile", "featureSelectionAlpha", "featureSelectionMax", "featureSelectionStep", "numericFillValue", "categoricalFillValue", "quantileCount", "clipQuantile", "minCategoryFrequency", "polynomialDegree", "featureComponents"]) {
   $(id).addEventListener("input", updateEvaluationControls);
 }
 updateEvaluationControls();
@@ -1762,7 +1930,36 @@ $("restoreBenchmarkPreset").addEventListener("click", () => {
 $("dataExplorer").addEventListener("toggle", () => {
   if ($("dataExplorer").open) renderDataExplorerView();
 });
-for (const id of ["explorerColumn", "explorerMode", "explorerX", "explorerY"]) {
+$("rankingTask").addEventListener("change", updateRankingMethods);
+$("rankingMethods").addEventListener("change", updateRankingMethods);
+$("rankingTarget").addEventListener("change", () => { featureRankingResult = null; renderFeatureRankingResults(); $("rankingStatus").textContent = "Target changed; calculate scores again."; });
+$("rankingBins").addEventListener("change", () => { featureRankingResult = null; renderFeatureRankingResults(); $("rankingStatus").textContent = "Discretization changed; calculate scores again."; });
+$("runFeatureRanking").addEventListener("click", calculateFeatureRanking);
+$("rankingSortScore").addEventListener("change", renderFeatureRankingResults);
+$("rankingFilter").addEventListener("input", renderFeatureRankingResults);
+$("rankingTopCount").addEventListener("input", renderFeatureRankingResults);
+$("rankingResults").addEventListener("change", (event) => {
+  const feature = event.target?.dataset?.rankingFeature;
+  if (!feature) return;
+  if (event.target.checked) featureRankingSelected.add(feature); else featureRankingSelected.delete(feature);
+  renderFeatureRankingResults();
+});
+$("rankingExportCsv").addEventListener("click", () => {
+  if (featureRankingResult) downloadLocalText(exportFeatureRankingCsv(featureRankingResult), "feature_ranking.csv", "text/csv;charset=utf-8");
+});
+$("rankingExportJson").addEventListener("click", () => {
+  if (!featureRankingResult) return;
+  const explanations = Object.fromEntries(featureRankingResult.methods.map((method) => [method, FEATURE_RANKING_EXPLANATIONS[method]]));
+  const payload = JSON.parse(exportFeatureRankingJson(featureRankingResult));
+  downloadLocalText(JSON.stringify({ ...payload, explanations }, null, 2), "feature_ranking.json", "application/json;charset=utf-8");
+});
+$("rankingCopyFeatures").addEventListener("click", async () => {
+  if (!featureRankingSelected.size) { $("rankingStatus").textContent = "Select one or more feature rows first."; return; }
+  const names = [...featureRankingSelected].join("\n");
+  try { await navigator.clipboard.writeText(names); $("rankingStatus").textContent = "Feature names copied locally. Dataset and benchmark settings were not changed."; }
+  catch { $("rankingStatus").textContent = "Clipboard is unavailable. Selected feature names: " + names; }
+});
+for (const id of ["explorerColumn", "explorerMode", "explorerX", "explorerY", "explorerClassTarget"]) {
   $(id).addEventListener("change", renderDataExplorerView);
 }
 $("explorerFilter").addEventListener("input", renderDataExplorerView);
@@ -1854,21 +2051,37 @@ $("configFile").addEventListener("change", async (e) => {
     $("positiveClass").value = cfg.positive_class == null ? "" : String(cfg.positive_class);
     const preprocessing = cfg.preprocessing || {};
     $("numericImputation").value = ["median", "mean", "most_frequent", "constant", "knn", "iterative"].includes(preprocessing.numeric_imputation) ? preprocessing.numeric_imputation : "median";
+    $("numericFillValue").value = Number.isFinite(Number(preprocessing.numeric_fill_value)) ? String(Number(preprocessing.numeric_fill_value)) : "0";
     $("categoricalImputation").value = ["most_frequent", "constant"].includes(preprocessing.categorical_imputation) ? preprocessing.categorical_imputation : "most_frequent";
+    $("categoricalFillValue").value = typeof preprocessing.categorical_fill_value === "string" && preprocessing.categorical_fill_value.length <= 128 ? preprocessing.categorical_fill_value : "missing";
+    $("missingIndicators").checked = preprocessing.missing_indicators === true;
     $("featureScaling").value = ["auto", "standard", "none", "minmax", "robust", "maxabs"].includes(preprocessing.scaling) ? preprocessing.scaling : "auto";
-    $("categoricalEncoding").value = ["onehot", "ordinal", "target"].includes(preprocessing.encoding) ? preprocessing.encoding : "onehot";
+    $("rowNormalization").value = ["none", "l1", "l2", "max"].includes(preprocessing.row_normalization) ? preprocessing.row_normalization : "none";
+    $("numericTransform").value = ["none", "log1p", "signed_log1p", "power", "quantile"].includes(preprocessing.numeric_transform) ? preprocessing.numeric_transform : "none";
+    $("powerMethod").value = preprocessing.power_method === "box-cox" ? "box-cox" : "yeo-johnson";
+    $("quantileOutput").value = preprocessing.quantile_output === "normal" ? "normal" : "uniform";
+    $("quantileCount").value = Number.isInteger(Number(preprocessing.quantile_n_quantiles)) && Number(preprocessing.quantile_n_quantiles) >= 10 && Number(preprocessing.quantile_n_quantiles) <= 1000 ? String(Number(preprocessing.quantile_n_quantiles)) : "100";
+    $("clipQuantile").value = Number.isFinite(Number(preprocessing.clip_quantile)) && Number(preprocessing.clip_quantile) >= 0 && Number(preprocessing.clip_quantile) < 0.5 ? String(Number(preprocessing.clip_quantile)) : "0";
+    $("categoricalEncoding").value = ["onehot", "ordinal", "target", "frequency", "count", "hashing"].includes(preprocessing.encoding) ? preprocessing.encoding : "onehot";
+    $("featureExtraction").value = ["none", "polynomial", "pca", "truncated_svd"].includes(preprocessing.feature_extraction) ? preprocessing.feature_extraction : "none";
+    $("polynomialDegree").value = Number.isInteger(Number(preprocessing.polynomial_degree)) && Number(preprocessing.polynomial_degree) >= 2 && Number(preprocessing.polynomial_degree) <= 3 ? String(Number(preprocessing.polynomial_degree)) : "2";
+    $("polynomialInteractionOnly").checked = preprocessing.polynomial_interaction_only === true;
+    $("featureComponents").value = Number.isInteger(Number(preprocessing.feature_components)) && Number(preprocessing.feature_components) >= 1 && Number(preprocessing.feature_components) <= 500 ? String(Number(preprocessing.feature_components)) : "2";
     $("imputationNeighbors").value = Number.isInteger(Number(preprocessing.imputation_neighbors)) && Number(preprocessing.imputation_neighbors) >= 1 && Number(preprocessing.imputation_neighbors) <= 20 ? String(Number(preprocessing.imputation_neighbors)) : "5";
     $("imputationMaxIter").value = Number.isInteger(Number(preprocessing.imputation_max_iter)) && Number(preprocessing.imputation_max_iter) >= 1 && Number(preprocessing.imputation_max_iter) <= 5 ? String(Number(preprocessing.imputation_max_iter)) : "5";
     $("discretization").value = ["none", "uniform", "quantile", "kmeans"].includes(preprocessing.discretization) ? preprocessing.discretization : "none";
     $("discretizationBins").value = Number.isInteger(Number(preprocessing.discretization_bins)) && Number(preprocessing.discretization_bins) >= 2 && Number(preprocessing.discretization_bins) <= 64 ? String(Number(preprocessing.discretization_bins)) : "5";
     $("targetEncoderCv").value = Number.isInteger(Number(preprocessing.target_encoder_cv)) && Number(preprocessing.target_encoder_cv) >= 2 && Number(preprocessing.target_encoder_cv) <= 10 ? String(Number(preprocessing.target_encoder_cv)) : "5";
     $("maxCategories").value = Number.isInteger(Number(preprocessing.max_categories)) && Number(preprocessing.max_categories) >= 2 && Number(preprocessing.max_categories) <= 1000 ? String(Number(preprocessing.max_categories)) : "1000";
+    $("hashingFeatures").value = Number.isInteger(Number(preprocessing.hashing_features)) && Number(preprocessing.hashing_features) >= 8 && Number(preprocessing.hashing_features) <= 20000 ? String(Number(preprocessing.hashing_features)) : "256";
+    $("minCategoryFrequency").value = Number.isInteger(Number(preprocessing.min_category_frequency)) && Number(preprocessing.min_category_frequency) >= 1 && Number(preprocessing.min_category_frequency) <= 1000 ? String(Number(preprocessing.min_category_frequency)) : "1";
     const featureSelection = cfg.feature_selection || {};
-    $("featureSelection").value = ["none", "variance", "k_best", "percentile", "select_from_model", "rfe"].includes(featureSelection.method) ? featureSelection.method : "none";
+    $("featureSelection").value = ["none", "variance", "k_best", "percentile", "fpr", "fdr", "fwe", "select_from_model", "rfe"].includes(featureSelection.method) ? featureSelection.method : "none";
     $("featureSelectionK").value = Number.isInteger(Number(featureSelection.k)) && Number(featureSelection.k) > 0 ? String(Number(featureSelection.k)) : "10";
     $("featureSelectionThreshold").value = Number.isFinite(Number(featureSelection.threshold)) && Number(featureSelection.threshold) >= 0 ? String(Number(featureSelection.threshold)) : "0";
-    $("featureSelectionScore").value = featureSelection.score === "mutual_info" ? "mutual_info" : "f";
+    $("featureSelectionScore").value = ["mutual_info", "chi2"].includes(featureSelection.score) ? featureSelection.score : "f";
     $("featureSelectionPercentile").value = Number.isInteger(Number(featureSelection.percentile)) && Number(featureSelection.percentile) >= 1 && Number(featureSelection.percentile) <= 100 ? String(Number(featureSelection.percentile)) : "20";
+    $("featureSelectionAlpha").value = Number.isFinite(Number(featureSelection.alpha)) && Number(featureSelection.alpha) > 0 && Number(featureSelection.alpha) <= 1 ? String(Number(featureSelection.alpha)) : "0.05";
     $("featureSelectionMax").value = Number.isInteger(Number(featureSelection.max_features)) && Number(featureSelection.max_features) >= 1 && Number(featureSelection.max_features) <= 200 ? String(Number(featureSelection.max_features)) : "10";
     $("featureSelectionStep").value = Number.isFinite(Number(featureSelection.step)) && Number(featureSelection.step) >= 0.05 && Number(featureSelection.step) <= 0.5 ? String(Number(featureSelection.step)) : "0.2";
     const optimization = cfg.optimization;
@@ -1998,6 +2211,12 @@ Promise.allSettled([refreshAlgorithms(), restoreDatasetSession()]).then(async (r
   const tool = requestedQuery.get("tool");
   if (tool === "cleaning") await supervisedDatasetWorkspace.openEditor();
   if (tool === "code") $("pythonCodeDialog").showModal();
+  if (tool === "ranking") {
+    $("dataExplorer").classList.remove("hidden");
+    $("dataExplorer").open = true;
+    $("featureRanking").open = true;
+    $("featureRanking").scrollIntoView({ block: "start" });
+  }
   if (location.hash === "#dataExplorer") { $("dataExplorer").open = true; $("dataExplorer").scrollIntoView({ block: "start" }); }
 });
 try {

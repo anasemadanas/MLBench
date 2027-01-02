@@ -1,7 +1,7 @@
 import { createExperimentId, createExperimentRecord, compareExperiments, EXPERIMENT_LIMITS, migrateExperimentRecord, summarizeExperiment } from "./utils/experiment-schema.mjs";
 import { createExperimentStorage } from "./utils/experiment-storage.mjs";
 import { registerPythonCodeGeneratorContext } from "./python-code-generator.js";
-import { escapeHtml, formatMetricValue, metricLabel } from "./utils/formatters.js";
+import { escapeHtml, formatMetricValue, metricDefinition, metricDefinitionsForModels, metricExportLabel, metricLabel } from "./utils/formatters.js";
 import { openDashboardInNewTab } from "./utils/dashboard-data.mjs";
 
 const contexts = new Map();
@@ -123,7 +123,7 @@ export function mountExperimentHistory(panels, catalogProvider = () => []) {
       if (!record) throw new Error("This experiment is no longer available in local storage.");
       loadedDetails.set(id, record);
       currentRecord = record;
-      const metricRows = record.result.models.map((model) => `<tr class="border-t border-slate-800"><td class="p-2">${escapeHtml(model.algorithm_name)}</td><td class="p-2">${escapeHtml(model.status)}</td><td class="p-2 font-mono text-xs">${escapeHtml(Object.entries(model.metrics || {}).map(([name, value]) => `${metricLabel(name)}: ${formatMetricValue(name, value)}`).join(" · "))}</td><td class="p-2">${escapeHtml(model.training_time ?? "—")}</td><td class="p-2">${escapeHtml(model.prediction_time ?? "—")}</td></tr>`).join("");
+      const metricRows = record.result.models.map((model) => `<tr class="border-t border-slate-800"><td class="p-2">${escapeHtml(model.algorithm_name)}</td><td class="p-2">${escapeHtml(model.status)}</td><td class="p-2 font-mono text-xs">${escapeHtml(Object.entries(model.metrics || {}).map(([name, value]) => `${metricLabel(name, value)}: ${formatMetricValue(name, value)}`).join(" · "))}</td><td class="p-2">${escapeHtml(model.training_time ?? "—")}</td><td class="p-2">${escapeHtml(model.prediction_time ?? "—")}</td></tr>`).join("");
       const modelDetails = record.result.models.filter((model) => model.error || model.confusion_matrix || model.feature_importance?.length || model.visualization_summary).map((model) => `<details class="rounded border border-slate-800 p-3"><summary class="cursor-pointer text-xs text-slate-300">${escapeHtml(model.algorithm_name)} · retained diagnostics</summary><pre class="mt-2 max-h-64 overflow-auto whitespace-pre-wrap text-xs text-slate-400">${escapeHtml(JSON.stringify({ error: model.error, confusion_matrix: model.confusion_matrix, feature_importance: model.feature_importance, visualization_summary: model.visualization_summary }, null, 2))}</pre></details>`).join("");
       const issues = modelRestoreIssues(record, catalogProvider());
       detailPane.innerHTML = `<div class="flex flex-wrap items-start justify-between gap-3"><div><h2 class="text-lg font-bold">${escapeHtml(record.name)}</h2><p class="text-xs text-slate-500">${escapeHtml(record.learning_paradigm)} · ${escapeHtml(record.dataset?.name || "No dataset")} · schema ${record.schema_version} · <a class="text-sky-400 hover:underline" href="/knowledge-center.html#topic/metrics">Metric guide</a></p></div><button type="button" data-history-close-detail class="rounded border border-slate-700 px-3 py-1 text-xs">Close</button></div>
@@ -216,7 +216,8 @@ export function mountExperimentHistory(panels, catalogProvider = () => []) {
 
   function exportJson(records, filename) {
     const spacing = records.length === 1 ? 2 : 0;
-    localDownload(`${JSON.stringify({ schema_version: 1, experiments: records }, null, spacing)}\n`, filename, "application/json;charset=utf-8");
+    const metric_definitions_by_model = records.flatMap((record) => metricDefinitionsForModels(record.result.models).map((item) => ({ experiment_id: record.id, ...item })));
+    localDownload(`${JSON.stringify({ schema_version: 1, metric_definitions_by_model, experiments: records }, null, spacing)}\n`, filename, "application/json;charset=utf-8");
   }
 
   async function showComparison() {
@@ -270,12 +271,16 @@ export function mountExperimentHistory(panels, catalogProvider = () => []) {
     if (button.hasAttribute("data-history-export")) { const record = loadedDetails.get(id) || await storage.get(id); if (record) exportJson([record], `${safeFileName(record.name)}.json`); return; }
     if (button.hasAttribute("data-history-close-detail")) { detailPane.classList.add("hidden"); return; }
     if (button.hasAttribute("data-history-close-compare")) { comparePane.classList.add("hidden"); return; }
-    if (button.hasAttribute("data-history-compare-json")) { localDownload(`${JSON.stringify(JSON.parse(comparePane.dataset.comparison), null, 2)}\n`, "experiment_comparison.json", "application/json;charset=utf-8"); return; }
+    if (button.hasAttribute("data-history-compare-json")) {
+      const comparison = JSON.parse(comparePane.dataset.comparison);
+      const metric_definitions_by_model = metricDefinitionsForModels(comparison.algorithmRows);
+      localDownload(`${JSON.stringify({ ...comparison, metric_definitions_by_model }, null, 2)}\n`, "experiment_comparison.json", "application/json;charset=utf-8"); return;
+    }
     if (button.hasAttribute("data-history-compare-csv")) {
       const comparison = JSON.parse(comparePane.dataset.comparison);
       const names = [...new Set(comparison.algorithmRows.flatMap((row) => Object.keys(row.metrics || {})))];
       const csvCell = (value) => `"${String(value ?? "").replaceAll('"', '""')}"`;
-      const lines = [["experiment", "algorithm", "status", ...names.map(metricLabel), "training_time", "prediction_time"], ...comparison.algorithmRows.map((row) => [row.experiment_name, row.algorithm_name, row.status, ...names.map((name) => row.metrics?.[name] ?? ""), row.training_time ?? "", row.prediction_time ?? ""])].map((line) => line.map(csvCell).join(",")).join("\r\n");
+      const lines = [["experiment", "algorithm", "status", ...names.map(metricExportLabel), "metric_definitions_json", "training_time (seconds)", "prediction_time (seconds)"], ...comparison.algorithmRows.map((row) => [row.experiment_name, row.algorithm_name, row.status, ...names.map((name) => row.metrics?.[name] ?? ""), JSON.stringify(Object.fromEntries(Object.entries(row.metrics || {}).map(([name, value]) => [name, metricDefinition(name, value)]))), row.training_time ?? "", row.prediction_time ?? ""])].map((line) => line.map(csvCell).join(",")).join("\r\n");
       localDownload(`${lines}\r\n`, "experiment_comparison.csv", "text/csv;charset=utf-8"); return;
     }
     if (button.hasAttribute("data-history-prev")) { pageNumber = Math.max(0, pageNumber - 1); renderList(); return; }

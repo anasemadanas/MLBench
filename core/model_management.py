@@ -361,13 +361,22 @@ def train_final_model(frame, config, algorithm_id, owner, *, name, description="
         "numeric_imputation": "median", "categorical_imputation": "most_frequent",
         "scaling": "auto", "encoding": "onehot", "imputation_neighbors": 5,
         "imputation_max_iter": 5, "discretization": "none", "discretization_bins": 5,
-        "target_encoder_cv": 5, "max_categories": 1000,
+        "target_encoder_cv": 5, "max_categories": 1000, "hashing_features": 256,
+        "numeric_fill_value": 0, "categorical_fill_value": "missing", "missing_indicators": False,
+        "row_normalization": "none", "numeric_transform": "none", "power_method": "yeo-johnson",
+        "quantile_output": "uniform", "quantile_n_quantiles": 100, "clip_quantile": 0,
+        "min_category_frequency": 1, "feature_extraction": "none", "polynomial_degree": 2,
+        "polynomial_interaction_only": False, "feature_components": 2,
         **preprocessing_input,
     }
     if precomputed_kernel:
         validate_precomputed_preprocessing(preprocessing, feature_selection)
+        selector_input_feature_count = len(features)
         estimated_feature_count = len(features)
     else:
+        selector_input_feature_count = _estimated_transformed_feature_count(
+            data, numeric, categorical, preprocessing, {"method": "none"},
+        )
         estimated_feature_count = _estimated_transformed_feature_count(data, numeric, categorical, preprocessing, feature_selection)
     mode = info.get("preprocessing_mode", "standard")
     algorithm_module = None
@@ -429,7 +438,8 @@ def train_final_model(frame, config, algorithm_id, owner, *, name, description="
             raise ValueError("Final tuning needs a parameter space for the selected algorithm; no fold parameter is silently reused.")
         one_model_optimization = {**optimization_input, "parameter_spaces": {algorithm_id: spaces[algorithm_id]}}
         fit_costs = model_fit_costs([algorithm_id], {algorithm_id: info}, {algorithm_id: parameters}, one_model_optimization, feature_selection,
-                                    class_count=int(y.nunique()) if task == "classification" else 1)
+                                    class_count=int(y.nunique()) if task == "classification" else 1,
+                                    feature_count=selector_input_feature_count)
         optimization = validate_optimization(one_model_optimization, [algorithm_id], 1, len(data), fit_costs, task)
         validate_scoring_target(optimization, y.to_numpy(), task)
         grid = _normalize_estimator_search_grid(
@@ -489,7 +499,8 @@ def train_final_model(frame, config, algorithm_id, owner, *, name, description="
         }
     else:
         fit_costs = model_fit_costs([algorithm_id], {algorithm_id: info}, {algorithm_id: parameters}, None, feature_selection,
-                                    class_count=int(y.nunique()) if task == "classification" else 1)
+                                    class_count=int(y.nunique()) if task == "classification" else 1,
+                                    feature_count=selector_input_feature_count)
         workload = estimated_total_model_fits([algorithm_id], 1, None, fit_costs)
         validate_specialized_estimator_work(
             [algorithm_id], {algorithm_id: parameters}, len(data), estimated_feature_count,

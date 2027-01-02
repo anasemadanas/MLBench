@@ -69,6 +69,21 @@ function featureCount(config, dataset, paradigm) {
       return sum + Math.max(1, Math.min(count ?? 1, cap));
     }, 0);
   }
+  if (preprocessing.missing_indicators === true) transformed += selected.length;
+  if (preprocessing.feature_extraction === "polynomial") {
+    const degree = Math.max(2, Math.min(3, Number(preprocessing.polynomial_degree) || 2));
+    const choose = (n, k) => {
+      if (k > n) return 0;
+      let value = 1;
+      for (let index = 1; index <= k; index += 1) value = value * (n - k + index) / index;
+      return Math.round(value);
+    };
+    transformed = preprocessing.polynomial_interaction_only === true
+      ? Array.from({ length: Math.min(degree, transformed) }, (_, index) => choose(transformed, index + 1)).reduce((sum, value) => sum + value, 0)
+      : choose(transformed + degree, degree) - 1;
+  } else if (["pca", "truncated_svd"].includes(preprocessing.feature_extraction)) {
+    transformed = Number(preprocessing.feature_components) || 2;
+  }
   const selection = config.feature_selection || {};
   if (selection.method === "k_best" && Number.isFinite(Number(selection.k))) transformed = Math.min(transformed, Number(selection.k));
   if (selection.method === "percentile" && Number.isFinite(Number(selection.percentile))) transformed = Math.max(1, Math.ceil(transformed * Number(selection.percentile) / 100));
@@ -208,7 +223,10 @@ export function validateDatasetConfiguration(config, dataset, algorithms, paradi
     const schemas = algorithm.parameter_schema || {};
     const preprocessing = config.preprocessing || {};
     if (algorithm.preprocessing_mode === "nonnegative" && preprocessing.encoding === "target" && features.categorical > 0) {
-      result.errors.push(message("Error", name, "preprocessing.encoding", "target encoding can produce negative values, but this estimator requires nonnegative features.", "Choose one-hot or ordinal encoding; the estimator's nonnegative scaling remains active."));
+      result.errors.push(message("Error", name, "preprocessing.encoding", "target encoding can produce negative values, but this estimator requires nonnegative features.", "Choose one-hot, frequency, count, or nonnegative hash buckets; the estimator's nonnegative scaling remains active."));
+    }
+    if (algorithm.preprocessing_mode === "nonnegative" && preprocessing.encoding === "ordinal" && features.categorical > 0) {
+      result.errors.push(message("Error", name, "preprocessing.encoding", "ordinal encoding maps unseen categories to -1, but this estimator requires nonnegative features.", "Choose one-hot, frequency, count, or nonnegative hash buckets."));
     }
     if (algorithm.preprocessing_mode === "nonnegative" && ![undefined, "auto", "minmax"].includes(preprocessing.scaling)) {
       result.errors.push(message("Error", name, "preprocessing.scaling", `is incompatible with the estimator's nonnegative input requirement (${preprocessing.scaling}).`, "Choose Per estimator or Min-max scaling."));
@@ -314,7 +332,7 @@ export function validateDatasetConfiguration(config, dataset, algorithms, paradi
     const highCardinality = (dataset.columns || []).filter((column) =>
       (column.detected_type !== "Numeric" || config.roles?.[column.name] === "cat") &&
       Number(column.non_missing_unique_count) > Number(config.preprocessing?.max_categories || 1000));
-    if (highCardinality.length) result.warnings.push(message("Warning", null, "one-hot encoding", `${highCardinality.length} categorical feature(s) exceed the configured category cap.`, "Review the category cap or use ordinal/target encoding; the server applies its bounded encoder."));
+    if (highCardinality.length) result.warnings.push(message("Warning", null, "one-hot encoding", `${highCardinality.length} categorical feature(s) exceed the configured category cap.`, "Review the category cap or use frequency/count encoding or fixed hash buckets; the server applies bounded encoding."));
   }
 
   if (paradigm === "supervised" && config.metric_average === "binary" && target?.class_distribution?.available && !target.class_distribution.truncated && target.class_distribution.top_values.length !== 2) {
@@ -324,7 +342,7 @@ export function validateDatasetConfiguration(config, dataset, algorithms, paradi
     result.errors.push(message("Error", null, "target encoder CV", `requests ${config.preprocessing.target_encoder_cv} folds for an estimated ${trainRows} training rows.`, "Lower target encoder CV or use a larger training partition."));
   }
   if (config.preprocessing?.encoding === "target" && ["group_kfold", "stratified_group_kfold", "group_shuffle_split", "leave_one_group_out", "leave_p_groups_out", "time_series_split"].includes(method)) {
-    result.errors.push(message("Error", null, "preprocessing.encoding", "target encoding's internal cross-fitting is incompatible with group-isolated or chronological evaluation.", "Choose one-hot or ordinal encoding, or choose a compatible evaluation method."));
+    result.errors.push(message("Error", null, "preprocessing.encoding", "target encoding's internal cross-fitting is incompatible with group-isolated or chronological evaluation.", "Choose one-hot, ordinal, frequency, count, or hash encoding, or choose a compatible evaluation method."));
   }
 
   if (config.optimization && trainRows !== null && Number(config.optimization.cv) > trainRows) {

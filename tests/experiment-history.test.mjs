@@ -179,6 +179,20 @@ test("comparison reports incompatibilities and does not rank incomparable record
   assert.equal(comparable.algorithmRows[0].fold_statistics.accuracy.mean, 0.9);
 });
 
+test("comparison rejects incompatible positive-class and AUC aggregation contracts", () => {
+  const baseline = fixture({ config: { ...fixture().configuration, auc_aggregation: "pooled_oof", positive_class: "yes" } });
+  const differentAuc = { ...baseline, id: "experiment_0002", configuration: { ...baseline.configuration, auc_aggregation: "mean_valid_folds" } };
+  const aucComparison = compareExperiments([baseline, differentAuc]);
+  assert.equal(aucComparison.comparable, false);
+  assert.ok(aucComparison.differences.includes("AUC aggregation"));
+  assert.deepEqual(aucComparison.best, []);
+
+  const differentPositive = { ...baseline, id: "experiment_0003", configuration: { ...baseline.configuration, positive_class: "no" } };
+  const positiveComparison = compareExperiments([baseline, differentPositive]);
+  assert.equal(positiveComparison.comparable, false);
+  assert.ok(positiveComparison.differences.includes("positive class"));
+});
+
 test("dashboard metric directions include supported MLBench score names", () => {
   assert.equal(metricDirection("f1_score"), "higher");
   assert.equal(metricDirection("calinski_harabasz_index"), "higher");

@@ -57,17 +57,29 @@ def run_semi_supervised(frame, config, artifact_owner=None):
     labeled_ratio = float(config.get("labeled_ratio", 0.3))
     if not np.isfinite(labeled_ratio) or not 0.05 <= labeled_ratio <= 0.95:
         raise ValueError("Labeled ratio must be between 5% and 95%.")
+    expected_labeled_rows = int(np.floor(len(train_labeled_idx) * labeled_ratio))
+    training_class_count = int(y_train_known.nunique())
+    if expected_labeled_rows < training_class_count:
+        raise ValueError("The labeled ratio must leave at least one labeled training sample per class.")
     labeled_idx, hidden_idx = train_test_split(
         train_labeled_idx, train_size=labeled_ratio,
         random_state=seed,
         stratify=y_train_known if y_train_known.value_counts().min() >= 2 else None
     )
+    revealed_labels = y.iloc[labeled_idx]
+    if revealed_labels.nunique() < 2:
+        raise ValueError("The labeled ratio must leave at least two classes labeled for training.")
+    revealed_classes = set(pd.unique(revealed_labels))
+    uncovered_evaluation_classes = [label for label in pd.unique(y_test) if label not in revealed_classes]
+    if uncovered_evaluation_classes:
+        raise ValueError("The labeled training subset must include every class present in the independent evaluation split.")
+
     train_positions = np.concatenate([train_labeled_idx, natural_unlabeled_positions])
     X_train = X.iloc[train_positions]
     y_train = y.iloc[train_positions]
     hidden_mask = np.isin(train_positions, hidden_idx) | pd.isna(y_train.to_numpy())
     label_encoder = LabelEncoder()
-    label_encoder.fit(labeled_y)
+    label_encoder.fit(revealed_labels)
     y_semi = np.full(len(y_train), -1, dtype=int)
     known_mask = ~pd.isna(y_train.to_numpy()) & ~hidden_mask
     y_semi[known_mask] = label_encoder.transform(y_train.to_numpy()[known_mask])
@@ -143,7 +155,7 @@ def run_semi_supervised(frame, config, artifact_owner=None):
                 "predicted_label_coverage": float(np.mean(covered)),
                 "evaluated_samples": int(np.sum(covered)),
             }
-            labels = sorted(pd.unique(actual_evaluated).tolist(), key=str)
+            labels = sorted(pd.unique(np.concatenate((actual_evaluated, predictions_evaluated))).tolist(), key=str)
             transduction = getattr(estimator, "transduction_", None)
             transduction = np.asarray(transduction) if transduction is not None else None
             aligned_count = len(train_positions)

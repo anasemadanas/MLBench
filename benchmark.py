@@ -402,9 +402,22 @@ def _estimated_transformed_feature_count(frame, numeric, categorical, preprocess
                 int(options.get("categorical_imputation", "most_frequent") == "constant" and frame[column].isna().any()))
             for column in categorical
         )
+    elif options.get("encoding", "onehot") == "hashing":
+        category_features = int(options.get("hashing_features", 256)) if categorical else 0
     else:
         category_features = len(categorical)
     count = len(numeric) + category_features
+    if options.get("missing_indicators") is True:
+        count += len(numeric) + len(categorical)
+    extraction = options.get("feature_extraction", "none")
+    if extraction == "polynomial":
+        degree = int(options.get("polynomial_degree", 2))
+        if options.get("polynomial_interaction_only") is True:
+            count = sum(math.comb(count, order) for order in range(1, min(degree, count) + 1))
+        else:
+            count = math.comb(count + degree, degree) - 1
+    elif extraction in {"pca", "truncated_svd"}:
+        count = int(options.get("feature_components", 2))
     method = (selection or {}).get("method", "none")
     if method == "k_best":
         count = min(count, int(selection.get("k", count)))
@@ -474,11 +487,18 @@ def _run_repeated_benchmark(config, X, y, target, task, features,
     metadata_by_id = {item["id"]: item for item in discover()["algorithms"]}
     repeated_plan = _configuration_plan(config, config.get("algorithms", []), metadata_by_id)
     repeated_ids, repeated_metadata, repeated_overrides = _workload_configuration(config, repeated_plan, metadata_by_id)
+    repeated_selector_input_features = _estimated_transformed_feature_count(
+        X,
+        [column for column in X.columns if config.get("roles", {}).get(column) == "num"],
+        [column for column in X.columns if config.get("roles", {}).get(column) == "cat"],
+        config.get("preprocessing"), {"method": "none"},
+    )
     fit_costs = model_fit_costs(
         repeated_ids, repeated_metadata,
         repeated_overrides, config.get("optimization"),
         config.get("feature_selection"),
         class_count=int(y.nunique()) if task == "classification" else 1,
+        feature_count=repeated_selector_input_features,
     )
     repeated_optimization = validate_optimization(
         config.get("optimization"), repeated_ids,
@@ -517,6 +537,13 @@ def _run_repeated_benchmark(config, X, y, target, task, features,
         [item["search_key"] for item in repeated_plan], total_outer_splits, len(X),
         repeated_optimization, config.get("preprocessing"),
         len([name for name in X.columns if config.get("roles", {}).get(name) == "num"]),
+        len([name for name in X.columns if config.get("roles", {}).get(name) == "cat"]),
+        [
+            X[name].nunique(dropna=True) + int(
+                X[name].isna().any() and (config.get("preprocessing") or {}).get("categorical_imputation") == "constant"
+            )
+            for name in X.columns if config.get("roles", {}).get(name) == "cat"
+        ],
         len([name for name in X.columns if config.get("roles", {}).get(name) == "cat"]),
     )
 
@@ -1481,6 +1508,9 @@ def run_benchmark(frame, config, external_test_frame=None, _workload_prevalidate
             raise ValueError(
                 f"preprocessing.target_encoder_cv cannot exceed the {target_encoder_constraint}."
             )
+    selector_input_feature_count = len(kernel_sample_ids) if precomputed_requested else _estimated_transformed_feature_count(
+        X, numeric, categorical, preprocessing_options, {"method": "none"},
+    )
     fit_metadata = dict(discovered_algorithms)
     fit_overrides = dict(config.get("algorithm_params") or {})
     for instance in execution_plan:
@@ -1491,6 +1521,7 @@ def run_benchmark(frame, config, external_test_frame=None, _workload_prevalidate
         workload_ids, fit_metadata, fit_overrides,
         config.get("optimization"), feature_selection_config,
         class_count=int(y.nunique()) if task == "classification" else 1,
+        feature_count=selector_input_feature_count,
     )
     optimization = validate_optimization(
         config.get("optimization"), workload_ids, len(splits), minimum_training_samples,
@@ -1500,7 +1531,7 @@ def run_benchmark(frame, config, external_test_frame=None, _workload_prevalidate
     estimated_fit_units = estimated_total_model_fits(
         workload_ids, len(splits), optimization, fit_costs
     )
-    estimated_feature_count = len(kernel_sample_ids) if precomputed_requested else _estimated_transformed_feature_count(
+    estimated_feature_count = _estimated_transformed_feature_count(
         X, numeric, categorical, preprocessing_options, feature_selection_config,
     )
     validate_specialized_estimator_work(
@@ -1515,6 +1546,12 @@ def run_benchmark(frame, config, external_test_frame=None, _workload_prevalidate
     estimated_preprocessing_work_units = estimated_preprocessing_work(
         [item["search_key"] for item in execution_plan], len(splits), len(X), optimization, preprocessing_options,
         len(numeric), len(categorical),
+        [
+            X[column].nunique(dropna=True) + int(
+                X[column].isna().any() and preprocessing_options.get("categorical_imputation") == "constant"
+            )
+            for column in categorical
+        ],
     )
     estimated_explainability_prediction_evaluations = estimated_permutation_work(
         [item["search_key"] for item in execution_plan], [len(test_idx) for _, test_idx in splits], estimated_feature_count,

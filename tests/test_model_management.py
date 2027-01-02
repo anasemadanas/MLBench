@@ -88,7 +88,7 @@ class ModelManagementApiTests(unittest.TestCase):
         manager_page.close()
         response = self.client.get("/api/models")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.json["capabilities"]), 134)
+        self.assertEqual(len(response.json["capabilities"]), 139)
         optional_available = sum(item["availability"] == "available" and item["id"] in {
             "xgboost_clf", "xgboost_reg", "lightgbm_clf", "lightgbm_reg",
             "catboost_clf", "catboost_reg", "ebm_clf", "ebm_reg",
@@ -441,7 +441,7 @@ class ModelManagementUnitTests(unittest.TestCase):
 
     def test_capability_helper_matches_discovery(self):
         records = capabilities()
-        self.assertEqual(len(records), 134)
+        self.assertEqual(len(records), 139)
         optional_available = sum(item["availability"] == "available" for item in records if item["algorithm_id"] in {
             "xgboost_clf", "xgboost_reg", "lightgbm_clf", "lightgbm_reg",
             "catboost_clf", "catboost_reg", "ebm_clf", "ebm_reg",

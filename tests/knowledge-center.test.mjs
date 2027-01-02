@@ -17,10 +17,10 @@ import { supervisedEducationalArticles } from "../static/js/supervised-encyclope
 import { unsupervisedEducationalArticles } from "../static/js/unsupervised-encyclopedia.mjs";
 import { paradigmEducationalArticles, paradigmScientificOptionDefinitions, paradigmCoverageCounts } from "../static/js/paradigm-encyclopedia.mjs";
 import { advancedEducationalArticles, advancedScientificOptions } from "../static/js/advanced-encyclopedia.mjs";
-import { filterLibraryEntries, libraryEntries } from "../static/js/knowledge-libraries.mjs";
+import { filterLibraryEntries, libraryEntries, synchronizeLibraryImplementations } from "../static/js/knowledge-libraries.mjs";
 import { renderDemo } from "../static/js/knowledge-demos.mjs";
 
-const expectedIds = `q_learning sarsa linear_contrastive linear_autoencoder label_propagation label_spreading self_training adaboost_clf bagging_clf bernoulli_nb categorical_id3 categorical_naive_bayes categorical_nb complement_nb decision_tree_clf dummy_clf extra_tree_clf extra_trees_clf gaussian_process_clf gradient_boosting_clf hist_gradient_boosting_clf knn lda linear_svc logistic_regression mlp_clf multinomial_nb naive_bayes nearest_centroid nu_svc perceptron qda radius_neighbors_clf random_forest_clf sgd_clf stacking_clf svm voting_clf adaboost_reg bagging_reg bayesian_ridge decision_tree_reg dummy_reg elastic_net extra_tree_reg extra_trees_reg gamma_reg gaussian_process_reg gradient_boosting_reg hist_gradient_boosting_reg huber_reg knn_reg lasso linear_regression linear_svr mlp_reg nu_svr poisson_reg polynomial_reg quantile_reg radius_neighbors_reg random_forest_reg ransac_reg ridge_regression sgd_reg stacking_reg svr theil_sen_reg tweedie_reg voting_reg isolation_forest local_outlier_factor one_class_svm agglomerative bayesian_gaussian_mixture birch bisecting_kmeans dbscan gaussian_mixture hdbscan kmeans mean_shift minibatch_kmeans optics spectral_clustering fast_ica incremental_pca kernel_pca nmf pca truncated_svd tsne affinity_propagation ard_regression dictionary_learning elliptic_envelope factor_analysis gaussian_random_projection isomap isotonic_reg locally_linear_embedding minibatch_dictionary_learning orthogonal_matching_pursuit orthogonal_matching_pursuit_cv pls_regression ridge_classifier ridge_classifier_cv sgd_one_class_svm sparse_random_projection fuzzy_cmeans hdbscan_external pyclustering_cure pyclustering_rock pyclustering_bang`.split(" ");
+const expectedIds = `q_learning sarsa expected_sarsa double_q_learning monte_carlo_control n_step_sarsa dyna_q linear_contrastive linear_autoencoder label_propagation label_spreading self_training adaboost_clf bagging_clf bernoulli_nb categorical_id3 categorical_naive_bayes categorical_nb complement_nb decision_tree_clf dummy_clf extra_tree_clf extra_trees_clf gaussian_process_clf gradient_boosting_clf hist_gradient_boosting_clf knn lda linear_svc logistic_regression mlp_clf multinomial_nb naive_bayes nearest_centroid nu_svc perceptron qda radius_neighbors_clf random_forest_clf sgd_clf stacking_clf svm voting_clf adaboost_reg bagging_reg bayesian_ridge decision_tree_reg dummy_reg elastic_net extra_tree_reg extra_trees_reg gamma_reg gaussian_process_reg gradient_boosting_reg hist_gradient_boosting_reg huber_reg knn_reg lasso linear_regression linear_svr mlp_reg nu_svr poisson_reg polynomial_reg quantile_reg radius_neighbors_reg random_forest_reg ransac_reg ridge_regression sgd_reg stacking_reg svr theil_sen_reg tweedie_reg voting_reg isolation_forest local_outlier_factor one_class_svm agglomerative bayesian_gaussian_mixture birch bisecting_kmeans dbscan gaussian_mixture hdbscan kmeans mean_shift minibatch_kmeans optics spectral_clustering fast_ica incremental_pca kernel_pca nmf pca truncated_svd tsne affinity_propagation ard_regression dictionary_learning elliptic_envelope factor_analysis gaussian_random_projection isomap isotonic_reg locally_linear_embedding minibatch_dictionary_learning orthogonal_matching_pursuit orthogonal_matching_pursuit_cv pls_regression ridge_classifier ridge_classifier_cv sgd_one_class_svm sparse_random_projection fuzzy_cmeans hdbscan_external pyclustering_cure pyclustering_rock pyclustering_bang`.split(" ");
 expectedIds.push("xgboost_clf", "xgboost_reg", "lightgbm_clf", "lightgbm_reg", "catboost_clf", "catboost_reg", "ebm_clf", "ebm_reg");
 expectedIds.push("pyod_hbos", "pyod_ecod", "pyod_cblof", "pyod_abod", "pyod_loda", "pyod_knn", "pyod_pca", "pyod_inne", "umap", "opentsne", "pacmap");
 const optionalRuntimeIds = new Set(["xgboost_clf", "xgboost_reg", "lightgbm_clf", "lightgbm_reg", "catboost_clf", "catboost_reg", "ebm_clf", "ebm_reg", "fuzzy_cmeans", "hdbscan_external", "pyclustering_cure", "pyclustering_rock", "pyclustering_bang", "pyod_hbos", "pyod_ecod", "pyod_cblof", "pyod_abod", "pyod_loda", "pyod_knn", "pyod_pca", "pyod_inne", "umap", "opentsne", "pacmap"]);
@@ -28,14 +28,14 @@ const unknownIdsExcept = (...knownIds) => expectedIds.filter((id) => !knownIds.i
 const supervisedOptionIds = `adaboost_clf adaboost_reg bagging_clf bagging_reg gradient_boosting_clf gradient_boosting_reg hist_gradient_boosting_clf hist_gradient_boosting_reg stacking_clf stacking_reg voting_clf voting_reg ard_regression bayesian_ridge gamma_reg huber_reg linear_regression orthogonal_matching_pursuit orthogonal_matching_pursuit_cv perceptron poisson_reg polynomial_reg quantile_reg ransac_reg theil_sen_reg tweedie_reg knn knn_reg nearest_centroid radius_neighbors_clf radius_neighbors_reg lda qda gaussian_process_clf gaussian_process_reg categorical_naive_bayes naive_bayes nu_svr categorical_id3 dummy_clf dummy_reg isotonic_reg pls_regression`.split(" ");
 
 test("the structured topic map covers every stable selectable algorithm exactly once", () => {
-  assert.equal(KNOWLEDGE_VERSION, 5);
-  assert.equal(expectedIds.length, 133);
-  assert.equal(new Set(Object.keys(algorithmTopics)).size, 133);
+  assert.equal(KNOWLEDGE_VERSION, 6);
+  assert.equal(expectedIds.length, 138);
+  assert.equal(new Set(Object.keys(algorithmTopics)).size, 138);
   assert.deepEqual([...Object.keys(algorithmTopics)].sort(), [...expectedIds].sort());
   const result = validateKnowledgeCoverage(expectedIds.map((id) => ({ id })));
-  assert.deepEqual(result, { ok: true, total: 133, missing: [], unknown: [], duplicates: [] });
+  assert.deepEqual(result, { ok: true, total: 138, missing: [], unknown: [], duplicates: [] });
   assert.deepEqual(duplicateTopicIds, []);
-  assert.equal(Object.keys(algorithmDifficulty).length, 133);
+  assert.equal(Object.keys(algorithmDifficulty).length, 138);
   for (const entry of Object.values(topics)) {
     for (const field of ["title", "beginner", "advanced", "math", "objective", "workflow", "assumptions", "pros", "cons", "suitable", "unsuitable", "scaling", "missing", "categorical", "complexity", "mistakes", "example", "references"]) {
       assert.ok(entry[field] !== undefined, `${entry.title} missing ${field}`);
@@ -82,9 +82,9 @@ test("scientific article coverage reports independent and family-shared runtime 
   const counts = assignments.reduce((result, [, topic]) => ({ ...result, [topic]: (result[topic] || 0) + 1 }), {});
   const independentIds = assignments.filter(([, topic]) => counts[topic] === 1).map(([id]) => id);
   const sharedIds = assignments.filter(([, topic]) => counts[topic] > 1).map(([id]) => id);
-  assert.equal(independentIds.length, 18);
+  assert.equal(independentIds.length, 23);
   assert.equal(sharedIds.length, 115);
-  assert.equal(Object.keys(counts).length, 44);
+  assert.equal(Object.keys(counts).length, 49);
   assert.equal(Object.values(counts).filter((count) => count > 1).length, 26);
   const classificationIds = [
     "naive_bayes", "multinomial_nb", "bernoulli_nb", "complement_nb", "categorical_nb", "categorical_naive_bayes", "categorical_id3", "sgd_clf",
@@ -105,7 +105,7 @@ test("classification articles and the pre-existing independent articles have sub
   for (const [id, key] of Object.entries(anomalyDetectionArticleTopics)) independentById.set(id, key);
   for (const [id, key] of Object.entries(semiSupervisedArticleTopics)) independentById.set(id, key);
   const independent = [...independentById];
-  assert.equal(independent.length, 133);
+  assert.equal(independent.length, 138);
   for (const [id, key] of independent) {
     const article = topics[key];
     assert.ok(article.title.length >= 3 && article.beginner.length > 50 && article.advanced.length > 80, `${id} needs algorithm-specific prose`);
@@ -468,9 +468,9 @@ test("library directory filters search aliases and metadata without conflating i
   assert.match(renderer, /visibleIds\.size/);
   assert.match(renderer, /data-library-id=/);
   assert.match(renderer, /Components and capabilities/);
-  assert.match(renderer, /integrationStatus: mappings\.some\(\(mapping\) => mapping\.executable\) \? "executable" : mappings\.some\(\(mapping\) => mapping\.role === "infrastructure"\) \? "supporting"/);
-  assert.match(renderer, /role: \["numpy", "pandas"\]\.includes\(source\.name\.toLowerCase\(\)\) \? "infrastructure" : "estimator"/);
-  assert.match(renderer, /mapping\.role === "infrastructure" \? \{ \.\.\.mapping, executable: false \}/);
+  assert.match(renderer, /synchronizeLibraryImplementations\(module\.libraryEntries, runtime\)/);
+  assert.match(renderer, /data-implementation-availability/);
+  assert.match(renderer, /mapping\.implementationMetadata\.installed_versions/);
   assert.match(renderer, /Used as supporting infrastructure by existing custom implementations; it is not an estimator backend\./);
   assert.match(page, /value="supporting"/);
   assert.match(renderer, /Parent project:/);
@@ -709,7 +709,7 @@ test("all runtime estimator IDs have substantive topic coverage and native docum
     availability: "available",
     implementation_metadata: { library: "scikit-learn", module: "sklearn.linear_model", class: "Ridge", implementation: "native" },
   }));
-  assert.deepEqual(validateKnowledgeCoverage(catalog), { ok: true, total: 133, missing: [], unknown: [], duplicates: [] });
+  assert.deepEqual(validateKnowledgeCoverage(catalog), { ok: true, total: 138, missing: [], unknown: [], duplicates: [] });
   for (const id of expectedIds) {
     const topic = topics[algorithmTopics[id]];
     assert.ok(topic.beginner.length > 50, `${id} needs a useful learner summary`);
@@ -730,20 +730,20 @@ test("live Flask discovery inventory agrees with the educational map and exposes
   const runtime = JSON.parse(result.stdout);
   const available = runtime.algorithms.filter((item) => !item.compatibility_alias_of && item.availability !== "unavailable");
   const aliases = runtime.algorithms.filter((item) => item.compatibility_alias_of);
-  assert.equal(runtime.algorithms.length, 134);
-  assert.equal(available.length, 109);
+  assert.equal(runtime.algorithms.length, 139);
+  assert.equal(available.length, 114);
   assert.equal(runtime.diagnostics.length, 0);
   assert.deepEqual(aliases.map(({ id, compatibility_alias_of }) => [id, compatibility_alias_of]), [["decision_tree_id3", "decision_tree_clf"]]);
   const nativeImplementations = available.filter((item) => item.implementation_metadata?.implementation === "native");
   const customImplementations = available.filter((item) => item.implementation_metadata?.implementation === "custom");
   assert.equal(nativeImplementations.length, 103);
-  assert.equal(customImplementations.length, 6);
+  assert.equal(customImplementations.length, 11);
   assert.ok(nativeImplementations.every((item) => item.implementation_metadata.library === "scikit-learn" && item.implementation_metadata.class && item.implementation_metadata.module));
   assert.ok(customImplementations.every((item) => item.implementation_metadata.class && item.implementation_metadata.module));
   assert.deepEqual(new Set(customImplementations.map((item) => item.id)), new Set([
-    "q_learning", "sarsa", "linear_contrastive", "linear_autoencoder", "categorical_id3", "categorical_naive_bayes",
+    "q_learning", "sarsa", "expected_sarsa", "double_q_learning", "monte_carlo_control", "n_step_sarsa", "dyna_q", "linear_contrastive", "linear_autoencoder", "categorical_id3", "categorical_naive_bayes",
   ]));
-  assert.deepEqual(validateKnowledgeCoverage(available), { ok: true, total: 109, missing: [], unknown: [], duplicates: [] });
+  assert.deepEqual(validateKnowledgeCoverage(available), { ok: true, total: 114, missing: [], unknown: [], duplicates: [] });
   const decisionTree = available.find((item) => item.id === "decision_tree_clf");
   assert.equal(decisionTree.implementation_metadata.native_defaults_status, "verified");
   assert.equal(decisionTree.implementation_metadata.native_constructor_defaults.max_depth, null);
@@ -751,7 +751,7 @@ test("live Flask discovery inventory agrees with the educational map and exposes
   const categoryCounts = Object.fromEntries(categoryCoverage(available).map(({ key, selectable, documented, educationalUnsupported }) => [key, { selectable, documented, educationalUnsupported }]));
   assert.deepEqual(Object.fromEntries(Object.entries(categoryCounts).map(([key, value]) => [key, value.selectable])), {
     classification: 33, regression: 37, clustering: 13, dimensionality_reduction: 14,
-    anomaly_detection: 5, semi_supervised: 3, self_supervised: 2, reinforcement: 2,
+    anomaly_detection: 5, semi_supervised: 3, self_supervised: 2, reinforcement: 7,
   });
   assert.ok(Object.values(categoryCounts).every((value) => value.documented === value.selectable));
   assert.ok(Object.values(categoryCounts).every((value) => value.educationalUnsupported > 0));
@@ -979,9 +979,9 @@ test("educational options have individual status and remain separate from execut
 
 test("support filtering exposes explicit runtime option states and does not count education as selectable", () => {
   const runtime = expectedIds.map((id) => ({ id, name: id, family_name: id, learning_paradigm: "supervised", category: "classification" }));
-  const counts = knowledgeCoverageCounts(134, runtime);
+  const counts = knowledgeCoverageCounts(139, runtime);
   assert.deepEqual(counts, {
-    registered: 134, selectable: 133, documentedSelectable: 133,
+    registered: 139, selectable: 138, documentedSelectable: 138,
     educationalUnsupported: educationalEntries.filter((entry) => entry.kind === "algorithm" && entry.support_status === "unsupported").length,
     coverageValid: true,
   });
@@ -1039,6 +1039,81 @@ test("canonical catalog maps every runtime ID and excludes aliases while retaini
   assert.equal(catalog.find((item) => item.runtimeId === "id3").article.name, "ID3 article");
   assert.equal(knowledgeCatalogCounts(catalog, 3).selectable, 2);
   assert.equal(knowledgeCatalogCounts(catalog, 3).registered, 3);
+});
+
+test("Phase 18–20 executable support and availability stay synchronized across Knowledge Center views and Library Directory", async () => {
+  const introducedIds = [
+    "xgboost_clf", "xgboost_reg", "lightgbm_clf", "lightgbm_reg", "catboost_clf", "catboost_reg", "ebm_clf", "ebm_reg",
+    "fuzzy_cmeans", "hdbscan_external", "pyclustering_cure", "pyclustering_rock", "pyclustering_bang",
+    "pyod_hbos", "pyod_ecod", "pyod_cblof", "pyod_abod", "pyod_loda", "pyod_knn", "pyod_pca", "pyod_inne",
+    "umap", "opentsne", "pacmap",
+  ];
+  const dependencyById = (id) => id.startsWith("pyod_") ? ["pyod"] : id === "umap" ? ["umap-learn"] : id === "opentsne" ? ["openTSNE"] : id === "pacmap" ? ["PaCMAP", "faiss-cpu"] : ["optional-backend"];
+  const registry = introducedIds.map((id, index) => ({
+    id, name: id, category: "classification", implementation_status: "implemented",
+    availability: index % 2 ? "unavailable" : "available",
+    availability_reason: index % 2 ? "Optional backend is not installed." : null,
+    optional_dependencies: dependencyById(id),
+    parameter_schema: { native_option: { type: "integer", minimum: 2, restricted_options: ["bounded"] } },
+    default_parameters: { native_option: 3 },
+    implementation_metadata: { library: dependencyById(id)[0], class: `${id}Native`, module: `algorithms.${id}`, installed_versions: index % 2 ? {} : { [dependencyById(id)[0]]: "1.2.3" }, resource_overrides: { n_jobs: 1 } },
+  }));
+  const sourceEntries = introducedIds.map((id) => ({ name: `${id} article`, kind: "algorithm", runtime_id: id, support_status: "unsupported" }));
+  const sections = [{ id: "classification", title: "Algorithms", letter: "A", groups: [{ name: "Introduced implementations", entries: sourceEntries }] }];
+  const catalog = buildKnowledgeCatalog(registry, sections);
+  const runtimes = catalog.filter((record) => record.kind === "runtime");
+  assert.equal(runtimes.length, introducedIds.length);
+  assert.equal(knowledgeCatalogCounts(catalog, registry.length).registeredRuntime, introducedIds.length);
+  assert.equal(knowledgeCatalogCounts(catalog, registry.length).selectable, registry.filter((item) => item.availability !== "unavailable").length);
+  for (const item of registry) {
+    const record = catalog.find((candidate) => candidate.runtimeId === item.id);
+    assert.equal(record.support, "supported", item.id);
+    assert.equal(record.availability, item.availability, item.id);
+    assert.equal(record.registry, item);
+    assert.equal(algorithmSupportStatus(item), "supported", item.id);
+    assert.ok(searchKnowledgeCatalog(buildKnowledgeSearchIndex(catalog), item.availability).has(record.identity));
+  }
+
+  const projected = catalogEncyclopediaSections(catalog).flatMap((section) => section.groups.flatMap((group) => group.entries));
+  for (const record of runtimes) {
+    const article = projected.find((entry) => entry.runtime_id === record.runtimeId);
+    assert.equal(article.support_status, record.support);
+    assert.equal(article.availability_status, record.availability);
+    assert.equal(article.implementation, `${record.registry.implementation_metadata.library} · ${record.registry.implementation_metadata.class}`);
+    assert.deepEqual(article.native_parameters, record.registry.parameter_schema);
+    assert.deepEqual(article.native_defaults, record.registry.default_parameters);
+    assert.deepEqual(article.restrictions, record.registry.restrictions || record.registry.resource_limits || {});
+  }
+  const taxonomy = buildKnowledgeTaxonomy(catalog);
+  for (const record of runtimes) {
+    const node = taxonomy.nodes.find((item) => item.recordIdentity === record.identity);
+    assert.equal(node.support, record.support);
+    assert.equal(node.availability, record.availability);
+  }
+
+  const libraries = [...new Set(registry.map((item) => item.implementation_metadata.library))].map((name) => ({
+    id: name.toLowerCase().replaceAll(" ", "-"), name, distribution: name, import_namespace: name, implementation_mappings: [],
+  }));
+  const synchronized = synchronizeLibraryImplementations(libraries, registry);
+  const mappings = synchronized.flatMap((library) => library.mappings);
+  for (const item of registry) {
+    const mapping = mappings.find((candidate) => candidate.algorithmId === item.id);
+    assert.ok(mapping, `${item.id} should appear in its library mapping`);
+    assert.equal(mapping.supportStatus, "supported");
+    assert.equal(mapping.availabilityStatus, item.availability);
+    assert.equal(mapping.implementationMetadata, item.implementation_metadata);
+    assert.deepEqual(mapping.parameterSchema, item.parameter_schema);
+    assert.deepEqual(mapping.defaults, item.default_parameters);
+  }
+
+  const center = await readFile(new URL("../static/js/knowledge-center-page.mjs", import.meta.url), "utf8");
+  const resources = await readFile(new URL("../static/js/resources-page.mjs", import.meta.url), "utf8");
+  assert.match(center, /data-availability="\$\{escapeHtml\(effectiveAvailability\)\}"/);
+  assert.match(center, /data-availability="\$\{escapeHtml\(item\.availability \|\| "unknown"\)\}"/);
+  assert.match(center, /runtimeContractHtml\(runtimeRecords\)/);
+  assert.match(center, /data-availability="\$\{escapeHtml\(node\.availability \|\| "not_applicable"\)\}"/);
+  assert.match(resources, /synchronizeLibraryImplementations\(module\.libraryEntries, runtime\)/);
+  assert.match(resources, /data-implementation-availability/);
 });
 
 test("canonical catalog resolves the live selectable registry exactly once and preserves independent articles", () => {
@@ -1375,7 +1450,8 @@ test("A–S family records are searchable and render their original details and 
   const renderedEntries = renderedSections.flatMap((section) => section.groups.flatMap((family) => family.entries));
   for (const source of sourceEntries) {
     assert.ok(sourceBackedRecords.some((record) => record.sourceEntry === source), `missing canonical source mapping for ${source.name}`);
-    assert.ok(renderedEntries.includes(source), `missing Encyclopedia rendering path for ${source.name}`);
+    assert.ok(renderedEntries.some((entry) => entry === source || (source.article?.id && entry.article?.id === source.article.id) ||
+      (source.runtime_id && entry.runtime_id === source.runtime_id && entry.name === source.name)), `missing stable Encyclopedia article identity for ${source.name}`);
   }
   const taxonomy = catalogTaxonomyEntries(catalog);
   for (const record of taxonomy) {
@@ -1868,8 +1944,8 @@ test("option mapping against live discovery preserves registry IDs and derives p
   assert.equal(values.length, 626);
   assert.equal(values.filter((item) => item.supportStatus === "supported").length, 460);
   assert.equal(values.filter((item) => item.supportStatus === "unsupported").length, 166);
-  assert.equal(discovery.algorithms.length, 134);
-  assert.equal(runtime.length, 109);
+  assert.equal(discovery.algorithms.length, 139);
+  assert.equal(runtime.length, 114);
   assert.equal(mapped.filter((item) => item.paradigm === "supervised").length, 70);
   const unsupervisedParents = new Set(runtime.filter((item) => ["clustering", "dimensionality_reduction", "anomaly_detection"].includes(item.category)).map((item) => item.id));
   const unsupervisedMapped = mapped.filter((item) => item.paradigm === "unsupervised");

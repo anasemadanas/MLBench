@@ -12,7 +12,7 @@ from core.common.optimization import validate_non_supervised_resource_work
 from core.common.preprocessing import numeric_feature_matrix
 from core.common.random_state import read_random_state
 from core.discovery import discover, load_algorithm
-from core.result_schema import common_result, failed_result, run_result
+from core.result_schema import common_result, dataframe_fingerprint, failed_result, run_result
 from core.configuration_instances import annotate_configuration, configuration_plan
 from core.parameter_validation import validate_algorithm_parameters
 from core.model_inspection import retain_fitted
@@ -200,4 +200,7 @@ def run_self_supervised(frame, config, evaluation_frame=None, artifact_owner=Non
         run_id=run_id,
         pretraining_samples=int(len(matrix)),
         downstream_evaluation=evaluation_frame is not None,
+        data_fingerprint=dataframe_fingerprint(frame),
+        evaluation_data_fingerprint=(dataframe_fingerprint(evaluation_frame)
+                                     if evaluation_frame is not None else None),
     )

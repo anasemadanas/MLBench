@@ -1,4 +1,8 @@
-# Algorithm Master Inventory — Phase 20
+# Algorithm Master Inventory — Phase 22 checkpoint
+
+## Current verified registry — Phase 22 checkpoint
+
+Live discovery in the project `.venv` reports **139 registered identities: 114 available selectable implementations, 1 legacy compatibility alias, and 24 unavailable optional implementations; 0 diagnostics**. Phase 22 adds five custom NumPy tabular value-based agents: `expected_sarsa`, `double_q_learning`, `monte_carlo_control`, `n_step_sarsa`, and `dyna_q`. Their common interface, exploration policies, transition semantics, limits, provenance and tests are recorded in the [Phase 22 coverage matrix](PHASE22_REINFORCEMENT_LEARNING_COVERAGE_MATRIX.md). No RL package was added; candidate library checks were binary-only dependency-resolution dry runs and are not runtime claims. Phase 21 introduced no algorithm IDs; its existing five semi/self-supervised implementations and candidate decisions remain in the [Phase 21 coverage matrix](PHASE21_SEMI_SELF_SUPERVISED_COVERAGE_MATRIX.md).
 
 ## Current verified registry — Phase 20 checkpoint
 

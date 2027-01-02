@@ -68,7 +68,7 @@ class GaussianProcessExpansion05Tests(unittest.TestCase):
 
     def test_registry_native_signatures_kernels_and_parameter_validation(self):
         catalog = discover()
-        self.assertEqual((len(catalog["algorithms"]), len([item for item in catalog["algorithms"] if not item.get("compatibility_alias_of")])), (123, 122))
+        self.assertEqual((len(catalog["algorithms"]), len([item for item in catalog["algorithms"] if not item.get("compatibility_alias_of")])), (139, 138))
         self.assertEqual(catalog["diagnostics"], [])
         by_id = {item["id"]: item for item in catalog["algorithms"]}
         clf = by_id["gaussian_process_clf"]

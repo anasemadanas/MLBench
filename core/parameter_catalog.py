@@ -582,6 +582,41 @@ def apply_parameter_catalog(metadata):
     algorithm_id = metadata.get("id")
     parameters = dict(metadata.get("parameters", metadata.get("default_parameters", {})))
     schemas = dict(metadata.get("parameter_schema", {}))
+    if metadata.get("learning_paradigm") == "reinforcement":
+        reinforcement_controls = {
+            "exploration_strategy": {
+                "default": "epsilon_greedy", "type": "string",
+                "options": ["epsilon_greedy", "softmax"],
+                "label": "Exploration strategy", "section": "Exploration",
+            },
+            "epsilon_min": {
+                "default": 0.01, "type": "number", "minimum": 0, "maximum": 1,
+                "label": "Minimum epsilon", "section": "Exploration",
+                "requires": {"exploration_strategy": ["epsilon_greedy"]},
+            },
+            "epsilon_decay": {
+                "default": 1.0, "type": "number", "minimum": 0,
+                "exclusive_minimum": True, "maximum": 1,
+                "label": "Per-episode epsilon decay", "section": "Exploration",
+                "requires": {"exploration_strategy": ["epsilon_greedy"]},
+            },
+            "temperature": {
+                "default": 1.0, "type": "number", "minimum": 0,
+                "exclusive_minimum": True, "maximum": 100,
+                "label": "Softmax temperature", "section": "Exploration",
+                "requires": {"exploration_strategy": ["softmax"]},
+            },
+            "tie_breaking": {
+                "default": "first", "type": "string",
+                "options": ["first", "random"], "label": "Greedy tie handling",
+                "section": "Exploration",
+            },
+        }
+        for name, definition in reinforcement_controls.items():
+            if name not in schemas:
+                schema = dict(definition)
+                parameters.setdefault(name, schema.pop("default"))
+                schemas[name] = schema
     for name, definition in additions.items():
         if name in schemas:
             continue

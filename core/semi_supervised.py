@@ -11,7 +11,7 @@ from sklearn.preprocessing import LabelEncoder
 
 from core.common.preprocessing import make_preprocessor
 from core.common.random_state import read_random_state
-from core.result_schema import common_result, failed_result, run_result
+from core.result_schema import common_result, dataframe_fingerprint, failed_result, run_result
 from core.configuration_instances import annotate_configuration, configuration_plan
 from core.discovery import discover, load_algorithm
 from core.parameter_validation import validate_algorithm_parameters
@@ -233,4 +233,5 @@ def run_semi_supervised(frame, config, artifact_owner=None):
         run_id=run_id,
         labeled_sample_count=int(len(labeled_idx)),
         unlabeled_sample_count=all_unlabeled_count,
+        data_fingerprint=dataframe_fingerprint(frame),
     )

@@ -55,7 +55,7 @@ from algorithms.supervised.regression import get_regressor
 from core.discovery import discover, load_algorithm
 import tree_visualization
 from core.model_inspection import inspect_fitted
-from core.result_schema import public_error_message
+from core.result_schema import dataframe_fingerprint, public_error_message
 
 
 GAUSSIAN_NB_DENSE_LIMIT_BYTES = 512 * 1024 * 1024
@@ -544,7 +544,6 @@ def _run_repeated_benchmark(config, X, y, target, task, features,
             )
             for name in X.columns if config.get("roles", {}).get(name) == "cat"
         ],
-        len([name for name in X.columns if config.get("roles", {}).get(name) == "cat"]),
     )
 
     selected = X.copy()
@@ -2318,6 +2317,8 @@ def run_benchmark(frame, config, external_test_frame=None, _workload_prevalidate
         "estimated_fit_units": estimated_fit_units,
         "estimated_preprocessing_work_units": estimated_preprocessing_work_units,
         "estimated_explainability_prediction_evaluations": estimated_explainability_prediction_evaluations,
+        "data_fingerprint": dataframe_fingerprint(frame),
+        "external_test_fingerprint": dataframe_fingerprint(external_test_frame) if external_test_frame is not None else None,
         "sampling": sampling,
         "feature_columns": [] if precomputed_requested else features,
         "input_contract": ({

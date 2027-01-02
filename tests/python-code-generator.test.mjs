@@ -340,8 +340,8 @@ test("Python generation retains multiple configurations of one registry algorith
   const catalog = JSON.parse(runPython(["-c", "from core.discovery import discover; import json; print(json.dumps(discover()['algorithms']))"]));
   const algorithm = catalog.find((item) => item.id === "logistic_regression");
   const config = algorithmConfig(algorithm);
-  assert.equal(new Set(catalog.map((item) => item.id)).size, 134);
-  assert.equal(catalog.filter((item) => !item.compatibility_alias_of && item.availability === "available").length, 109);
+  assert.equal(new Set(catalog.map((item) => item.id)).size, 139);
+  assert.equal(catalog.filter((item) => !item.compatibility_alias_of && item.availability === "available").length, 114);
   config.primary_algorithms = [];
   config.algorithm_instances = [{ instance_id: "cfg_python1314", algorithm_id: algorithm.id, label: "SAGA", parameters: { solver: "saga" } }];
   const artifacts = createPythonArtifacts({ config, catalog });
@@ -386,6 +386,12 @@ test("generated scripts execute representative configurations and match direct M
         episodes: 2, evaluation_episodes: 1, max_steps_per_episode: 2, environment: { type: "GridWorld", rows: 3, columns: 3 },
         learning_rate: 0.1, discount_factor: 0.95, epsilon: 0.1, algorithm_params: { q_learning: { learning_rate: 0.1, discount_factor: 0.95, epsilon: 0.1 } } },
     },
+    {
+      paradigm: "reinforcement", id: "dyna_q", file: null, config: { task_type: "value_based", random_state: 42,
+        episodes: 2, evaluation_episodes: 1, max_steps_per_episode: 2, environment: { type: "GridWorld", rows: 3, columns: 3 },
+        learning_rate: 0.1, discount_factor: 0.95, epsilon: 0.1,
+        algorithm_params: { dyna_q: { learning_rate: 0.1, discount_factor: 0.95, epsilon: 0.1, planning_steps: 1 } } },
+    },
   ];
   const temporary = await mkdtemp(join(tmpdir(), "mlbench-generated-code-"));
   try {
@@ -393,6 +399,11 @@ test("generated scripts execute representative configurations and match direct M
       const algorithm = catalog.find((candidate) => candidate.id === item.id);
       const config = { ...item.config, learning_paradigm: item.paradigm, algorithms: [item.id] };
       const artifacts = createPythonArtifacts({ config, catalog, context: { datasetFilename: item.file || "unused.csv" } });
+      if (item.paradigm === "reinforcement") {
+        const notebookText = JSON.stringify(artifacts.notebook);
+        assert.match(notebookText, new RegExp(item.id));
+        if (item.id === "dyna_q") assert.match(notebookText, /planning_steps/);
+      }
       const scriptPath = join(temporary, `${item.id}.py`);
       const outputDirectory = join(temporary, item.id);
       const dataDirectory = join(outputDirectory, "dataset");

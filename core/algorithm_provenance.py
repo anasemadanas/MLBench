@@ -45,6 +45,26 @@ ALGORITHM_IMPLEMENTATIONS = {
         "class": 'SarsaAgent',
         "implementation": 'custom',
     },
+    'expected_sarsa': {
+        "library": 'NumPy', "module": 'algorithms.reinforcement.value_based.expected_sarsa',
+        "class": 'ExpectedSarsaAgent', "implementation": 'custom',
+    },
+    'double_q_learning': {
+        "library": 'NumPy', "module": 'algorithms.reinforcement.value_based.double_q_learning',
+        "class": 'DoubleQLearningAgent', "implementation": 'custom',
+    },
+    'monte_carlo_control': {
+        "library": 'NumPy', "module": 'algorithms.reinforcement.value_based.monte_carlo_control',
+        "class": 'MonteCarloControlAgent', "implementation": 'custom',
+    },
+    'n_step_sarsa': {
+        "library": 'NumPy', "module": 'algorithms.reinforcement.value_based.n_step_sarsa',
+        "class": 'NStepControlAgent', "implementation": 'custom',
+    },
+    'dyna_q': {
+        "library": 'NumPy', "module": 'algorithms.reinforcement.value_based.dyna_q',
+        "class": 'DynaQAgent', "implementation": 'custom',
+    },
     'linear_contrastive': {
         "library": 'NumPy',
         "module": 'algorithms.self_supervised.contrastive_learning.linear_contrastive',

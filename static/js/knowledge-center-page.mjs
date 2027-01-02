@@ -191,11 +191,36 @@ async function ensureEncyclopedia() {
   return encyclopediaModulePromise;
 }
 
+function encyclopediaRuntimeRecords(entry) {
+  const ids = [...new Set([...(entry.runtime_id ? [entry.runtime_id] : []), ...(entry.runtime_ids || [])])];
+  return ids.map((id) => canonicalCatalog.find((record) => record.runtimeId === id)).filter(Boolean);
+}
+
 function encyclopediaStatus(entry) {
-  const runtimeId = entry.runtime_id || entry.runtime_ids?.[0];
-  const canonical = runtimeId ? canonicalCatalog.find((record) => record.runtimeId === runtimeId) : null;
+  const canonical = encyclopediaRuntimeRecords(entry)[0];
   const status = canonical?.support || entry.support_status;
   return knowledgeSupportStatuses[status] || knowledgeSupportStatuses.unsupported;
+}
+
+function runtimeAvailabilityLabel(record) {
+  if (record.availability === "available") return "Available in this runtime";
+  if (record.availability === "unavailable") return "Implemented; optional backend unavailable";
+  return `Availability: ${record.availability || "unknown"}`;
+}
+
+function runtimeContractHtml(records) {
+  if (!records.length) return "";
+  return records.map((record) => {
+    const metadata = record.registry?.implementation_metadata || {};
+    const parameters = Object.entries(record.registry?.parameter_schema || {});
+    const defaults = record.registry?.default_parameters || {};
+    const parameterRows = parameters.map(([name, schema]) => `<tr><th><code>${escapeHtml(name)}</code></th><td>${escapeHtml(schema.type || "unspecified")}</td><td>${escapeHtml(formatKnowledgeValue(defaults[name]))}</td><td>${escapeHtml([schema.minimum !== undefined ? `min ${schema.minimum}` : "", schema.maximum !== undefined ? `max ${schema.maximum}` : "", ...(schema.options || []).map((value) => `supported: ${value}`), ...(schema.restricted_options || []).map((value) => `restricted: ${value}`), ...(schema.deprecated_options || []).map((value) => `deprecated: ${value}`), ...(schema.unsupported_options || []).map((value) => `unsupported: ${value}`)].filter(Boolean).join("; ") || schema.description || "No additional registry restriction")}</td></tr>`).join("");
+    const resourceOverrides = metadata.resource_overrides || {};
+    const restrictions = [record.availabilityReason, record.registry?.resource_warning,
+      Object.keys(resourceOverrides).length ? `MLBench resource overrides: ${JSON.stringify(resourceOverrides)}` : null,
+      ...(record.registry?.optional_dependencies || []).map((name) => `Optional backend: ${name}`)].filter(Boolean);
+    return `<section class="runtime-contract" data-runtime-id="${escapeHtml(record.runtimeId)}" data-support="${escapeHtml(record.support)}" data-availability="${escapeHtml(record.availability)}"><h4>Registry implementation: ${escapeHtml(record.runtimeId)}</h4><p><strong>Support:</strong> ${escapeHtml(knowledgeSupportStatuses[record.support]?.label || record.support)} · <strong>Availability:</strong> ${escapeHtml(runtimeAvailabilityLabel(record))}</p><p><strong>Provenance:</strong> ${escapeHtml([metadata.library, metadata.class, metadata.module, ...Object.entries(metadata.installed_versions || {}).map(([name, version]) => `${name} ${version}`)].filter(Boolean).join(" · ") || "Registry implementation; detailed provenance not reported")}</p>${parameterRows.length ? `<p><strong>Exposed parameters and constraints from live registry:</strong></p><div class="table-scroll"><table class="supervised-option-table"><thead><tr><th>Parameter</th><th>Type</th><th>Default</th><th>Restrictions</th></tr></thead><tbody>${parameterRows}</tbody></table></div>` : ""}${restrictions.length ? `<p><strong>Restrictions:</strong> ${restrictions.map(escapeHtml).join("; ")}</p>` : ""}</section>`;
+  }).join("");
 }
 
 function supportStatusClass(status) {
@@ -226,6 +251,8 @@ function scientificOptionsHtml(record) {
 function encyclopediaEntryHtml(section, group, entry) {
   const highlight = (value) => highlightKnowledgeText(value, currentSearchQuery);
   const status = encyclopediaStatus(entry);
+  const runtimeRecords = encyclopediaRuntimeRecords(entry);
+  const availabilityBadges = runtimeRecords.map((record) => `<span class="status-pill ${record.availability === "available" ? "support-green" : "support-amber"}" data-runtime-availability="${escapeHtml(record.availability)}">${escapeHtml(runtimeRecords.length > 1 ? `${record.runtimeId}: ` : "")}${escapeHtml(runtimeAvailabilityLabel(record))}</span>`).join(" ");
   const id = `${section.id}-${encyclopediaSlug(group.name)}-${encyclopediaSlug(entry.name)}`;
   const familyId = `encyclopedia-family-${section.id}-${encyclopediaSlug(group.name)}`;
   const related = String(group.related || "").split(",").map((name) => name.trim()).filter(Boolean).map((name) => {
@@ -248,8 +275,11 @@ function encyclopediaEntryHtml(section, group, entry) {
     const label = knowledgeSupportStatuses[variantStatus]?.label || String(variantStatus).replaceAll("_", " ");
     return `<li><span>${highlight(variant.name || variant.id)}</span><span class="status-pill ${supportStatusClass(variantStatus)}">${escapeHtml(label)}</span>${variant.description ? `<p>${highlight(variant.description)}</p>` : ""}</li>`;
   }).join("")}</ul></section>` : "";
-  const registry = entry.runtime_id ? `<p><strong>MLBench executable:</strong> <a href="#algorithm/${escapeHtml(entry.runtime_id)}">Open discovered estimator</a></p><p><strong>Configuration reference:</strong> the executable card is the source of truth for the installed constructor, native/discovery default values, supported options and declared restrictions. Educational descriptions do not override that live schema.</p>` : `<p><strong>MLBench usage:</strong> educational reference only; this entry has no executable registry ID and cannot be selected, configured, or run in benchmark workflows. Consult the linked external implementation documentation for its own API and requirements.</p>`;
-  return `<details class="encyclopedia-entry" id="encyclopedia-topic-${escapeHtml(id)}" data-encyclopedia-entry data-encyclopedia-article data-loaded="true" data-kind="${escapeHtml(entry.kind)}" data-status="${escapeHtml(entry.support_status)}" data-library-text="${escapeHtml(`${entry.implementation} ${entry.library_availability}`.toLowerCase())}"><summary><span>${highlight(entry.name)}</span><span class="status-pill ${status.className}">${escapeHtml(status.label)}</span></summary><div class="encyclopedia-body"><nav class="knowledge-breadcrumb" aria-label="Knowledge hierarchy">${escapeHtml(hierarchyText)}</nav><p><strong>Scientific classification:</strong> ${highlight(section.title)} → ${highlight(group.name)} · ${escapeHtml(entry.kind)}</p>${aliasHtml}<p><strong>Purpose:</strong> ${highlight(entry.description || group.purpose)}</p>${supervisedArticleDetails(entry.article)}${variantStatuses}${scientificOptions}<p><strong>Mathematical foundation:</strong> <code>${highlight(group.math)}</code></p><p><strong>Operating principle:</strong> ${highlight(group.process)}</p><p><strong>Assumptions:</strong> ${highlight(group.assumptions)}</p><p><strong>Variants and options:</strong> ${highlight(entry.variants)}</p><p><strong>Objective:</strong> ${highlight(entry.objective)}</p><p><strong>Complexity:</strong> ${highlight(group.complexity)}</p><p><strong>Suitable use:</strong> ${highlight(group.strengths)}</p><p><strong>Avoid / caution:</strong> ${highlight(group.limits)}</p><p><strong>Input requirements:</strong> ${highlight(group.inputs)}</p><p><strong>Practical example:</strong> ${highlight(group.example)}</p><p><strong>Relevant visual explanations:</strong> <a href="#demoSection">local interactive demonstrations</a> and <a href="#visualGuideSection">visual workflow guides</a> (illustrative; no model is fitted).</p><p><strong>Related topics:</strong> ${related || highlight(group.related)}</p><p><strong>Implementation and availability:</strong> ${highlight(entry.implementation)} Availability: ${highlight(entry.library_availability)}.</p>${registry}<p><strong>Computational cost:</strong> ${highlight(entry.cost)} Family context: ${highlight(group.complexity)}</p>${renderLegacyKnowledgeSources(preservedSources, currentSearchQuery)}${refHtml ? `<details><summary>Official and scientific references</summary><ul>${refHtml}</ul></details>` : ""}</div></details>`;
+  const registry = runtimeRecords.length ? `<p><strong>MLBench executable${runtimeRecords.length === 1 ? "" : "s"}:</strong> ${runtimeRecords.map((record) => `<a href="#algorithm/${escapeHtml(record.runtimeId)}">${escapeHtml(record.runtimeId)}</a>`).join(", ")} · ${availabilityBadges}</p><p><strong>Configuration reference:</strong> executable IDs, exposed parameters, defaults, provenance and restrictions below come from the current discovery registry.</p>${runtimeContractHtml(runtimeRecords)}` : `<p><strong>MLBench usage:</strong> educational reference only; this entry has no executable registry ID and cannot be selected, configured, or run in benchmark workflows. Consult the linked external implementation documentation for its own API and requirements.</p>`;
+  const effectiveSupport = runtimeRecords[0]?.support || entry.support_status;
+  const effectiveAvailability = runtimeRecords[0]?.availability || "not_applicable";
+  const implementationSummary = runtimeRecords.length ? `<p><strong>Scientific implementation:</strong> ${highlight(entry.implementation)}</p>` : `<p><strong>Implementation and availability:</strong> ${highlight(entry.implementation)} Availability: ${highlight(entry.library_availability)}.</p>`;
+  return `<details class="encyclopedia-entry" id="encyclopedia-topic-${escapeHtml(id)}" data-encyclopedia-entry data-encyclopedia-article data-loaded="true" data-kind="${escapeHtml(entry.kind)}" data-status="${escapeHtml(effectiveSupport)}" data-availability="${escapeHtml(effectiveAvailability)}" data-library-text="${escapeHtml(`${entry.implementation} ${entry.library_availability}`.toLowerCase())}"><summary><span>${highlight(entry.name)}</span><span class="status-pill ${status.className}">${escapeHtml(status.label)}</span> ${availabilityBadges}</summary><div class="encyclopedia-body"><nav class="knowledge-breadcrumb" aria-label="Knowledge hierarchy">${escapeHtml(hierarchyText)}</nav><p><strong>Scientific classification:</strong> ${highlight(section.title)} → ${highlight(group.name)} · ${escapeHtml(entry.kind)}</p>${aliasHtml}<p><strong>Purpose:</strong> ${highlight(entry.description || group.purpose)}</p>${supervisedArticleDetails(entry.article)}${variantStatuses}${scientificOptions}<p><strong>Mathematical foundation:</strong> <code>${highlight(group.math)}</code></p><p><strong>Operating principle:</strong> ${highlight(group.process)}</p><p><strong>Assumptions:</strong> ${highlight(group.assumptions)}</p><p><strong>Variants and options:</strong> ${highlight(entry.variants)}</p><p><strong>Objective:</strong> ${highlight(entry.objective)}</p><p><strong>Complexity:</strong> ${highlight(group.complexity)}</p><p><strong>Suitable use:</strong> ${highlight(group.strengths)}</p><p><strong>Avoid / caution:</strong> ${highlight(group.limits)}</p><p><strong>Input requirements:</strong> ${highlight(group.inputs)}</p><p><strong>Practical example:</strong> ${highlight(group.example)}</p><p><strong>Relevant visual explanations:</strong> <a href="#demoSection">local interactive demonstrations</a> and <a href="#visualGuideSection">visual workflow guides</a> (illustrative; no model is fitted).</p><p><strong>Related topics:</strong> ${related || highlight(group.related)}</p>${implementationSummary}${registry}<p><strong>Computational cost:</strong> ${highlight(entry.cost)} Family context: ${highlight(group.complexity)}</p>${renderLegacyKnowledgeSources(preservedSources, currentSearchQuery)}${refHtml ? `<details><summary>Official and scientific references</summary><ul>${refHtml}</ul></details>` : ""}</div></details>`;
 }
 
 function updateEncyclopediaFilters() {
@@ -391,7 +421,8 @@ function taxonomyFamilyContentHtml(group, view = "taxonomy") {
     ];
     return `<ul class="taxonomy-record-list">${records.map((record) => {
       const status = knowledgeSupportStatuses[record.support] || knowledgeSupportStatuses.not_applicable;
-      return `<li><span>${escapeHtml(record.name)}</span>${record.support === "not_applicable" ? "" : `<span class="status-pill ${status.className}">${escapeHtml(status.label)}</span>`}<button type="button" data-taxonomy-open-article="${escapeHtml(record.identity)}">Read full article</button></li>`;
+      const availability = record.kind === "runtime" ? `<span class="status-pill ${record.availability === "available" ? "support-green" : "support-amber"}" data-runtime-availability="${escapeHtml(record.availability)}">${escapeHtml(runtimeAvailabilityLabel(record))}</span>` : "";
+      return `<li><span>${escapeHtml(record.name)}</span>${record.support === "not_applicable" ? "" : `<span class="status-pill ${status.className}">${escapeHtml(status.label)}</span>`}${availability}<button type="button" data-taxonomy-open-article="${escapeHtml(record.identity)}">Read full article</button></li>`;
     }).join("")}</ul>`;
   }
   const algorithms = group.algorithms.length ? `<div class="knowledge-estimators">${group.algorithms.map(articleHtml).join("")}</div>` : "";
@@ -541,8 +572,9 @@ function taxonomyGraphNodeHtml(node, point, selected, matched) {
   const statusClass = supportStatusClass(node.support).replace("support-", "").replaceAll("_", "-");
   const className = `graph-node graph-node-${graphType} graph-node-status-${statusClass}${matched ? " graph-node-match" : ""}${selected ? " graph-node-selected" : ""}`;
   const expanded = hasChildren ? ` aria-expanded="${isOpen}"` : "";
-  const statusLabel = knowledgeSupportStatuses[node.support]?.label || "Not applicable";
-  return `<g class="${className}" data-graph-node-id="${escapeHtml(node.id)}" role="button" tabindex="0" aria-label="${escapeHtml(`${node.name}, ${node.type}, ${statusLabel}${hasChildren ? isOpen ? ", expanded" : ", collapsed" : ""}`)}"${expanded}><rect x="${point.x}" y="${point.y}" width="174" height="48" rx="8"></rect><title>${escapeHtml(node.name)} · ${escapeHtml(statusLabel)}</title><text x="${point.x + 87}" y="${point.y + 21}">${escapeHtml(label)}</text><text class="graph-node-meta" x="${point.x + 87}" y="${point.y + 37}">${escapeHtml(node.type)} · ${escapeHtml(statusLabel)}</text></g>`;
+  const supportLabel = knowledgeSupportStatuses[node.support]?.label || "Not applicable";
+  const statusLabel = node.type === "algorithm" ? `${supportLabel}; ${node.availability === "available" ? "available" : node.availability === "unavailable" ? "optional backend unavailable" : `availability ${node.availability || "unknown"}`}` : supportLabel;
+  return `<g class="${className}" data-graph-node-id="${escapeHtml(node.id)}" data-support="${escapeHtml(node.support || "not_applicable")}" data-availability="${escapeHtml(node.availability || "not_applicable")}" role="button" tabindex="0" aria-label="${escapeHtml(`${node.name}, ${node.type}, ${statusLabel}${hasChildren ? isOpen ? ", expanded" : ", collapsed" : ""}`)}"${expanded}><rect x="${point.x}" y="${point.y}" width="174" height="48" rx="8"></rect><title>${escapeHtml(node.name)} · ${escapeHtml(statusLabel)}</title><text x="${point.x + 87}" y="${point.y + 21}">${escapeHtml(label)}</text><text class="graph-node-meta" x="${point.x + 87}" y="${point.y + 37}">${escapeHtml(node.type)} · ${escapeHtml(statusLabel)}</text></g>`;
 }
 
 function graphSelectionHtml(node) {
@@ -556,7 +588,7 @@ function graphSelectionHtml(node) {
     ...node.childIds.slice(0, outgoingLimit).map((id) => ({ node: taxonomyNodeById.get(id), edge: canonicalTaxonomy.edges.find((edge) => edge.source === node.id && edge.target === id) })),
   ].filter(({ node: related, edge }) => related && edge);
   const relationHtml = relations.length ? `<ul class="graph-relations">${relations.map(({ node: related, edge }) => `<li><span>${escapeHtml(edge.relation.replaceAll("-", " "))}</span><span>${escapeHtml(related.name)}</span></li>`).join("")}</ul>${node.parentIds.length + node.childIds.length > relations.length ? `<small>${node.parentIds.length + node.childIds.length - relations.length} additional relationships are available through graph expansion.</small>` : ""}` : "";
-  return `<nav class="graph-breadcrumb" aria-label="Selected node ancestors">${path} <span>${escapeHtml(node.name)}</span></nav><p><strong>Scientific level:</strong> ${escapeHtml(node.type)}${record ? ` · <span class="status-pill ${status.className}">${escapeHtml(status.label)}</span>` : ""}</p>${relationHtml}${record ? `<button type="button" id="graphOpenArticle">Open full Encyclopedia article</button>` : `<p>Expand or collapse this node to explore its documented relationships.</p>`}`;
+  return `<nav class="graph-breadcrumb" aria-label="Selected node ancestors">${path} <span>${escapeHtml(node.name)}</span></nav><p><strong>Scientific level:</strong> ${escapeHtml(node.type)}${record ? ` · <span class="status-pill ${status.className}">${escapeHtml(status.label)}</span>${record.kind === "runtime" ? ` · <span class="status-pill ${record.availability === "available" ? "support-green" : "support-amber"}">${escapeHtml(runtimeAvailabilityLabel(record))}</span>` : ""}` : ""}</p>${relationHtml}${record ? `<button type="button" id="graphOpenArticle">Open full Encyclopedia article</button>` : `<p>Expand or collapse this node to explore its documented relationships.</p>`}`;
 }
 
 function renderTaxonomyGraph(search = "") {
@@ -747,11 +779,12 @@ function articleHtml(item) {
   const supportState = algorithmSupportStatus(item);
   const guarded = item.cost_metadata && (item.cost_metadata.level !== "ordinary" || item.cost_metadata.requires_workload_confirmation);
   const stateBadge = supportState === "deprecated" ? `<span class="status-pill support-gray">Deprecated</span>` : supportState === "unsupported" ? `<span class="status-pill support-red">Unsupported</span>` : supportState === "restricted" ? `<span class="status-pill support-amber">Restricted</span>` : `<span class="status-pill support-green">Supported</span>`;
+  const availabilityBadge = item.availability === "unavailable" ? `<span class="status-pill support-amber" data-runtime-availability="unavailable">Optional backend unavailable</span>` : `<span class="status-pill support-green" data-runtime-availability="${escapeHtml(item.availability || "unknown")}">${item.availability === "available" ? "Available" : `Availability ${escapeHtml(item.availability || "unknown")}`}</span>`;
   const costBadge = guarded ? `<span class="status-pill support-amber">Cost varies by configuration</span>` : "";
   const record = runtimeSearchRecords.get(item.id);
   const excerpt = record && searchResultIds?.excerpts?.get(record.identity);
   const excerptHtml = excerpt ? `<span class="knowledge-search-excerpt"><span>${escapeHtml(excerpt.section)}:</span> ${highlightKnowledgeText(excerpt.text, currentSearchQuery)}</span>` : "";
-  return `<details class="card" id="algorithm-${escapeHtml(item.id)}" data-algorithm-card data-id="${escapeHtml(item.id)}" data-paradigm="${escapeHtml(paradigm)}" data-family="${escapeHtml(familyLabel(item))}" data-difficulty="${escapeHtml(level)}"><summary><span class="card-title">${highlightKnowledgeText(title, currentSearchQuery)}</span>${stateBadge}${costBadge}<p class="card-meta">${highlightKnowledgeText(familyLabel(item), currentSearchQuery)} · ${highlightKnowledgeText(categoryLabel(item.category || item.task_type, item.paradigm || item.learning_paradigm), currentSearchQuery)} · ${escapeHtml(paradigm)} · ${escapeHtml(level)}</p>${excerptHtml}</summary><div class="card-body" data-lazy-body></div></details>`;
+  return `<details class="card" id="algorithm-${escapeHtml(item.id)}" data-algorithm-card data-id="${escapeHtml(item.id)}" data-support="${escapeHtml(supportState)}" data-availability="${escapeHtml(item.availability || "unknown")}" data-paradigm="${escapeHtml(paradigm)}" data-family="${escapeHtml(familyLabel(item))}" data-difficulty="${escapeHtml(level)}"><summary><span class="card-title">${highlightKnowledgeText(title, currentSearchQuery)}</span>${stateBadge}${availabilityBadge}${costBadge}<p class="card-meta">${highlightKnowledgeText(familyLabel(item), currentSearchQuery)} · ${highlightKnowledgeText(categoryLabel(item.category || item.task_type, item.paradigm || item.learning_paradigm), currentSearchQuery)} · ${escapeHtml(paradigm)} · ${escapeHtml(level)}</p>${excerptHtml}</summary><div class="card-body" data-lazy-body></div></details>`;
 }
 
 function hydrateDetails(details) {

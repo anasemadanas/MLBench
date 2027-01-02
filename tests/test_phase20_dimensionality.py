@@ -17,7 +17,7 @@ class Phase20DimensionalityRegistryTests(unittest.TestCase):
     def test_optional_ids_are_lazy_and_have_exact_library_provenance(self):
         catalog = discover(refresh=True)
         by_id = {item["id"]: item for item in catalog["algorithms"]}
-        self.assertEqual(len(by_id), 134)
+        self.assertEqual(len(by_id), 139)
         self.assertEqual(catalog["diagnostics"], [])
         self.assertEqual(PHASE20_DR & by_id.keys(), PHASE20_DR)
         modules = {"umap": "umap", "opentsne": "openTSNE", "pacmap": "pacmap"}

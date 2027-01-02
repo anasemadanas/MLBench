@@ -251,10 +251,10 @@ class AlgorithmExecutionTests(unittest.TestCase):
 
     def test_phase17_catalog_expansion_preserves_alias_and_has_zero_diagnostics(self):
         catalog = discover(refresh=True)
-        self.assertEqual(len(catalog["algorithms"]), 134)
+        self.assertEqual(len(catalog["algorithms"]), 139)
         selectable = [item for item in catalog["algorithms"] if item.get("availability") == "available" and not item.get("compatibility_alias_of")]
         optional_available = sum(item.get("availability") == "available" and bool(item.get("optional_dependencies")) for item in catalog["algorithms"])
-        self.assertEqual(len(selectable), 109 + optional_available)
+        self.assertEqual(len(selectable), 114 + optional_available)
         self.assertEqual(catalog["diagnostics"], [])
         self.assertEqual([item["id"] for item in catalog["algorithms"] if item.get("compatibility_alias_of")], ["decision_tree_id3"])
         for item in selectable:
@@ -653,7 +653,7 @@ class AlgorithmExecutionTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         payload = response.get_json()
         listed = {item["id"] for item in payload["algorithms"]}
-        self.assertEqual(len(listed), 134)
+        self.assertEqual(len(listed), 139)
         self.assertIn("scikit-learn", payload["installed_versions"])
         implementation = next(item["implementation_metadata"] for item in payload["algorithms"] if item["id"] == "decision_tree_clf")
         self.assertEqual(implementation["implementation_id"], "native:sklearn.tree.DecisionTreeClassifier")
@@ -661,6 +661,7 @@ class AlgorithmExecutionTests(unittest.TestCase):
             "kmeans", "dbscan", "agglomerative", "pca", "tsne",
             "self_training", "label_propagation", "label_spreading",
             "linear_autoencoder", "linear_contrastive", "q_learning", "sarsa",
+            "expected_sarsa", "double_q_learning", "monte_carlo_control", "n_step_sarsa", "dyna_q",
         }
         self.assertTrue(expected.issubset(listed))
 
@@ -875,10 +876,10 @@ def create_model():
         self.assertEqual(inventory.status_code, 200)
         inventory_ids = [item["id"] for item in inventory.get_json()["algorithms"]]
         selectable_ids = [item["id"] for item in inventory.get_json()["algorithms"] if item.get("availability") == "available" and not item.get("compatibility_alias_of")]
-        self.assertEqual(len(inventory_ids), 134)
-        self.assertEqual(len(set(inventory_ids)), 134)
+        self.assertEqual(len(inventory_ids), 139)
+        self.assertEqual(len(set(inventory_ids)), 139)
         optional_available = sum(item.get("availability") == "available" and bool(item.get("optional_dependencies")) for item in inventory.get_json()["algorithms"])
-        self.assertEqual(len(selectable_ids), 109 + optional_available)
+        self.assertEqual(len(selectable_ids), 114 + optional_available)
         import algorithms.supervised.classification as classification_factory
         import algorithms.supervised.regression as regression_factory
 

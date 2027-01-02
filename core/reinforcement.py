@@ -7,7 +7,7 @@ from environments.examples.gridworld import GridWorld
 from core.common.random_state import read_random_state
 from core.result_schema import common_result, failed_result, run_result
 from core.configuration_instances import annotate_configuration, configuration_plan
-from core.discovery import load_algorithm
+from core.discovery import discover, load_algorithm
 from core.parameter_validation import validate_algorithm_parameters
 from core.model_inspection import retain_fitted
 from core.background_jobs import progress as job_progress
@@ -39,11 +39,28 @@ def run_reinforcement(config, artifact_owner=None):
         raise ValueError("Evaluation episodes must be between 1 and 100000.")
     if max_steps < 1 or max_steps > 10000:
         raise ValueError("Maximum steps per episode must be between 1 and 10000.")
+    discovery = {item["id"]: item for item in discover()["algorithms"]}
+    planning_by_instance = {}
+    for item in plan:
+        metadata = discovery.get(item["algorithm_id"], {})
+        effective_parameters = {**metadata.get("default_parameters", {}), **metadata.get("parameters", {}),
+                                **item["parameters"]}
+        planning_value = effective_parameters.get("planning_steps", 5)
+        planning_by_instance[item["instance_id"]] = (
+            min(20, max(0, planning_value))
+            if item["algorithm_id"] == "dyna_q" and isinstance(planning_value, int)
+            and not isinstance(planning_value, bool) else
+            (20 if item["algorithm_id"] == "dyna_q" else 0)
+        )
     estimated_steps = len(plan) * (episodes + evaluation_episodes) * max_steps
-    if estimated_steps > MAX_TOTAL_RL_STEPS:
+    estimated_planning_updates = sum(
+        episodes * max_steps * planning_by_instance[item["instance_id"]] for item in plan
+    )
+    estimated_work_units = estimated_steps + estimated_planning_updates
+    if estimated_work_units > MAX_TOTAL_RL_STEPS:
         raise ValueError(
-            f"The selected agents and episode settings require up to {estimated_steps} agent steps; "
-            f"the per-request limit is {MAX_TOTAL_RL_STEPS}. Reduce agents, episodes, or maximum episode steps."
+            f"The selected agents and episode settings require up to {estimated_work_units} environment/planning work units; "
+            f"the per-request limit is {MAX_TOTAL_RL_STEPS}. Reduce agents, episodes, steps, or Dyna-Q planning updates."
         )
     seed = read_random_state(config)
     shared_parameters = {
@@ -92,11 +109,13 @@ def run_reinforcement(config, artifact_owner=None):
             training = _run_episodes(
                 env, agent, episodes, max_steps, seed, train=True,
                 requires_next_action=metadata.get("requires_next_action", False),
+                discount_factor=parameters["discount_factor"],
             )
             evaluation = _run_episodes(
                 env, agent, evaluation_episodes, max_steps, seed + episodes,
                 train=False,
                 requires_next_action=metadata.get("requires_next_action", False),
+                discount_factor=parameters["discount_factor"],
             )
             evaluation_policy = (
                 "greedy"
@@ -116,6 +135,7 @@ def run_reinforcement(config, artifact_owner=None):
                 "average_episode_length": float(np.mean(training["episode_lengths"])),
                 "success_rate": float(np.mean(training["successes"])),
                 "episode_count": int(episodes),
+                "planning_updates": int(getattr(agent, "planning_update_count", 0)),
             }
             details = {
                 "training": training,
@@ -125,8 +145,17 @@ def run_reinforcement(config, artifact_owner=None):
                 "moving_average_rewards": training["moving_average_rewards"],
                 "successes": training["successes"],
                 "q_table": agent.q_table.tolist() if hasattr(agent, "q_table") else None,
-                "environment": {"type": "GridWorld", "rows": rows, "columns": columns,
-                                "observation_space": n_states, "action_space": n_actions},
+                "environment": {
+                    "type": "GridWorld", "environment_id": env.environment_id,
+                    "rows": rows, "columns": columns,
+                    "observation_space": n_states, "action_space": n_actions,
+                    "observation_space_spec": {"kind": "discrete_flat_state_ids", "count": n_states,
+                                                "grid_shape": [rows, columns]},
+                    "action_space_spec": {"kind": "discrete", "count": n_actions,
+                                          "labels": ["up", "down", "left", "right"]},
+                    "transition_api": "reset(seed) -> (observation, info); step(action) -> (observation, reward, terminated, truncated, info)",
+                },
+                "planning_updates": int(getattr(agent, "planning_update_count", 0)),
             }
             models.append(annotate_configuration(common_result("reinforcement", metadata["task_type"],
                                         algorithm_id, metadata["name"],
@@ -146,14 +175,20 @@ def run_reinforcement(config, artifact_owner=None):
                 time.perf_counter() - started, {**config, "algorithm_params": item["parameters"]}, exc,
             ), item, metadata.get("name", algorithm_id) if metadata else algorithm_id))
     return run_result("reinforcement", "value_based", config, models, run_id=run_id,
-                      estimated_agent_steps=int(estimated_steps))
+                      estimated_agent_steps=int(estimated_steps),
+                      estimated_planning_updates=int(estimated_planning_updates),
+                      estimated_work_units=int(estimated_work_units))
 
 
 def _run_episodes(env, agent, episode_count, max_steps, seed, train,
-                  requires_next_action):
+                  requires_next_action, discount_factor=0.95):
     rewards = []
     episode_lengths = []
     successes = []
+    discounted_returns = []
+    terminated_episodes = 0
+    truncated_episodes = 0
+    total_environment_steps = 0
     evaluation_action = getattr(agent, "select_evaluation_action", None)
     select_action = (
         evaluation_action
@@ -163,27 +198,49 @@ def _run_episodes(env, agent, episode_count, max_steps, seed, train,
     for episode in range(episode_count):
         job_progress(f"Reinforcement episode {episode + 1}/{episode_count}", episode, episode_count)
         state, _ = env.reset(seed=seed + episode)
+        if train and callable(getattr(agent, "start_episode", None)):
+            agent.start_episode()
         action = agent.select_action(state) if train else select_action(state)
         total_reward = 0.0
+        discounted_return = 0.0
+        discount = 1.0
         terminated = False
+        truncated = False
+        next_action = None
         for step in range(max_steps):
-            next_state, reward, terminated, truncated, _ = env.step(action)
+            next_state, reward, terminated, environment_truncated, _ = env.step(action)
+            truncated = bool(environment_truncated or (step == max_steps - 1 and not terminated))
+            terminated = bool(terminated)
             total_reward += reward
+            discounted_return += discount * reward
+            discount *= discount_factor
             if train:
-                next_action = agent.select_action(next_state)
+                next_action = (
+                    agent.select_action(next_state)
+                    if not terminated and (not truncated or requires_next_action)
+                    else None
+                )
                 if requires_next_action:
                     agent.update(state, action, reward, next_state, next_action, terminated)
                 else:
                     agent.update(state, action, reward, next_state, terminated)
-                action = next_action
+                if not (terminated or truncated):
+                    action = next_action
             elif not (terminated or truncated):
                 action = select_action(next_state)
             state = next_state
             if terminated or truncated:
                 break
+        if train and callable(getattr(agent, "end_episode", None)):
+            agent.end_episode(terminated=terminated, truncated=truncated,
+                              final_state=state, final_action=next_action)
         rewards.append(total_reward)
+        discounted_returns.append(discounted_return)
         episode_lengths.append(step + 1)
         successes.append(1.0 if terminated else 0.0)
+        terminated_episodes += int(terminated)
+        truncated_episodes += int(truncated and not terminated)
+        total_environment_steps += step + 1
 
     moving_window = min(100, episode_count)
     moving = [
@@ -195,6 +252,10 @@ def _run_episodes(env, agent, episode_count, max_steps, seed, train,
         "episode_lengths": episode_lengths,
         "moving_average_rewards": moving,
         "successes": successes,
+        "discounted_returns": discounted_returns,
+        "terminated_episodes": terminated_episodes,
+        "truncated_episodes": truncated_episodes,
+        "total_environment_steps": total_environment_steps,
     }
 
 
@@ -208,4 +269,8 @@ def _episode_metrics(episodes):
         "average_episode_length": float(np.mean(lengths)),
         "success_rate": float(np.mean(successes)),
         "episode_count": int(len(rewards)),
+        "average_discounted_return": float(np.mean(episodes["discounted_returns"])),
+        "terminated_episodes": int(episodes["terminated_episodes"]),
+        "truncated_episodes": int(episodes["truncated_episodes"]),
+        "total_environment_steps": int(episodes["total_environment_steps"]),
     }

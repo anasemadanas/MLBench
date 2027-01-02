@@ -23,7 +23,7 @@ class Phase20AnomalyRegistryTests(unittest.TestCase):
     def test_optional_ids_and_provenance_are_registered_without_importing_pyod(self):
         catalog = discover(refresh=True)
         by_id = {item["id"]: item for item in catalog["algorithms"]}
-        self.assertEqual(len(by_id), 134)
+        self.assertEqual(len(by_id), 139)
         self.assertEqual(catalog["diagnostics"], [])
         self.assertEqual(PHASE20_ANOMALY & by_id.keys(), PHASE20_ANOMALY)
         for algorithm_id in PHASE20_ANOMALY:

@@ -96,11 +96,13 @@ export function buildKnowledgeCatalog(registry = [], sections = [], educationalE
   const runtime = new Map();
   const sectionById = new Map(sections.map((section) => [section.id, section]));
   for (const item of registry) {
-    if (!item?.id || item.compatibility_alias_of || item.availability === "unavailable" || item.status === "invalid") continue;
+    if (!item?.id || item.compatibility_alias_of || item.status === "invalid" || item.implementation_status === "unimplemented") continue;
+    const availability = item.availability || "unknown";
     runtime.set(item.id, {
       identity: `runtime:${item.id}`, kind: "runtime", runtimeId: item.id, name: item.variant_name || item.name || item.id,
       paradigm: item.paradigm || item.learning_paradigm || "other", task: item.category || item.task_type || "other",
-      family: item.family_name || item.name || item.id, support: item.status === "deprecated" ? "deprecated" : ["restricted", "confirmation_required"].includes(item.availability) ? "restricted" : "supported",
+      family: item.family_name || item.name || item.id, support: item.status === "deprecated" ? "deprecated" : ["restricted", "confirmation_required"].includes(availability) ? "restricted" : "supported",
+      availability, availabilityReason: item.availability_reason || item.resource_warning || null,
       registry: item, article: null, variants: [], options: [], implementations: [item.implementation_metadata].filter(Boolean),
       sectionId: sectionIdFor(item.category || item.task_type || "other"), sectionTitle: sectionById.get(sectionIdFor(item.category || item.task_type))?.title || item.category || item.task_type || "Other",
       sectionLetter: sectionById.get(sectionIdFor(item.category || item.task_type))?.letter || "", familyContext: null,
@@ -248,7 +250,8 @@ export function buildKnowledgeCatalog(registry = [], sections = [], educationalE
 export function knowledgeCatalogCounts(catalog, registeredCount) {
   const runtime = catalog.filter((item) => item.kind === "runtime");
   const educational = catalog.filter((item) => item.kind === "educational");
-  return Object.freeze({ registered: registeredCount, selectable: runtime.length, scientificIdentities: catalog.length,
+  return Object.freeze({ registered: registeredCount, selectable: runtime.filter((item) => item.availability !== "unavailable").length,
+    registeredRuntime: runtime.length, scientificIdentities: catalog.length,
     educationalOnly: educational.length, independentArticles: new Set([...runtime, ...educational].map((item) => item.identity)).size });
 }
 
@@ -371,7 +374,8 @@ export function buildKnowledgeTaxonomy(catalog, libraryEntries = []) {
     const recordId = `record:${record.identity}`;
     const sourceKind = record.sourceEntry?.kind || sourceArticle?.kind || "educational";
     ensureNode(recordId, record.name, record.kind === "runtime" ? "algorithm" : sourceKind === "family" ? "educational" : sourceKind, {
-      recordIdentity: record.identity, support: record.support, sectionId: record.sectionId, family: record.family, primaryParentId: familyId,
+      recordIdentity: record.identity, support: record.support, availability: record.availability || "unknown",
+      availabilityReason: record.availabilityReason || null, sectionId: record.sectionId, family: record.family, primaryParentId: familyId,
     });
     addEdge(familyId, recordId);
     const implementationMetadata = record.registry?.implementation_metadata || {};
@@ -614,7 +618,8 @@ function quickSearchParts(record) {
     name: [record.name, registry.name, registry.variant_name].filter(Boolean).join(" "),
     aliases: [registry.aliases, source.aliases, source.legacyArticleNames, source.legacyArticleIds, record.crossReferences?.map((item) => item.name)].flat(2).filter(Boolean).join(" "),
     options: [variants, Array.isArray(record.options) ? record.options.map((item) => item.name) : [], Array.isArray(source.options) ? source.options.map((item) => item.name) : [], Array.isArray(source.article?.options) ? source.article.options.map((item) => item.name) : [], options, schemas].flat(5).filter(Boolean).join(" "),
-    general: [record.runtimeId, record.support, record.sectionTitle, record.sectionLetter,
+    general: [record.runtimeId, record.support, record.availability, record.availabilityReason,
+      registry.implementation_status, registry.optional_dependencies, record.sectionTitle, record.sectionLetter,
       record.implementations, source.kind, source.runtime_id, source.runtime_ids, source.implementation, source.library_availability,
       registry.id, registry.category, registry.task_type, registry.supported_tasks, registry.parameters, registry.default_parameters,
       metadata.library, metadata.module, metadata.class, metadata.installed_versions].flat(5).filter(Boolean).join(" "),
@@ -875,13 +880,21 @@ export function catalogEncyclopediaSections(catalog) {
     });
     const section = sections.get(record.sectionId);
     if (!section.groups.has(record.family)) section.groups.set(record.family, { ...record.familyContext, entries: [] });
-    const entry = record.sourceEntry || record.article || {
-      ...record.registry, name: record.name, kind: "algorithm", runtime_id: record.runtimeId,
-      support_status: record.support, implementation: record.registry?.implementation_metadata?.class || "Registry implementation",
-      library_availability: "Current authoritative discovery record.", variants: "See live registry parameter schema.",
-      objective: "See the executable article linked from the registry-backed configuration.",
-      cost: "See discovery cost metadata and the active configuration.",
-    };
+    const source = record.sourceEntry || record.article || {};
+    const entry = record.kind === "runtime" ? {
+      ...source,
+      name: source.name || record.name,
+      kind: "algorithm",
+      runtime_id: record.runtimeId,
+      support_status: record.support,
+      availability_status: record.availability,
+      availability_reason: record.availabilityReason,
+      implementation: [record.registry?.implementation_metadata?.library, record.registry?.implementation_metadata?.class].filter(Boolean).join(" · ") || source.implementation || "Registry implementation",
+      library_availability: record.availability === "available" ? "Available in the current runtime." : record.availability === "unavailable" ? `Implemented in MLBench; optional backend unavailable in the current runtime.${record.availabilityReason ? ` ${record.availabilityReason}` : ""}` : `Registry availability: ${record.availability}.`,
+      native_parameters: record.registry?.parameter_schema || {},
+      native_defaults: record.registry?.default_parameters || {},
+      restrictions: record.registry?.restrictions || record.registry?.resource_limits || {},
+    } : source;
     section.groups.get(record.family).entries.push(entry);
   }
   return [...sections.values()].map((section) => ({ ...section, groups: [...section.groups.values()] }));

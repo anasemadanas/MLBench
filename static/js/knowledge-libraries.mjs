@@ -377,6 +377,59 @@ export const libraryEntries = Object.freeze(normalizedLibraryEntries.map((item) 
   components: Object.freeze([...item.components, ...(libraryChildrenByParent.get(item.id) || [])]),
 })));
 
+/** Project live registry availability onto implementation mappings without treating package presence as integration status. */
+export function synchronizeLibraryImplementations(entries, registry) {
+  const byId = new Map((registry || []).filter((item) => item?.id).map((item) => [item.id, item]));
+  return entries.map((entry) => {
+    const libraryNames = new Set([entry.name, entry.distribution, entry.import_namespace].filter(Boolean).map((name) => String(name).toLowerCase()));
+    const matchesLibrary = (item) => String(item.implementation_metadata?.library || "").split(/[,;]/).map((name) => name.trim().toLowerCase()).some((name) => libraryNames.has(name));
+    const runtimeMappings = (registry || []).filter((item) => item.implementation_status === "implemented" && matchesLibrary(item)).map((item) => ({
+      algorithmId: item.id,
+      className: item.implementation_metadata?.class || item.name || item.id,
+      importPath: item.implementation_metadata?.module || "",
+      api: null,
+      executable: true,
+      implementation: item.implementation_metadata?.implementation || "native",
+      role: "estimator",
+    }));
+    const mappingSources = [...(entry.implementation_mappings || []), ...runtimeMappings];
+    const mappings = [...new Map(mappingSources.map((mapping) => [mapping.algorithmId ? `${mapping.algorithmId}:${mapping.className}` : `${mapping.className}:${mapping.importPath || ""}`, mapping])).values()]
+      .map((mapping) => {
+        const item = mapping.algorithmId ? byId.get(mapping.algorithmId) : null;
+        const implementationStatus = item?.implementation_status || (mapping.algorithmId ? "unverified" : "educational");
+        return {
+          ...mapping,
+          executable: implementationStatus === "implemented" && mapping.role !== "infrastructure",
+          implementationStatus,
+          supportStatus: implementationStatus === "implemented" ? "supported" : "unsupported",
+          availabilityStatus: item?.availability || "unknown",
+          availabilityReason: item?.availability_reason || item?.resource_warning || null,
+          optionalDependencies: item?.optional_dependencies || [],
+          implementationMetadata: item?.implementation_metadata || {},
+          parameterSchema: item?.parameter_schema || {},
+          defaults: item?.default_parameters || {},
+          restrictions: item?.restrictions || item?.resource_limits || {},
+        };
+      });
+    const matchingVersions = mappings.flatMap((mapping) => Object.entries(mapping.implementationMetadata.installed_versions || {}));
+    const version = matchingVersions.find(([name]) => libraryNames.has(name.toLowerCase()))?.[1] || null;
+    const executableMappings = mappings.filter((mapping) => mapping.implementationStatus === "implemented");
+    const availableCount = executableMappings.filter((mapping) => mapping.availabilityStatus === "available").length;
+    const unavailableCount = executableMappings.filter((mapping) => mapping.availabilityStatus === "unavailable").length;
+    const availability = executableMappings.length
+      ? `Current registry snapshot: ${availableCount} executable mapping(s) available and ${unavailableCount} unavailable${unavailableCount ? `; optional dependencies: ${[...new Set(executableMappings.flatMap((mapping) => mapping.optionalDependencies))].join(", ")}` : ""}.`
+      : entry.availability;
+    return {
+      ...entry,
+      availability,
+      verifiedInstalledVersion: version,
+      mappings,
+      availabilityStatus: version ? "installed" : "external",
+      integrationStatus: mappings.some((mapping) => mapping.executable) ? "executable" : mappings.some((mapping) => mapping.role === "infrastructure") ? "supporting" : "educational",
+    };
+  });
+}
+
 export function filterLibraryEntries(entries, { query = "", category = "all", domain = "all", integration = "all", availability = "all", maintenance = "all" } = {}) {
   const terms = String(query).trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
   return entries.filter((entry) => {

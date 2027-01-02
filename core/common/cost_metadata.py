@@ -28,6 +28,8 @@ CONFIGURATION_DEPENDENT = frozenset({
     # Graph propagation and epoch/step-controlled learning.
     "label_propagation", "label_spreading", "self_training",
     "linear_autoencoder", "linear_contrastive", "q_learning", "sarsa",
+    "expected_sarsa", "double_q_learning", "monte_carlo_control", "n_step_sarsa",
+    "dyna_q",
 })
 _EXPLANATIONS = {
     "gaussian_process_clf": "Dense kernel storage grows quadratically with rows; fitting work is approximately cubic and multiplies with multiclass strategy and optimizer restarts.",
@@ -93,6 +95,11 @@ _CONFIGURATION_EXPLANATIONS = {
     "linear_contrastive": "Training repeats positive/negative pair operations for every epoch and retains per-epoch loss values.",
     "q_learning": "Agent work is bounded by training plus evaluation episodes times maximum steps; the server enforces a five-million-step request cap.",
     "sarsa": "Agent work is bounded by training plus evaluation episodes times maximum steps; the server enforces a five-million-step request cap.",
+    "expected_sarsa": "Agent work is bounded by training plus evaluation episodes times maximum steps; exploration distributions are discrete and the server enforces a five-million-work-unit request cap.",
+    "double_q_learning": "Two state-action tables are bounded by the finite GridWorld and share the five-million-work-unit request cap.",
+    "monte_carlo_control": "One bounded episode of state-action-reward history is retained at a time; the server enforces the five-million-work-unit request cap.",
+    "n_step_sarsa": "At most n_step transitions are buffered per agent; n_step is capped at 100 and total work is capped at five million units.",
+    "dyna_q": "The deterministic GridWorld model is bounded by its finite state-action table; planning_steps is capped at 20 and planning updates count against the five-million-work-unit cap.",
 }
 
 ADVANCED_INPUT_REQUIREMENTS = frozenset({"svm", "nu_svc", "svr", "nu_svr"})

@@ -25,7 +25,7 @@ class Phase19RegistryTests(unittest.TestCase):
     def test_optional_backends_are_registered_with_actionable_availability(self):
         catalog = discover(refresh=True)
         by_id = {item["id"]: item for item in catalog["algorithms"]}
-        self.assertEqual(len(by_id), 134)
+        self.assertEqual(len(by_id), 139)
         self.assertEqual(catalog["diagnostics"], [])
         for algorithm_id, dependency in PHASE19.items():
             item = by_id[algorithm_id]

@@ -343,7 +343,10 @@ class EvaluationConfigurationTests(unittest.TestCase):
         for score, direct_score in (("f", f_classif), ("mutual_info", mutual_info_classif)):
             for method in ("k_best", "percentile"):
                 with self.subTest(method=method, score=score):
-                    settings = {"method": method, "score": score, "k": 2, "percentile": 40}
+                    settings = {"method": method, "score": score,
+                                "k": 2} if method == "k_best" else {
+                                    "method": method, "score": score, "percentile": 40,
+                                }
                     selector = make_feature_selector(settings, "classification", random_state=17)
                     direct_function = direct_score if score == "f" else lambda x, y: mutual_info_classif(x, y, random_state=17)
                     reference = (SelectKBest(direct_function, k=2) if method == "k_best"
@@ -352,7 +355,10 @@ class EvaluationConfigurationTests(unittest.TestCase):
                     actual = selector.fit(values, target).get_support()
                     np.testing.assert_array_equal(actual, expected)
         for method in ("select_from_model", "rfe"):
-            selector = make_feature_selector({"method": method, "max_features": 2, "step": 0.5},
+            settings = {"method": method, "max_features": 2} if method == "select_from_model" else {
+                "method": method, "max_features": 2, "step": 0.5,
+            }
+            selector = make_feature_selector(settings,
                                              "classification", random_state=17)
             selector.fit(values, target)
             self.assertEqual(int(selector.get_support().sum()), 2)

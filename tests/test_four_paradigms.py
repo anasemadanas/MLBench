@@ -27,7 +27,7 @@ class FourParadigmTests(unittest.TestCase):
         self.assertIn("pca", ids)
         self.assertIn("self_training", ids)
         self.assertIn("q_learning", ids)
-        self.assertEqual(len(ids), 134)
+        self.assertEqual(len(ids), 139)
         self.assertEqual(discovered["diagnostics"], [])
         self.assertEqual(discovered["installed_versions"]["scikit-learn"], sklearn.__version__)
 

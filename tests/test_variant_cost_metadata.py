@@ -30,7 +30,7 @@ class VariantCostMetadataTests(unittest.TestCase):
     def test_discovery_exposes_option_costs_without_changing_registry_counts(self):
         catalog = discover()["algorithms"]
         selectable = [item for item in catalog if not item.get("compatibility_alias_of")]
-        self.assertEqual((len(catalog), len(selectable)), (123, 122))
+        self.assertEqual((len(catalog), len(selectable)), (139, 138))
         logistic = next(item for item in catalog if item["id"] == "logistic_regression")
         option = next(item for item in logistic["cost_metadata"]["variant_options"]
                       if item["parameter"] == "solver" and item["value"] == "newton-cholesky")

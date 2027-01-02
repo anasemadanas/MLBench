@@ -205,7 +205,7 @@ class PhaseTwoParameterTests(unittest.TestCase):
         self.assertEqual(legacy_alias["compatibility_alias_of"], "decision_tree_clf")
 
     def test_discovery_exposes_complete_implementation_provenance(self):
-        self.assertEqual(len(self.algorithms), 134)
+        self.assertEqual(len(self.algorithms), 139)
         for algorithm_id, metadata in self.algorithms.items():
             with self.subTest(algorithm=algorithm_id):
                 provenance = metadata["implementation_metadata"]

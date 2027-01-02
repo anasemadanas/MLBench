@@ -16,27 +16,10 @@ function cardHtml(title, body, searchable = "") {
 function renderLibraryDirectory(module) {
   if (search && !search.value) search.value = new URLSearchParams(location.search).get("q") || "";
   const runtime = (() => { try { return JSON.parse(sessionStorage.getItem("mlbench.knowledge.algorithm-catalog.v1") || "[]"); } catch { return []; } })();
-  const installed = (() => { try { return JSON.parse(sessionStorage.getItem("mlbench.knowledge.installed-versions.v1") || "{}"); } catch { return {}; } })();
-  activeLibraries = module.libraryEntries.map((source) => {
-    const version = installed[source.distribution] || installed[source.name] || null;
-    const runtimeMappings = runtime.filter((item) => {
-      const declared = String(item.implementation_metadata?.library || "").toLowerCase();
-      const libraryName = source.name.toLowerCase();
-      return declared === libraryName || (libraryName === "numpy" && /\bnumpy\b/.test(declared)) ||
-        (libraryName === "pandas" && /\bpandas\b/.test(declared));
-    }).map((item) => ({
-      algorithmId: item.id, className: item.implementation_metadata?.class || item.name || item.id,
-      importPath: item.implementation_metadata?.module || "", api: null, executable: true,
-      implementation: item.implementation_metadata?.implementation || "native",
-      role: ["numpy", "pandas"].includes(source.name.toLowerCase()) ? "infrastructure" : "estimator",
-    })).map((mapping) => mapping.role === "infrastructure" ? { ...mapping, executable: false } : mapping);
-    const mappings = [...(source.implementation_mappings || []), ...runtimeMappings]
-      .filter((mapping, index, values) => values.findIndex((candidate) => candidate.algorithmId === mapping.algorithmId && candidate.className === mapping.className) === index);
-    return { ...source, verifiedInstalledVersion: version, mappings,
-      availabilityStatus: version ? "installed" : "external",
-      integrationStatus: mappings.some((mapping) => mapping.executable) ? "executable" : mappings.some((mapping) => mapping.role === "infrastructure") ? "supporting" : "educational",
-      maintenanceStatus: /archived|retired|discontinued/i.test(source.maintenance || "") ? "archived" : /maintenance phase|maintenance only/i.test(source.maintenance || "") ? "maintenance" : "unverified" };
-  });
+  activeLibraries = module.synchronizeLibraryImplementations(module.libraryEntries, runtime).map((library) => ({
+    ...library,
+    maintenanceStatus: /archived|retired|discontinued/i.test(library.maintenance || "") ? "archived" : /maintenance phase|maintenance only/i.test(library.maintenance || "") ? "maintenance" : "unverified",
+  }));
   const selectValues = [
     [...new Set(activeLibraries.map((item) => item.category))].sort(),
     [...new Set(activeLibraries.flatMap((item) => item.scientific_domains || []))].sort(),
@@ -56,8 +39,13 @@ function renderLibraryDirectory(module) {
     const mappings = library.mappings.map((mapping) => {
       const href = mapping.algorithmId ? `/knowledge-center.html#algorithm/${encodeURIComponent(mapping.algorithmId)}`
         : mapping.articleHash ? `/knowledge-center.html#${encodeURIComponent(mapping.articleHash)}` : "/knowledge-center.html";
-      const implementationLabel = mapping.role === "infrastructure" ? "MLBench infrastructure dependency" : mapping.executable ? mapping.implementation === "custom" ? "MLBench custom implementation" : "MLBench native library implementation" : "External implementation";
-      return `<li><a href="${escapeHtml(href)}">${escapeHtml(mapping.className)}</a>${mapping.importPath ? ` <code>${escapeHtml(mapping.importPath)}</code>` : ""}${mapping.api ? ` · <a href="${escapeHtml(mapping.api)}" target="_blank" rel="noopener noreferrer">API</a>` : ""}${mapping.equivalence ? `<p class="mapping-note">${escapeHtml(mapping.equivalence)}</p>` : ""} <span class="status-pill">${implementationLabel}</span></li>`;
+      const implementationLabel = mapping.role === "infrastructure" ? "MLBench infrastructure dependency" : mapping.executable ? mapping.implementation === "custom" ? "MLBench custom implementation" : "MLBench native library implementation" : "Not verified in the current registry";
+      const availabilityLabel = mapping.availabilityStatus === "available" ? "Available" : mapping.availabilityStatus === "unavailable" ? "Optional backend unavailable" : `Availability ${mapping.availabilityStatus}`;
+      const provenance = [mapping.implementationMetadata.library, mapping.implementationMetadata.class, ...Object.entries(mapping.implementationMetadata.installed_versions || {}).map(([name, version]) => `${name} ${version}`)].filter(Boolean).join(" · ");
+      const parameterNames = Object.keys(mapping.parameterSchema);
+      const parameterDetails = parameterNames.length || Object.keys(mapping.restrictions).length || mapping.optionalDependencies.length
+        ? `<details class="library-mapping-details"><summary>Registry parameters and restrictions</summary>${parameterNames.length ? `<p><strong>Exposed parameters and supported values:</strong> <code>${escapeHtml(JSON.stringify(mapping.parameterSchema))}</code></p><p><strong>Defaults:</strong> <code>${escapeHtml(JSON.stringify(mapping.defaults))}</code></p>` : ""}${mapping.optionalDependencies.length ? `<p><strong>Optional dependencies:</strong> ${mapping.optionalDependencies.map(escapeHtml).join(", ")}</p>` : ""}${mapping.availabilityReason ? `<p><strong>Availability:</strong> ${escapeHtml(mapping.availabilityReason)}</p>` : ""}${Object.keys(mapping.restrictions).length ? `<p><strong>Restrictions:</strong> <code>${escapeHtml(JSON.stringify(mapping.restrictions))}</code></p>` : ""}</details>` : "";
+      return `<li><a href="${escapeHtml(href)}">${escapeHtml(mapping.className)}</a>${mapping.importPath ? ` <code>${escapeHtml(mapping.importPath)}</code>` : ""}${mapping.api ? ` · <a href="${escapeHtml(mapping.api)}" target="_blank" rel="noopener noreferrer">API</a>` : ""}${mapping.equivalence ? `<p class="mapping-note">${escapeHtml(mapping.equivalence)}</p>` : ""} <span class="status-pill">${implementationLabel}</span> <span class="status-pill ${mapping.availabilityStatus === "available" ? "support-green" : "support-amber"}" data-implementation-availability="${escapeHtml(mapping.availabilityStatus)}">${escapeHtml(availabilityLabel)}</span>${provenance ? `<p><strong>Provenance:</strong> ${escapeHtml(provenance)}</p>` : ""}${parameterDetails}</li>`;
     }).join("");
     const version = library.verifiedInstalledVersion || library.version;
     const verificationGaps = library.verification_gaps?.length ? `<details class="library-verification-gaps"><summary>Unverified metadata and compatibility questions</summary><ul>${library.verification_gaps.map((gap) => `<li>${escapeHtml(gap)}</li>`).join("")}</ul></details>` : "";

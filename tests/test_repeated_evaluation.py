@@ -45,6 +45,7 @@ class RepeatedEvaluationTests(unittest.TestCase):
         self.assertEqual(result["training_size"], 70)
         self.assertEqual(result["train_rows"], 42)
         self.assertEqual(result["test_rows"], 18)
+        self.assertGreaterEqual(result["estimated_preprocessing_work_units"], 0)
         self.assertEqual(len(model["repeat_results"]), 10)
         self.assertEqual(model["successful_repeats"], 10)
         self.assertEqual(model["failed_repeats"], 0)

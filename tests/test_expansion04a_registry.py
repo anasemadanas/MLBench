@@ -24,7 +24,7 @@ class Expansion04ARegistryTests(unittest.TestCase):
     def test_registry_counts_and_compatibility_alias_are_preserved(self):
         result = discover(refresh=True)
         algorithms = result['algorithms']
-        self.assertEqual(len(algorithms), 134)
-        self.assertEqual(sum(not item.get('compatibility_alias_of') for item in algorithms), 122)
+        self.assertEqual(len(algorithms), 139)
+        self.assertEqual(sum(not item.get('compatibility_alias_of') for item in algorithms), 138)
         aliases = [item for item in algorithms if item.get('compatibility_alias_of')]
         self.assertEqual([(item['id'], item['compatibility_alias_of']) for item in aliases], [('decision_tree_id3', 'decision_tree_clf')])

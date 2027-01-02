@@ -1,4 +1,5 @@
 import numpy as np
+from environments.reinforcement_policy import DiscreteExplorationPolicy
 
 ALGORITHM = {
     "id": "q_learning",
@@ -19,20 +20,24 @@ ALGORITHM = {
 
 class QLearningAgent:
     def __init__(self, n_states, n_actions, learning_rate=0.1, discount_factor=0.95,
-                 epsilon=0.1, random_seed=42):
+                 epsilon=0.1, random_seed=42, parameters=None):
         self.q_table = np.zeros((int(n_states), int(n_actions)), dtype=float)
         self.learning_rate = float(learning_rate)
         self.discount_factor = float(discount_factor)
         self.epsilon = float(epsilon)
         self.rng = np.random.default_rng(int(random_seed))
+        self.policy = DiscreteExplorationPolicy(n_states, n_actions, {
+            **(parameters or {}), "epsilon": epsilon,
+        }, self.rng)
 
     def select_action(self, state):
-        if self.rng.random() < self.epsilon:
-            return int(self.rng.integers(self.q_table.shape[1]))
-        return int(np.argmax(self.q_table[int(state)]))
+        return self.policy.select(state, self.q_table[int(state)])
 
     def select_evaluation_action(self, state):
         return int(np.argmax(self.q_table[int(state)]))
+
+    def start_episode(self):
+        self.policy.start_episode()
 
     def update(self, state, action, reward, next_state, terminated=False):
         target = reward
@@ -52,4 +57,5 @@ def create_agent(n_states, n_actions, parameters=None):
         discount_factor=parameters.get("discount_factor", 0.95),
         epsilon=parameters.get("epsilon", 0.1),
         random_seed=parameters.get("random_seed", 42),
+        parameters=parameters,
     )

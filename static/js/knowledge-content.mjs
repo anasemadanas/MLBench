@@ -1,6 +1,6 @@
 // Versioned educational material. Estimator names, parameters and provenance
 // come from the existing discovery catalog, never from this content file.
-export const KNOWLEDGE_VERSION = 5;
+export const KNOWLEDGE_VERSION = 6;
 
 export function nativeEstimatorReference(metadata = {}) {
   if (metadata.library !== "scikit-learn" || metadata.implementation !== "native" || !metadata.module || !metadata.class) return null;
@@ -91,6 +91,11 @@ const groups = {
   anomaly_boundary: ["one_class_svm", "sgd_one_class_svm"],
   rl_q: ["q_learning"],
   rl_sarsa: ["sarsa"],
+  rl_expected_sarsa: ["expected_sarsa"],
+  rl_double_q: ["double_q_learning"],
+  rl_monte_carlo: ["monte_carlo_control"],
+  rl_n_step_sarsa: ["n_step_sarsa"],
+  rl_dyna: ["dyna_q"],
 };
 
 const topicAssignments = Object.entries(groups).flatMap(([topic, ids]) => ids.map((id) => [id, topic]));
@@ -98,7 +103,7 @@ export const duplicateTopicIds = Object.freeze([...new Set(topicAssignments
   .map(([id]) => id).filter((id, index) => topicAssignments.findIndex(([candidate]) => candidate === id) !== index))].sort());
 export const algorithmTopics = Object.freeze(Object.fromEntries(topicAssignments));
 
-const advancedTopics = new Set(["bayes_categorical_custom", "tree_id3", "stacking", "gaussian_process", "cluster_spectral", "reduce_ica", "reduce_nmf", "reduce_tsne", "anomaly_local", "anomaly_boundary", "rl_q", "rl_sarsa", "contrastive", "autoencoder"]);
+const advancedTopics = new Set(["bayes_categorical_custom", "tree_id3", "stacking", "gaussian_process", "cluster_spectral", "reduce_ica", "reduce_nmf", "reduce_tsne", "anomaly_local", "anomaly_boundary", "rl_q", "rl_sarsa", "rl_expected_sarsa", "rl_double_q", "rl_monte_carlo", "rl_n_step_sarsa", "rl_dyna", "contrastive", "autoencoder"]);
 export const algorithmDifficulty = Object.freeze(Object.fromEntries(
   Object.entries(algorithmTopics).map(([id, topic]) => [id, advancedTopics.has(topic) ? "advanced" : "beginner"])
 ));
@@ -985,6 +990,11 @@ export const topics = Object.freeze({
   anomaly_boundary: common("One-Class SVM", "One-Class SVM learns a boundary around most training points and flags points outside it.", "It estimates a support region in feature space; kernel, ν and scale determine the boundary and tolerated outlier fraction behavior.", "A kernel decision function separates the origin from a high-coverage mapped data region; negative decision values identify outliers.", { assumptions: ["Training data largely represents the inlier distribution.", "Kernel geometry separates normal support from anomalies."], scaling: "Usually strongly scale-sensitive.", references: ["https://scikit-learn.org/stable/modules/outlier_detection.html#one-class-svm"] }),
   rl_q: common("Q-Learning", "Q-Learning learns a table of action values and updates toward the best next action.", "It is an off-policy temporal-difference control rule; the target uses max_a′ Q(s′,a′), independent of the behavior action selected next.", "Q(s,a)←Q(s,a)+α[r+γ max_a′Q(s′,a′)-Q(s,a)] (terminal next-state value is zero).", { assumptions: ["State/action representation is bounded by the environment implementation.", "Exploration must visit useful state-action pairs; reward defines the goal."], scaling: "Not applicable to tabular values; state discretization/representation matters.", references: ["https://incompleteideas.net/book/the-book-2nd.html", "/algorithms/reinforcement/value_based/q_learning.py"] }),
   rl_sarsa: common("SARSA", "SARSA updates a state-action value using the next action the agent actually selected.", "SARSA is on-policy temporal-difference control. Its next-action target reflects the behavior policy, including exploration.", "Q(s,a)←Q(s,a)+α[r+γQ(s′,a′)-Q(s,a)]; terminal next-state value is zero.", { assumptions: ["The environment exposes valid state, action, reward and terminal transitions.", "The behavior policy determines the learned on-policy value."], references: ["https://incompleteideas.net/book/the-book-2nd.html", "/algorithms/reinforcement/value_based/sarsa.py"] }),
+  rl_expected_sarsa: common("Expected SARSA", "Expected SARSA averages the next-state action values under the current behavior policy.", "It is on-policy TD control; epsilon-greedy or softmax probabilities define the expectation. Termination suppresses bootstrapping; time-limit truncation retains it.", "Q(s,a)←Q(s,a)+α[r+γΣa′π(a′|s′)Q(s′,a′)-Q(s,a)]", { assumptions: ["The policy distribution in the expectation matches the configured behavior policy.", "The finite discrete action set is enumerable."], references: ["https://incompleteideas.net/book/the-book-2nd.html", "/algorithms/reinforcement/value_based/expected_sarsa.py"] }),
+  rl_double_q: common("Double Q-Learning", "Double Q-Learning maintains two action-value tables and separates bootstrap action selection from value evaluation.", "Each update randomly selects one table. The mean table drives behavior and greedy evaluation. This can reduce maximization bias but does not guarantee unbiased estimates.", "Qᴬ(s,a)←Qᴬ(s,a)+α[r+γQᴮ(s′,argmaxa′Qᴬ(s′,a′))-Qᴬ(s,a)] (or swap A and B).", { references: ["https://doi.org/10.1609/aaai.v24i1.7561", "/algorithms/reinforcement/value_based/double_q_learning.py"] }),
+  rl_monte_carlo: common("Monte Carlo Control", "Monte Carlo Control updates action values using sampled complete episode returns.", "The visit mode selects first-visit or every-visit updates. A constant learning rate moves toward each return; time-limit truncation bootstraps from the current policy value.", "Gₜ=Rₜ₊₁+γRₜ₊₂+…; Q(Sₜ,Aₜ)←Q(Sₜ,Aₜ)+α[Gₜ-Q(Sₜ,Aₜ)]", { assumptions: ["One bounded episode of transitions is retained at a time.", "The returns depend on the configured environment, behavior policy, seed and episode horizon."], references: ["https://incompleteideas.net/book/the-book-2nd.html", "/algorithms/reinforcement/value_based/monte_carlo_control.py"] }),
+  rl_n_step_sarsa: common("N-step SARSA", "N-step SARSA combines up to n observed rewards with the value of the next action selected by its behavior policy.", "It is on-policy multi-step TD control. A terminal transition suppresses the bootstrap; a time-limit truncation bootstraps from the selected final action.", "Gₜ:ₜ₊ₙ=Σᵢ₌₀ⁿ⁻¹γⁱRₜ₊ᵢ₊₁+γⁿQ(Sₜ₊ₙ,Aₜ₊ₙ)", { assumptions: ["The selected bootstrap action is retained for the on-policy target.", "The transition buffer is capped at n_step≤100."], references: ["https://incompleteideas.net/book/the-book-2nd.html", "/algorithms/reinforcement/value_based/n_step_sarsa.py"] }),
+  rl_dyna: common("Dyna-Q", "Dyna-Q alternates real one-step Q-learning with planning updates from an empirical transition model.", "The model stores the latest deterministic transition for each observed state-action pair. Planning samples only observed pairs and uses the same Q-learning target.", "Real and simulated: Q(s,a)←Q(s,a)+α[r+γmaxa′Q(s′,a′)-Q(s,a)]", { assumptions: ["The current GridWorld is deterministic and the model is finite.", "Planning work is explicitly bounded and included in the request budget."], references: ["https://doi.org/10.1016/0004-3702(90)90025-U", "/algorithms/reinforcement/value_based/dyna_q.py"] }),
 });
 
 export const guideTopics = Object.freeze({
@@ -1334,8 +1344,8 @@ export const educationalEntries = Object.freeze([
   educationalEntry("reinforcement", "reinforcement", "Policy-Gradient Control", "Advantage Actor-Critic (A2C)", "Uses an actor policy and critic baseline with synchronous on-policy advantage updates.", "Stable-Baselines3 A2C and policy-gradient literature.", "No actor-critic network, vectorized environment, or policy evaluation contract is implemented.", "https://stable-baselines3.readthedocs.io/en/master/modules/a2c.html"),
   educationalEntry("reinforcement", "reinforcement", "Continuous-Control Policy Methods", "Soft Actor-Critic (SAC)", "An off-policy actor-critic method that maximizes expected return plus policy entropy for continuous control.", "Haarnoja et al. (2018); Stable-Baselines3 SAC.", "Current environment is a finite discrete GridWorld and has no continuous action space or neural actor/critic.", "https://stable-baselines3.readthedocs.io/en/master/modules/sac.html"),
   educationalEntry("reinforcement", "reinforcement", "Continuous-Control Policy Methods", "Twin Delayed DDPG (TD3)", "An off-policy deterministic actor-critic method using twin critics, delayed policy updates, and target-policy smoothing.", "Fujimoto et al. (2018); Stable-Baselines3 TD3.", "No continuous-control environment or neural deterministic policy lifecycle exists in MLBench.", "https://stable-baselines3.readthedocs.io/en/master/modules/td3.html"),
-  educationalEntry("reinforcement", "reinforcement", "Q-Learning", "Softmax / Boltzmann action selection", "Samples actions from a temperature-scaled softmax over estimated values rather than epsilon-greedy selection.", "Classical tabular reinforcement-learning exploration strategy.", "Q-Learning and SARSA currently expose epsilon-greedy selection only; temperature schedules and policy semantics are not implemented.", "https://www.cs.utexas.edu/~pstone/Papers/bib2html-links/Singh-Littman-1994.pdf", "option"),
-  educationalEntry("reinforcement", "reinforcement", "Q-Learning", "Upper-Confidence-Bound (UCB) action selection", "Adds an uncertainty bonus to action estimates to favor under-sampled actions.", "Classical bandit and tabular RL strategy (Auer et al., 2002).", "The current Q-Learning/SARSA action selector has no visit-count confidence bonus or UCB parameter.", "https://doi.org/10.1023/A:1013689704352", "option"),
+  educationalEntry("reinforcement", "reinforcement", "Q-Learning", "Softmax / Boltzmann action selection", "Samples actions from a temperature-scaled softmax over estimated values rather than epsilon-greedy selection.", "Classical tabular reinforcement-learning exploration strategy.", "All executable tabular agents expose softmax with a positive temperature; epsilon-greedy remains the default.", "https://www.cs.utexas.edu/~pstone/Papers/bib2html-links/Singh-Littman-1994.pdf", "option"),
+  educationalEntry("reinforcement", "reinforcement", "Q-Learning", "Upper-Confidence-Bound (UCB) action selection", "Adds an uncertainty bonus to action estimates to favor under-sampled actions.", "Classical bandit and tabular RL strategy (Auer et al., 2002).", "Deferred: the current GridWorld MDP does not expose independent stationary bandit arms, so a per-state UCB1 bonus would not retain its bandit regret guarantee.", "https://doi.org/10.1023/A:1013689704352", "option"),
 ]);
 
 export function knowledgeCoverageCounts(registryCount, catalog, entries = educationalEntries) {
@@ -1398,7 +1408,8 @@ export function algorithmSupportStatus(item) {
   const explicit = item?.support_status;
   if (["supported", "unsupported", "deprecated", "restricted", "partially_supported", "unavailable_in_version", "not_applicable"].includes(explicit)) return explicit;
   if (item?.status === "deprecated" || item?.implementation_status === "deprecated") return "deprecated";
-  if (item?.implementation_status === "unimplemented" || item?.availability === "unavailable" || item?.status === "invalid") return "unsupported";
+  if (item?.implementation_status === "unimplemented" || item?.status === "invalid") return "unsupported";
+  if (item?.availability === "unavailable" && item?.implementation_status !== "implemented") return "unsupported";
   if (["restricted", "confirmation_required"].includes(item?.availability)) return "restricted";
   return "supported";
 }

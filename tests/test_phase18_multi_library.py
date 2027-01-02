@@ -21,7 +21,7 @@ class Phase18RegistryTests(unittest.TestCase):
     def test_optional_estimators_are_registered_without_being_required_for_core_availability(self):
         catalog = discover(refresh=True)
         by_id = {item["id"]: item for item in catalog["algorithms"]}
-        self.assertEqual(len(by_id), 134)
+        self.assertEqual(len(by_id), 139)
         self.assertEqual(catalog["diagnostics"], [])
         for algorithm_id, module_name in {
             "xgboost_clf": "xgboost", "xgboost_reg": "xgboost",

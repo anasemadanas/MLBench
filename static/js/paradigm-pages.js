@@ -285,7 +285,7 @@ function runSummary(label, result) {
 }
 
 function fittedInspectionLabel(algorithmId) {
-  if (["q_learning", "sarsa"].includes(algorithmId)) return "View Q-Table";
+  if (["q_learning", "sarsa", "expected_sarsa", "double_q_learning", "monte_carlo_control", "n_step_sarsa", "dyna_q"].includes(algorithmId)) return "View Q-Table";
   if (["kmeans", "minibatch_kmeans"].includes(algorithmId)) return "View Centroids";
   if (["agglomerative", "hdbscan"].includes(algorithmId)) return "View Dendrogram";
   if (["pca", "kernel_pca", "fast_ica", "truncated_svd", "nmf"].includes(algorithmId)) return "View Components";
@@ -350,7 +350,8 @@ function showReinforcementResult(target, result) {
     const evaluation = model.metrics?.evaluation;
     const metrics = (label, values) => values
       ? `<div class="rounded-lg border border-slate-800 p-3"><strong class="text-white">${label}</strong>
-          <p class="mt-1 text-slate-300">Average reward: ${values.average_reward ?? "—"} · Success rate: ${values.success_rate ?? "—"} · Average steps: ${values.average_episode_length ?? "—"} · Episodes: ${values.episode_count ?? "—"}</p>
+          <p class="mt-1 text-slate-300">Average reward: ${values.average_reward ?? "—"} · Discounted return: ${values.average_discounted_return ?? "—"} · Success rate: ${values.success_rate ?? "—"} · Average steps: ${values.average_episode_length ?? "—"} · Episodes: ${values.episode_count ?? "—"}</p>
+          <p class="mt-1 text-xs text-slate-400">Terminated: ${values.terminated_episodes ?? "—"} · Truncated: ${values.truncated_episodes ?? "—"} · Environment steps: ${values.total_environment_steps ?? "—"}</p>
         </div>`
       : "";
     return `<article class="space-y-2 rounded-xl border border-slate-800 bg-slate-950/50 p-4">
@@ -362,7 +363,7 @@ function showReinforcementResult(target, result) {
       ${model.error ? `<p class="text-sm text-rose-300">${escapeHtml(model.error)}</p>` : ""}
     </article>`;
   }).join("");
-  target.innerHTML = `<div class="space-y-3"><h2 class="font-bold text-white">Reinforcement Results</h2><p class="text-xs text-slate-400">Evaluation episodes are separate from training and do not update the learned policy; they use the same environment distribution, not a held-out environment.</p>${cards || `<p>No reinforcement results are present.</p>`}</div>`;
+  target.innerHTML = `<div class="space-y-3"><h2 class="font-bold text-white">Reinforcement Results</h2><p class="text-xs text-slate-400">Evaluation episodes are separate from training and do not update the learned policy; they use the same environment distribution, not a held-out environment. Truncation is the configured per-episode time limit and remains eligible for value bootstrapping.</p>${cards || `<p>No reinforcement results are present.</p>`}</div>`;
   addRetainedInspection(target, result.models || [], result.run_id);
 }
 
@@ -636,7 +637,7 @@ const algorithmSelectors = {
   unsupervised: { elementId: "unsupervisedAlgorithm", category: null },
   semi_supervised: { elementId: "semiAlgorithm", category: "classification" },
   self_supervised: { elementId: "sslAlgorithm", category: null },
-  reinforcement: { elementId: "rlAlgorithm", category: "value_based", showParameters: false },
+  reinforcement: { elementId: "rlAlgorithm", category: "value_based", showParameters: true },
 };
 
 function updateParadigmCostEstimate(paradigm) {
@@ -649,8 +650,18 @@ function updateParadigmCostEstimate(paradigm) {
   const selection = algorithmSelections[paradigm];
   const config = configFor(paradigm);
   if (paradigm === "reinforcement") {
-    const steps = (selection.selected.length + selection.instances.length) * (Number(config.episodes || 0) + Number(config.evaluation_episodes || 0)) * Number(config.max_steps_per_episode || 0);
-    output.textContent = `Estimated agent steps: ${steps.toLocaleString()} (configuration estimate, not elapsed time or memory); server hard limit: 5,000,000.${steps > 5_000_000 ? " This workload will be rejected." : ""}`;
+    const episodes = Number(config.episodes || 0);
+    const evaluationEpisodes = Number(config.evaluation_episodes || 0);
+    const maxSteps = Number(config.max_steps_per_episode || 0);
+    const primary = selection.selected.map((id) => ({ id, parameters: config.algorithm_params?.[id] || {} }));
+    const instances = selection.instances.map((instance) => ({ id: instance.algorithm_id, parameters: instance.parameters || {} }));
+    const configurations = [...primary, ...instances];
+    const environmentSteps = configurations.length * (episodes + evaluationEpisodes) * maxSteps;
+    const planningUpdates = configurations.reduce((sum, item) => item.id === "dyna_q"
+      ? sum + episodes * maxSteps * Number(item.parameters.planning_steps ?? algorithmCatalog.find((entry) => entry.id === item.id)?.default_parameters?.planning_steps ?? 5)
+      : sum, 0);
+    const workUnits = environmentSteps + planningUpdates;
+    output.textContent = `Estimated environment steps: ${environmentSteps.toLocaleString()} · Dyna-Q planning updates: ${planningUpdates.toLocaleString()} · total work units: ${workUnits.toLocaleString()} (estimate, not elapsed time or memory); server hard limit: 5,000,000.${workUnits > 5_000_000 ? " This workload will be rejected." : ""}`;
     return;
   }
   const rows = Number(pageState[paradigm].datasetMetadata?.total_rows || 0);

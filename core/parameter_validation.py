@@ -535,4 +535,8 @@ def validate_algorithm_parameters(metadata, parameters, context=None, validate_r
         if effective.get("optimizer") == "none" and effective.get("n_restarts_optimizer", 0):
             raise ValueError(f"{prefix}: optimizer restarts require the built-in optimizer to be enabled.")
 
+    if metadata.get("learning_paradigm") == "reinforcement" and effective.get("exploration_strategy", "epsilon_greedy") == "epsilon_greedy":
+        if effective.get("epsilon_min", 0.01) > effective.get("epsilon", 0.1):
+            raise ValueError(f"{prefix}: epsilon_min must not exceed the initial epsilon.")
+
     return effective

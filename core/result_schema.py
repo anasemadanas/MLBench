@@ -2,6 +2,8 @@ import logging
 import platform
 import uuid
 import re
+import hashlib
+import json
 
 import numpy as np
 import pandas as pd
@@ -10,6 +12,45 @@ import sklearn
 
 SCHEMA_VERSION = "1.0"
 logger = logging.getLogger(__name__)
+
+
+def dataframe_fingerprint(frame):
+    """Return a version-scoped content identity without exposing row values."""
+    if not isinstance(frame, pd.DataFrame):
+        raise TypeError("Dataset fingerprint requires a pandas DataFrame.")
+    schema = {
+        "format": "mlbench-pandas-hash-v1",
+        "pandas_version": pd.__version__,
+        "shape": [int(frame.shape[0]), int(frame.shape[1])],
+        "index_type": type(frame.index).__qualname__,
+        "index_dtype": str(getattr(frame.index, "dtype", "multi")),
+        "index_names": [None if name is None else str(name) for name in frame.index.names],
+        "columns": [],
+    }
+    for position, column in enumerate(frame.columns):
+        dtype = frame.dtypes.iloc[position]
+        column_schema = {"type": type(column).__qualname__, "name": str(column), "dtype": str(dtype)}
+        if isinstance(dtype, pd.CategoricalDtype):
+            category_hashes = pd.util.hash_pandas_object(dtype.categories, index=False, categorize=True)
+            column_schema["categorical_domain_sha256"] = hashlib.sha256(
+                category_hashes.to_numpy(dtype="<u8", copy=False).tobytes()
+            ).hexdigest()
+            column_schema["categorical_ordered"] = bool(dtype.ordered)
+        schema["columns"].append(column_schema)
+    digest = hashlib.sha256(json.dumps(
+        schema, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
+    ).encode("utf-8"))
+    index_hashes = pd.util.hash_pandas_object(frame.index, index=False, categorize=True)
+    digest.update(index_hashes.to_numpy(dtype="<u8", copy=False).tobytes())
+    for position in range(frame.shape[1]):
+        column_hashes = pd.util.hash_pandas_object(frame.iloc[:, position], index=False, categorize=True)
+        digest.update(column_hashes.to_numpy(dtype="<u8", copy=False).tobytes())
+    return {
+        "algorithm": "mlbench-pandas-hash-v1+sha256",
+        "sha256": digest.hexdigest(),
+        "rows": int(frame.shape[0]),
+        "columns": int(frame.shape[1]),
+    }
 
 
 def public_error_message(error):

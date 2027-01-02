@@ -16,7 +16,7 @@ from sklearn.metrics import (
 from sklearn.manifold import trustworthiness
 from core.common.preprocessing import make_preprocessor
 from core.common.random_state import read_random_state
-from core.result_schema import common_result, failed_result, run_result
+from core.result_schema import common_result, dataframe_fingerprint, failed_result, run_result
 from core.configuration_instances import annotate_configuration, configuration_plan
 from core.discovery import discover, load_algorithm
 from core.parameter_validation import validate_algorithm_parameters
@@ -491,4 +491,5 @@ def run_unsupervised(frame, config, artifact_owner=None):
     return run_result(
         "unsupervised", task_type or "clustering", config, models,
         run_id=run_id, metrics={}, rows_used=int(len(frame)),
+        data_fingerprint=dataframe_fingerprint(frame),
     )

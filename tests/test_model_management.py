@@ -88,9 +88,13 @@ class ModelManagementApiTests(unittest.TestCase):
         manager_page.close()
         response = self.client.get("/api/models")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.json["capabilities"]), 110)
+        self.assertEqual(len(response.json["capabilities"]), 134)
+        optional_available = sum(item["availability"] == "available" and item["id"] in {
+            "xgboost_clf", "xgboost_reg", "lightgbm_clf", "lightgbm_reg",
+            "catboost_clf", "catboost_reg", "ebm_clf", "ebm_reg",
+        } for item in response.json["capabilities"])
         supported = [item for item in response.json["capabilities"] if item["model_export_supported"]]
-        self.assertEqual(len(supported), 71)
+        self.assertEqual(len(supported), 71 + optional_available)
         svc = next(item for item in supported if item["algorithm_id"] == "svm")
         self.assertFalse(svc["probability_supported"])
         self.assertFalse(svc["anomaly_scoring_method"])
@@ -437,8 +441,12 @@ class ModelManagementUnitTests(unittest.TestCase):
 
     def test_capability_helper_matches_discovery(self):
         records = capabilities()
-        self.assertEqual(len(records), 110)
-        self.assertEqual(sum(item["prediction_supported"] for item in records), 71)
+        self.assertEqual(len(records), 134)
+        optional_available = sum(item["availability"] == "available" for item in records if item["algorithm_id"] in {
+            "xgboost_clf", "xgboost_reg", "lightgbm_clf", "lightgbm_reg",
+            "catboost_clf", "catboost_reg", "ebm_clf", "ebm_reg",
+        })
+        self.assertEqual(sum(item["prediction_supported"] for item in records), 71 + optional_available)
         self.assertFalse(next(item for item in records if item["algorithm_id"] == "svm")["probability_supported"])
         with self.assertRaises(ValueError):
             _json_value(float("nan"))

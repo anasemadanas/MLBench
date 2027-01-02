@@ -1,0 +1,2 @@
+# Optional Fuzzy C-Means implementation.
+scikit-fuzzy==0.5.0

@@ -1,0 +1,2 @@
+# Optional CPU XGBoost backend; tested locally with Python 3.14 and scikit-learn 1.10.
+xgboost==3.5.0

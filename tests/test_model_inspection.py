@@ -201,7 +201,8 @@ class ModelInspectionTests(unittest.TestCase):
 
     def test_inspector_coverage_classifies_every_selectable_algorithm_without_fitting(self):
         records = [item for item in discover()["algorithms"] if not item.get("compatibility_alias_of") and item.get("availability") != "unavailable"]
-        self.assertEqual(len(records), 109)
+        optional_available = sum(item.get("availability") == "available" and bool(item.get("optional_dependencies")) for item in discover()["algorithms"])
+        self.assertEqual(len(records), 109 + optional_available)
         valid = {"Specialized fitted visualization", "Meaningful structured fitted summary", "Unsupported visualization"}
         for item in records:
             described = capabilities(item)

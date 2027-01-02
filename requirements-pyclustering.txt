@@ -1,0 +1,2 @@
+# Optional CURE, ROCK, and BANG implementations.
+pyclustering==0.10.1.2

@@ -60,6 +60,9 @@ class PhaseTwoParameterTests(unittest.TestCase):
                 return module.create_model_with_context(
                     parameters, ["feature_a", "feature_b"], [], {},
                 )[0]
+            if not metadata.get("built_in", True):
+                _, module = load_algorithm(metadata["id"])
+                return module.create_estimator(parameters)
             return create_builtin_model(metadata["id"], metadata["task_type"], parameters)[0]
         _, module = load_algorithm(metadata["id"])
         return module.create_estimator(parameters)
@@ -202,7 +205,7 @@ class PhaseTwoParameterTests(unittest.TestCase):
         self.assertEqual(legacy_alias["compatibility_alias_of"], "decision_tree_clf")
 
     def test_discovery_exposes_complete_implementation_provenance(self):
-        self.assertEqual(len(self.algorithms), 110)
+        self.assertEqual(len(self.algorithms), 134)
         for algorithm_id, metadata in self.algorithms.items():
             with self.subTest(algorithm=algorithm_id):
                 provenance = metadata["implementation_metadata"]
@@ -212,13 +215,15 @@ class PhaseTwoParameterTests(unittest.TestCase):
                 self.assertTrue(provenance["library"])
                 self.assertTrue(provenance["module"])
                 self.assertTrue(provenance["class"])
-                self.assertIn(provenance["implementation"], {"native", "custom"})
+                self.assertIn(provenance["implementation"], {"native", "custom", "adapter"})
         self.assertEqual(self.algorithms["svm"]["implementation_metadata"]["class"], "SVC")
         self.assertEqual(self.algorithms["categorical_id3"]["implementation_metadata"]["implementation"], "custom")
 
     def test_all_registered_factory_defaults_construct(self):
         for metadata in self.algorithms.values():
             algorithm_id = metadata["id"]
+            if metadata.get("availability") == "unavailable":
+                continue
             paradigm = metadata["learning_paradigm"]
             if paradigm not in {"supervised", "unsupervised", "semi_supervised"}:
                 continue

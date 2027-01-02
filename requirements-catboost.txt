@@ -1,0 +1,2 @@
+# Optional CPU CatBoost backend; tested locally with Python 3.14 and scikit-learn 1.10.
+catboost==1.2.10

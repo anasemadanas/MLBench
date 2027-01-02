@@ -99,8 +99,24 @@ def capabilities():
         probability = False
         decision_score = False
         estimator = None
-        supervised_builtin = info.get("origin") == "built-in" and info.get("learning_paradigm") == "supervised" and info.get("task_type") in {"classification", "regression"}
-        if supervised_builtin:
+        external_supervised = (
+            info.get("origin") == "external"
+            and info.get("learning_paradigm") == "supervised"
+            and info.get("task_type") in {"classification", "regression"}
+            and info.get("implementation_status") == "implemented"
+            and info.get("availability") == "available"
+            and info.get("id") in {
+                "xgboost_clf", "xgboost_reg", "lightgbm_clf", "lightgbm_reg",
+                "catboost_clf", "catboost_reg", "ebm_clf", "ebm_reg",
+            }
+        )
+        supervised_supported = (
+            info.get("learning_paradigm") == "supervised"
+            and info.get("task_type") in {"classification", "regression"}
+            and info.get("implementation_status") == "implemented"
+            and info.get("availability") == "available"
+        )
+        if supervised_supported and not external_supervised:
             try:
                 params = {**info.get("default_parameters", {}), **info.get("parameters", {})}
                 if info.get("preprocessing_mode") == "stacking":
@@ -112,7 +128,7 @@ def capabilities():
                     estimator, _scale = get_regressor(info["id"], params)
             except (AttributeError, ImportError, ValueError, TypeError, KeyError):
                 estimator = None
-        if module_name and class_name:
+        if module_name and class_name and not external_supervised:
             try:
                 cls = type(estimator) if estimator is not None else None
                 if cls is None:
@@ -134,19 +150,26 @@ def capabilities():
                     decision_score = callable(getattr(estimator or cls, "decision_function", None))
             except (AttributeError, ImportError, ValueError, TypeError):
                 pass
-        supported = supervised_builtin and estimator is not None and callable(getattr(estimator, "predict", None))
+        if external_supervised:
+            native_predict = implementation.get("implementation") == "native"
+            probability = info.get("task_type") == "classification"
+        supported = supervised_supported and (
+            external_supervised or (estimator is not None and callable(getattr(estimator, "predict", None)))
+        )
         items.append({
             "id": info["id"],
             "algorithm_id": info["id"],
             "algorithm_name": info["name"],
             "learning_paradigm": info["learning_paradigm"],
             "task": info.get("task_type"),
+            "availability": info.get("availability"),
+            "availability_reason": info.get("availability_reason"),
             "implementation": implementation,
             "inspection_capabilities": fitted_inspection_capabilities(info),
             "default_parameters": info.get("default_parameters", {}) if supported else {},
             "parameters": info.get("parameters", {}) if supported else {},
             "native_predict_method": native_predict and implementation.get("implementation") == "native",
-            "predict_method_supported": bool(estimator is not None and callable(getattr(estimator, "predict", None))) or native_predict,
+            "predict_method_supported": bool(estimator is not None and callable(getattr(estimator, "predict", None))) or native_predict or external_supervised,
             "native_transform_method": native_transform and implementation.get("implementation") == "native",
             "native_probability_method": probability and implementation.get("implementation") == "native",
             "anomaly_scoring_method": anomaly_scoring,
@@ -156,7 +179,7 @@ def capabilities():
             "probability_supported": supported and probability,
             "decision_score_supported": supported and info.get("task_type") == "classification" and decision_score,
             "transformation_supported": False,
-            "limitations": None if supported else "Model Manager currently trains and predicts supported built-in supervised classification/regression estimators only.",
+            "limitations": None if supported else (info.get("availability_reason") or "Model Manager supports available supervised classification/regression estimators with a compatible estimator contract."),
         })
     return items
 
@@ -334,8 +357,12 @@ def train_final_model(frame, config, algorithm_id, owner, *, name, description="
         raise ValueError("Final model training requires a supervised configuration.")
     records = {item["id"]: item for item in discover()["algorithms"]}
     info = records.get(algorithm_id)
-    if info is None or info.get("origin") != "built-in" or info.get("learning_paradigm") != "supervised":
-        raise ValueError("This algorithm does not have a trusted built-in supervised final-model training path.")
+    if (info is None or info.get("learning_paradigm") != "supervised"
+            or info.get("task_type") not in {"classification", "regression"}
+            or info.get("implementation_status") != "implemented"
+            or info.get("availability") != "available"):
+        reason = info.get("availability_reason") if info else None
+        raise ValueError(reason or "This algorithm does not have an available trusted supervised final-model training path.")
     task = info["task_type"]
     if config.get("task") != task:
         raise ValueError("The reviewed task does not match this algorithm.")

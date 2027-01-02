@@ -1,7 +1,8 @@
 const TREE_ENSEMBLES = new Set([
   "bagging_clf", "bagging_reg", "random_forest_clf", "random_forest_reg",
   "extra_trees_clf", "extra_trees_reg", "adaboost_clf", "adaboost_reg",
-  "gradient_boosting_clf", "gradient_boosting_reg", "isolation_forest",
+  "gradient_boosting_clf", "gradient_boosting_reg", "xgboost_clf", "xgboost_reg",
+  "lightgbm_clf", "lightgbm_reg", "isolation_forest",
 ]);
 
 function maximumSetting(parameters, space, name) {
@@ -46,6 +47,8 @@ function estimatorFitUnits(algorithm, overrides = {}, space = {}, featureSelecti
     units = (cv + 1) * (selectedComponentCost + covarianceCost) + 1;
   } else if (id === "voting_clf" || id === "voting_reg") units = selectedComponentCost;
   else if (id === "lda" || id === "qda") units = covarianceCost || 1;
+  else if (id === "catboost_clf" || id === "catboost_reg") units = maximumSetting(parameters, space, "iterations");
+  else if (id === "ebm_clf" || id === "ebm_reg") units = maximumSetting(parameters, space, "outer_bags");
   else if (TREE_ENSEMBLES.has(id)) units = maximumSetting(parameters, space, "n_estimators");
   else if (id === "hist_gradient_boosting_clf" || id === "hist_gradient_boosting_reg") units = maximumSetting(parameters, space, "max_iter");
   else units = 1;
@@ -377,7 +380,8 @@ export function estimateBenchmarkWorkload({
 
 const PAIRWISE_PARADIGM_ALGORITHMS = new Set([
   "agglomerative", "dbscan", "spectral_clustering", "mean_shift", "optics",
-  "hdbscan", "kernel_pca", "one_class_svm", "local_outlier_factor",
+  "hdbscan", "hdbscan_external", "pyclustering_cure", "pyclustering_rock",
+  "kernel_pca", "one_class_svm", "local_outlier_factor",
   "label_propagation", "label_spreading",
 ]);
 
@@ -442,7 +446,14 @@ export function estimateNonSupervisedWorkload({
       if (["label_propagation", "label_spreading"].includes(algorithmId)) {
         work *= integer(parameters.max_iter, algorithmId === "label_propagation" ? 1000 : 30);
       }
+      if (algorithmId === "pyclustering_cure") work *= integer(parameters.number_represent_points, 5);
       pairwiseBytes = Math.max(pairwiseBytes, safeRows ** 2 * 8 * 3);
+    } else if (algorithmId === "fuzzy_cmeans") {
+      const clusters = integer(parameters.n_clusters, 3);
+      work = safeRows * transformedFeatures * clusters * integer(parameters.max_iter, 150);
+      pairwiseBytes = Math.max(pairwiseBytes, safeRows * clusters * 8 * 4);
+    } else if (algorithmId === "pyclustering_bang") {
+      work = safeRows * transformedFeatures * (2 ** Math.min(20, integer(parameters.levels, 3)));
     } else if (algorithmId === "tsne") {
       const iterations = integer(parameters.max_iter, 1000);
       if (parameters.method === "exact") {

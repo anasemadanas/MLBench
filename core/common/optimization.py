@@ -261,9 +261,14 @@ def model_fit_units(metadata, overrides=None, parameter_grid=None, class_count=1
     if algorithm_id in {
         "bagging_clf", "bagging_reg", "random_forest_clf", "random_forest_reg",
         "extra_trees_clf", "extra_trees_reg", "adaboost_clf", "adaboost_reg",
-        "gradient_boosting_clf", "gradient_boosting_reg", "isolation_forest",
+        "gradient_boosting_clf", "gradient_boosting_reg", "xgboost_clf", "xgboost_reg",
+        "lightgbm_clf", "lightgbm_reg", "isolation_forest",
     }:
         return _positive_int_setting(defaults, grid, "n_estimators")
+    if algorithm_id in {"catboost_clf", "catboost_reg"}:
+        return _positive_int_setting(defaults, grid, "iterations")
+    if algorithm_id in {"ebm_clf", "ebm_reg"}:
+        return _positive_int_setting(defaults, grid, "outer_bags")
     if algorithm_id in {"hist_gradient_boosting_clf", "hist_gradient_boosting_reg"}:
         return _positive_int_setting(defaults, grid, "max_iter")
     return 1
@@ -317,7 +322,7 @@ def validate_specialized_estimator_work(algorithms, overrides, rows, features,
         for name, values in grid.items():
             if not isinstance(values, list) or not values:
                 continue
-            if name in {"max_trials", "max_iter", "max_subpopulation", "n_subsamples"}:
+            if name in {"max_trials", "max_iter", "max_subpopulation", "n_subsamples", "n_estimators", "iterations", "max_depth", "depth"}:
                 numeric = [value for value in values if isinstance(value, (int, float)) and not isinstance(value, bool)]
                 if numeric:
                     params[name] = max(numeric)
@@ -367,6 +372,33 @@ def validate_specialized_estimator_work(algorithms, overrides, rows, features,
             work = rows * features * max(1, int(params.get("max_iter", 1000))) * multiplier
             if memory_bytes > 256 * 1024 * 1024 or work > MAX_ROBUST_REGRESSION_WORK * 4:
                 raise ValueError(f"QuantileRegressor estimated solver work/matrix memory ({work:,} operations, {memory_bytes:,} bytes across repeated fits) exceeds the configured safety limit. Reduce rows, features, iterations, folds, or search candidates.")
+        elif algorithm_id in {"xgboost_clf", "xgboost_reg", "lightgbm_clf", "lightgbm_reg", "catboost_clf", "catboost_reg"}:
+            iterations_name = "iterations" if algorithm_id.startswith("catboost_") else "n_estimators"
+            iterations = int(params.get(iterations_name, 100))
+            depth_name = "depth" if algorithm_id.startswith("catboost_") else "max_depth"
+            depth = int(params.get(depth_name, 6))
+            if depth < 0:
+                depth = 16
+            work = rows * features * iterations * max(1, depth) * multiplier
+            # Include bounded histogram state plus multiple dense working buffers.
+            histogram_bytes = rows * features * 8 * 3 + features * 255 * 8
+            if work > MAX_ROBUST_REGRESSION_WORK * 4 or histogram_bytes > MAX_DENSE_TRANSFORM_BYTES:
+                raise ValueError(
+                    f"{algorithm_id} estimated boosting work ({work:,} units) or histogram/dense working memory "
+                    f"({histogram_bytes:,} bytes) exceeds existing safety limits. Reduce rows, features, "
+                    "tree iterations/depth, folds, or search candidates."
+                )
+        elif algorithm_id in {"ebm_clf", "ebm_reg"}:
+            rounds = int(params.get("max_rounds", 500))
+            bags = int(params.get("outer_bags", 4))
+            work = rows * features * rounds * bags * multiplier
+            memory_bytes = rows * features * 8 * 3
+            if work > MAX_ROBUST_REGRESSION_WORK * 4 or memory_bytes > MAX_DENSE_TRANSFORM_BYTES:
+                raise ValueError(
+                    f"{algorithm_id} estimated training work ({work:,} units) or dense working memory "
+                    f"({memory_bytes:,} bytes) exceeds existing safety limits. Reduce rows, features, "
+                    "boosting rounds, outer bags, folds, or search candidates."
+                )
         elif algorithm_id == "polynomial_reg":
             degree_values = grid.get("degree") if isinstance(grid.get("degree"), list) else [params.get("degree", 2)]
             bias_values = grid.get("include_bias") if isinstance(grid.get("include_bias"), list) else [params.get("include_bias", False)]
@@ -466,7 +498,8 @@ def validate_specialized_estimator_work(algorithms, overrides, rows, features,
 
 
 def validate_non_supervised_resource_work(algorithms, metadata_by_id, overrides,
-                                          rows, features, task_type=None):
+                                          rows, features, task_type=None, *,
+                                          evaluate_trustworthiness=False):
     """Bound quadratic, iterative, and embedding work before non-supervised fits.
 
     These are conservative operation proxies, not elapsed-time or RSS predictions.
@@ -479,7 +512,8 @@ def validate_non_supervised_resource_work(algorithms, metadata_by_id, overrides,
     peak_pairwise_bytes = 0
     pairwise_ids = {
         "agglomerative", "dbscan", "spectral_clustering", "mean_shift", "optics",
-        "hdbscan", "kernel_pca", "one_class_svm", "local_outlier_factor",
+        "hdbscan", "hdbscan_external", "pyclustering_cure", "pyclustering_rock",
+        "kernel_pca", "one_class_svm", "local_outlier_factor",
         "label_propagation", "label_spreading", "affinity_propagation", "isomap",
         "locally_linear_embedding",
     }
@@ -499,13 +533,110 @@ def validate_non_supervised_resource_work(algorithms, metadata_by_id, overrides,
         parameters = {**metadata.get("default_parameters", {}), **metadata.get("parameters", {}),
                       **(overrides.get(configuration_id) or {})}
         work = 0
-        if algorithm_id in pairwise_ids:
+        if algorithm_id == "fuzzy_cmeans":
+            clusters = integer(parameters, "n_clusters", 3)
+            iterations = integer(parameters, "max_iter", 150)
+            work = rows * features * clusters * iterations
+            dense_input_bytes = rows * features * 8
+            membership_bytes = rows * clusters * 8 * 4
+            peak_pairwise_bytes = max(peak_pairwise_bytes, dense_input_bytes + membership_bytes)
+        elif algorithm_id == "umap":
+            neighbors = min(rows, integer(parameters, "n_neighbors", 15, 2))
+            components = integer(parameters, "n_components", 2)
+            epochs_value = parameters.get("n_epochs", "auto")
+            epochs = integer(parameters, "n_epochs", 200) if epochs_value != "auto" else (200 if rows <= 10_000 else 500)
+            search_work = rows * features * max(1, math.ceil(math.log2(max(2, rows)))) * 15
+            layout_work = rows * neighbors * components * epochs * 4
+            work = search_work + layout_work
+            peak_pairwise_bytes = max(peak_pairwise_bytes, rows * features * 8 + rows * neighbors * 24 + rows * components * 8)
+        elif algorithm_id == "opentsne":
+            perplexity = max(0.0, float(parameters.get("perplexity", 30)))
+            maximum_perplexity = (rows - 1) / 3
+            if perplexity > maximum_perplexity:
+                raise ValueError(
+                    f"openTSNE perplexity={perplexity:g} exceeds the native no-adjustment limit "
+                    f"(n_samples - 1) / 3 = {maximum_perplexity:g}; reduce perplexity or provide more rows. "
+                    "This is rejected before preprocessing because openTSNE would otherwise lower the supplied value."
+                )
+            iterations = integer(parameters, "n_iter", 500)
+            components = integer(parameters, "n_components", 2)
+            neighbor_count = min(rows, 3 * perplexity)
+            work = rows * features * max(1, math.ceil(math.log2(max(2, rows)))) * 10
+            work += rows * neighbor_count * components * iterations * 10
+            peak_pairwise_bytes = max(peak_pairwise_bytes, rows * features * 8 + rows * neighbor_count * 8 * 5 + rows * components * 8)
+        elif algorithm_id == "pacmap":
+            neighbors = min(rows, integer(parameters, "n_neighbors", 10, 2))
+            components = integer(parameters, "n_components", 2)
+            work = rows * features * max(1, math.ceil(math.log2(max(2, rows)))) * 15
+            work += rows * neighbors * 450 * components * 3
+            dense_bytes = rows * features * 8
+            pca_bytes = features * features * 8 * 3 if parameters.get("apply_pca", True) else 0
+            peak_pairwise_bytes = max(peak_pairwise_bytes, dense_bytes * 2 + rows * neighbors * 3 * 16 + rows * components * 8 + pca_bytes)
+        elif algorithm_id.startswith("pyod_"):
+            detector_id = algorithm_id.removeprefix("pyod_")
+            dense_input_bytes = rows * features * 8
+            if detector_id == "hbos":
+                bins_value = parameters.get("n_bins", 10)
+                bins = min(rows, 1000) if bins_value == "auto" else integer(parameters, "n_bins", 10, 2)
+                work = rows * features * max(1, math.ceil(math.log2(max(2, bins))))
+                scratch_bytes = features * bins * 8 * 4
+            elif detector_id == "ecod":
+                work = rows * features * max(1, math.ceil(math.log2(max(2, rows))))
+                scratch_bytes = rows * features * 8 * 5
+            elif detector_id == "cblof":
+                clusters = integer(parameters, "n_clusters", 8)
+                if clusters >= rows:
+                    raise ValueError("PyOD CBLOF n_clusters must be smaller than the number of samples.")
+                work = rows * features * clusters * 300 * 10
+                scratch_bytes = dense_input_bytes * 3
+            elif detector_id == "abod":
+                neighbors = min(rows, integer(parameters, "n_neighbors", 5, 2))
+                work = rows * rows * features + rows * neighbors * neighbors * features
+                scratch_bytes = rows * neighbors * 8 * 4
+            elif detector_id == "loda":
+                cuts = integer(parameters, "n_random_cuts", 100)
+                bins = integer(parameters, "n_bins", 10, 2)
+                work = rows * features * cuts
+                scratch_bytes = features * cuts * 8 + cuts * bins * 8
+            elif detector_id == "knn":
+                neighbors = min(rows, integer(parameters, "n_neighbors", 5, 1))
+                work = rows * rows * features
+                scratch_bytes = rows * neighbors * 8 * 4
+            elif detector_id == "pca":
+                work = rows * features * min(rows, features)
+                scratch_bytes = dense_input_bytes * 3 + features * features * 8 * 2
+            elif detector_id == "inne":
+                estimators = integer(parameters, "n_estimators", 200)
+                max_samples_value = parameters.get("max_samples", "auto")
+                max_samples = min(rows, max(8, int(0.1 * rows))) if max_samples_value == "auto" else min(rows, integer(parameters, "max_samples", 8))
+                work = estimators * rows * features * max_samples
+                scratch_bytes = dense_input_bytes + estimators * max_samples * 8 * 2
+            else:
+                work = rows * features
+                scratch_bytes = dense_input_bytes
+            # Includes the dense adapter input, estimator scratch space, and
+            # bounded retained score/label vectors for this configuration.
+            peak_pairwise_bytes = max(
+                peak_pairwise_bytes,
+                dense_input_bytes + scratch_bytes + rows * (8 + 1),
+            )
+        elif algorithm_id in pairwise_ids:
             work = rows * rows * features
+            if algorithm_id == "pyclustering_cure":
+                work *= integer(parameters, "n_represent_points", 5)
             if algorithm_id in {"spectral_clustering", "kernel_pca"}:
                 work = rows * rows * rows
             if algorithm_id in {"label_propagation", "label_spreading"}:
                 work *= integer(parameters, "max_iter", 1000 if algorithm_id == "label_propagation" else 30)
-            peak_pairwise_bytes = max(peak_pairwise_bytes, rows * rows * 8 * 3)
+            peak_pairwise_bytes = max(
+                peak_pairwise_bytes,
+                rows * rows * 8 * (4 if algorithm_id == "pyclustering_cure" else 3)
+                + (rows * features * 8 if algorithm_id.startswith("pyclustering_") else 0),
+            )
+        elif algorithm_id == "pyclustering_bang":
+            levels = integer(parameters, "levels", 4)
+            work = rows * features * (2 ** min(levels, 12))
+            peak_pairwise_bytes = max(peak_pairwise_bytes, rows * features * 8 * 2)
         elif algorithm_id == "tsne":
             iterations = integer(parameters, "max_iter", 1000)
             if parameters.get("method", "barnes_hut") == "exact":
@@ -514,9 +645,14 @@ def validate_non_supervised_resource_work(algorithms, metadata_by_id, overrides,
             else:
                 work = rows * features * max(1, math.ceil(math.log2(max(2, rows)))) * iterations * 10
                 peak_pairwise_bytes = max(peak_pairwise_bytes, rows * rows * 8)
+        if evaluate_trustworthiness and metadata.get("task_type") == "dimensionality_reduction":
+            metric_rows = min(rows, 500)
+            work += metric_rows * metric_rows * features
+            peak_pairwise_bytes = max(peak_pairwise_bytes, metric_rows * metric_rows * 8 * 2)
         elif algorithm_id in {"gaussian_mixture", "bayesian_gaussian_mixture"}:
             work = (rows * features * features * integer(parameters, "n_components", 1)
-                    * integer(parameters, "max_iter", 100))
+                    * integer(parameters, "max_iter", 100)
+                    * integer(parameters, "n_init", 1))
         elif algorithm_id in {"kmeans", "minibatch_kmeans"}:
             init = parameters.get("init", "k-means++")
             native_n_init = 10 if init == "random" else 1

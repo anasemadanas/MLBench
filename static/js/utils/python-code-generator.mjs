@@ -294,6 +294,10 @@ function requirementsFor(result, includeVisualizations, paradigm, algorithms, co
       const normalized = ({ "NumPy": "numpy", numpy: "numpy", pandas: "pandas", "scikit-learn": "scikit-learn", sklearn: "scikit-learn", SciPy: "scipy", scipy: "scipy" })[dependency];
       if (normalized) required.add(normalized);
     }
+    for (const dependency of algorithm.optional_dependencies || []) {
+      required.add(dependency);
+      if (dependency === "PaCMAP") required.add("faiss-cpu");
+    }
   }
   const filenames = [context.datasetFilename, context.externalTestFilename, context.evaluationDatasetFilename].filter(Boolean);
   if (filenames.some((filename) => String(filename).toLowerCase().endsWith(".xlsx"))) required.add("openpyxl");
@@ -305,6 +309,15 @@ function requirementsFor(result, includeVisualizations, paradigm, algorithms, co
     scipy: versions.scipy,
     openpyxl: versions.openpyxl,
     matplotlib: versions.matplotlib,
+    xgboost: versions.xgboost || algorithms.find((item) => item.optional_dependencies?.includes("xgboost"))?.implementation_metadata?.installed_versions?.XGBoost,
+    lightgbm: versions.lightgbm || algorithms.find((item) => item.optional_dependencies?.includes("lightgbm"))?.implementation_metadata?.installed_versions?.LightGBM,
+    catboost: versions.catboost || algorithms.find((item) => item.optional_dependencies?.includes("catboost"))?.implementation_metadata?.installed_versions?.CatBoost,
+    "interpret-core": versions.interpret_core || algorithms.find((item) => item.optional_dependencies?.includes("interpret-core"))?.implementation_metadata?.installed_versions?.InterpretML,
+    pyod: versions.pyod || algorithms.find((item) => item.optional_dependencies?.includes("pyod"))?.implementation_metadata?.installed_versions?.PyOD,
+    "umap-learn": versions.umap_learn || algorithms.find((item) => item.optional_dependencies?.includes("umap-learn"))?.implementation_metadata?.installed_versions?.["UMAP-learn"],
+    openTSNE: versions.opentsne || algorithms.find((item) => item.optional_dependencies?.includes("openTSNE"))?.implementation_metadata?.installed_versions?.openTSNE,
+    PaCMAP: versions.pacmap || algorithms.find((item) => item.optional_dependencies?.includes("PaCMAP"))?.implementation_metadata?.installed_versions?.PaCMAP,
+    "faiss-cpu": versions.faiss_cpu || algorithms.find((item) => item.optional_dependencies?.includes("PaCMAP"))?.implementation_metadata?.installed_versions?.FAISS,
   };
   const lines = [...required].map((name) => versionByPackage[name] ? `${name}==${versionByPackage[name]}` : name);
   return `${[...new Set(lines)].join("\n")}\n`;

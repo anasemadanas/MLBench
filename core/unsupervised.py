@@ -11,7 +11,9 @@ from sklearn.metrics import (
     silhouette_score, davies_bouldin_score, calinski_harabasz_score,
     adjusted_rand_score, normalized_mutual_info_score, homogeneity_score,
     completeness_score, v_measure_score, fowlkes_mallows_score,
+    roc_auc_score, average_precision_score,
 )
+from sklearn.manifold import trustworthiness
 from core.common.preprocessing import make_preprocessor
 from core.common.random_state import read_random_state
 from core.result_schema import common_result, failed_result, run_result
@@ -97,6 +99,11 @@ def run_unsupervised(frame, config, artifact_owner=None):
     task_type = config.get("task_type")
     if task_type not in ("clustering", "dimensionality_reduction", "anomaly_detection", None):
         raise ValueError("Unsupervised task type must be clustering, dimensionality_reduction, or anomaly_detection.")
+    evaluate_trustworthiness = config.get("evaluate_trustworthiness", False)
+    if not isinstance(evaluate_trustworthiness, bool):
+        raise ValueError("evaluate_trustworthiness must be a boolean.")
+    if evaluate_trustworthiness and task_type not in (None, "dimensionality_reduction"):
+        raise ValueError("evaluate_trustworthiness is available only for dimensionality reduction.")
     seed = read_random_state(config)
     reference_column = config.get("reference_column")
     reference_labels = None
@@ -108,6 +115,10 @@ def run_unsupervised(frame, config, artifact_owner=None):
         if task_type == "dimensionality_reduction":
             raise ValueError("Reference labels are available only for clustering and anomaly detection.")
         reference_labels = frame[reference_column].to_numpy()
+        explicit_anomaly_label = config.get("reference_anomaly_label")
+        if (task_type == "anomaly_detection" and explicit_anomaly_label is not None
+                and not np.any(reference_labels == explicit_anomaly_label)):
+            raise ValueError("reference_anomaly_label must match a value in the reference label column.")
     discovered = {item["id"]: item for item in discover()["algorithms"]}
     supported_ids = [
         algorithm_id for algorithm_id in algorithms
@@ -147,6 +158,7 @@ def run_unsupervised(frame, config, artifact_owner=None):
     validate_non_supervised_resource_work(
         [item["instance_id"] for item in planned_supported], workload_metadata, workload_parameters,
         len(frame), max(1, estimated_features), task_type,
+        evaluate_trustworthiness=evaluate_trustworthiness,
     )
     models = []
     run_id = uuid.uuid4().hex
@@ -194,9 +206,15 @@ def run_unsupervised(frame, config, artifact_owner=None):
                     raise ValueError("Anomaly detector must return one label per input row.")
                 outlier_count = int(np.sum(labels == -1))
                 scores = None
+                scores_array = None
                 anomaly_score_threshold = None
                 anomaly_threshold_source = None
-                if callable(getattr(estimator, "decision_function", None)):
+                native_score_direction = getattr(estimator, "anomaly_score_direction", None)
+                if native_score_direction == "higher_is_anomalous":
+                    scores_array = np.asarray(estimator.training_anomaly_scores_, dtype=float)
+                    anomaly_score_threshold = float(estimator.threshold_)
+                    anomaly_threshold_source = "native fitted threshold_ derived from configured contamination"
+                elif callable(getattr(estimator, "decision_function", None)):
                     scores = (-np.asarray(estimator.decision_function(matrix), dtype=float)).tolist()
                     # sklearn outlier estimators use decision_function == 0 as
                     # their fitted inlier/outlier boundary. The displayed score
@@ -209,6 +227,10 @@ def run_unsupervised(frame, config, artifact_owner=None):
                     if offset is not None and np.asarray(offset).ndim == 0 and np.isfinite(float(offset)):
                         anomaly_score_threshold = -float(offset)
                         anomaly_threshold_source = "negated fitted offset_"
+                if scores_array is not None:
+                    if scores_array.shape != (len(matrix),) or not np.isfinite(scores_array).all():
+                        raise ValueError("Anomaly detector returned invalid or misaligned training scores.")
+                    scores = scores_array.tolist()
                 metrics = {
                     "outlier_count": outlier_count,
                     "inlier_count": int(len(labels) - outlier_count),
@@ -223,6 +245,26 @@ def run_unsupervised(frame, config, artifact_owner=None):
                         "v_measure": float(v_measure_score(reference_labels, labels)),
                         "fowlkes_mallows": float(fowlkes_mallows_score(reference_labels, labels)),
                     })
+                    anomaly_label = config.get("reference_anomaly_label")
+                    distinct_reference = np.unique(reference_labels)
+                    if anomaly_label is None:
+                        if len(distinct_reference) == 2 and set(distinct_reference.tolist()) in ({0, 1}, {-1, 1}):
+                            anomaly_label = 1 if 1 in distinct_reference else -1
+                        elif len(distinct_reference) == 2 and all(isinstance(value, (bool, np.bool_)) for value in distinct_reference):
+                            anomaly_label = True
+                    if anomaly_label is not None and scores is not None and len(distinct_reference) == 2:
+                        binary_truth = np.asarray(reference_labels == anomaly_label, dtype=np.int8)
+                        if np.isfinite(np.asarray(scores, dtype=float)).all():
+                            metrics["roc_auc"] = float(roc_auc_score(binary_truth, scores))
+                            metrics["average_precision"] = float(average_precision_score(binary_truth, scores))
+                            metrics["reference_anomaly_label"] = anomaly_label.item() if isinstance(anomaly_label, np.generic) else anomaly_label
+                            metrics["reference_anomaly_evaluation_status"] = "defined"
+                    elif scores is None:
+                        metrics["reference_anomaly_evaluation_status"] = "unavailable_without_aligned_anomaly_scores"
+                    elif len(distinct_reference) != 2:
+                        metrics["reference_anomaly_evaluation_status"] = "undefined_requires_two_reference_classes"
+                    else:
+                        metrics["reference_anomaly_evaluation_status"] = "skipped_unknown_anomaly_label"
                 models.append(annotate_configuration(common_result(
                     "unsupervised", "anomaly_detection", algorithm_id, metadata["name"],
                     "success", time.perf_counter() - started,
@@ -260,15 +302,38 @@ def run_unsupervised(frame, config, artifact_owner=None):
                     "davies_bouldin_index": None,
                     "calinski_harabasz_index": None,
                 }
+                non_noise_labels, non_noise_counts = np.unique(labels[labels != -1], return_counts=True)
+                if len(non_noise_labels) <= 200:
+                    metrics["cluster_sizes"] = {
+                        str(int(cluster_id)): int(size)
+                        for cluster_id, size in zip(non_noise_labels, non_noise_counts)
+                    }
+                else:
+                    metrics["cluster_sizes"] = None
+                    metrics["cluster_sizes_available"] = False
                 inlier_count = len(matrix) - noise_count
                 if cluster_count >= 2 and cluster_count < inlier_count:
                     filtered = labels != -1
                     filtered_labels = labels[filtered]
                     filtered_matrix = matrix[filtered]
                     if len(np.unique(filtered_labels)) >= 2:
-                        metrics["silhouette_score"] = float(silhouette_score(filtered_matrix, filtered_labels))
-                        metrics["davies_bouldin_index"] = float(davies_bouldin_score(filtered_matrix, filtered_labels))
-                        metrics["calinski_harabasz_index"] = float(calinski_harabasz_score(filtered_matrix, filtered_labels))
+                        metric = params.get("metric", "euclidean") if algorithm_id in {
+                            "fuzzy_cmeans", "hdbscan_external",
+                        } else "euclidean"
+                        metrics["silhouette_score"] = float(
+                            silhouette_score(filtered_matrix, filtered_labels, metric=metric)
+                        )
+                        metrics["internal_metric_distance"] = metric
+                        metrics["internal_metric_interpretation"] = (
+                            f"Independent {metric} evaluation on the preprocessed feature matrix; "
+                            "not the estimator's native clustering objective."
+                        )
+                        if metric == "euclidean":
+                            metrics["davies_bouldin_index"] = float(davies_bouldin_score(filtered_matrix, filtered_labels))
+                            metrics["calinski_harabasz_index"] = float(calinski_harabasz_score(filtered_matrix, filtered_labels))
+                        else:
+                            metrics["davies_bouldin_index_applicability"] = "not reported for non-Euclidean clustering distance"
+                            metrics["calinski_harabasz_index_applicability"] = "not reported for non-Euclidean clustering distance"
                 if reference_labels is not None:
                     metrics.update({
                         "adjusted_rand_index": float(adjusted_rand_score(reference_labels, labels)),
@@ -284,6 +349,38 @@ def run_unsupervised(frame, config, artifact_owner=None):
                     "output_dimensions": int(matrix.shape[1]),
                     "visualization_points": _visualization_points(matrix),
                 }
+                if hasattr(estimator, "fuzzy_partition_coefficient_"):
+                    membership = np.asarray(estimator.membership_, dtype=float)
+                    sample_count = min(256, len(membership))
+                    sample_indices = np.unique(np.linspace(
+                        0, len(membership) - 1, sample_count, dtype=int,
+                    ))
+                    metrics["fuzzy_partition_coefficient"] = float(estimator.fuzzy_partition_coefficient_)
+                    metrics["fuzzy_cmeans_objective"] = float(estimator.objective_value_)
+                    details["fuzzy_memberships"] = {
+                        "semantics": "fuzzy membership weights; not calibrated classification probabilities",
+                        "sampled": len(sample_indices) < len(membership),
+                        "row_indices": sample_indices.tolist(),
+                        "values": membership[sample_indices].tolist(),
+                        "max_membership_hard_labels": labels[sample_indices].tolist(),
+                        "iterations": int(estimator.n_iter_),
+                    }
+                if algorithm_id == "hdbscan_external":
+                    strengths = np.asarray(getattr(estimator, "probabilities_", []), dtype=float)
+                    if strengths.shape == (len(labels),) and np.isfinite(strengths).all():
+                        sample_count = min(256, len(strengths))
+                        sample_indices = np.unique(np.linspace(
+                            0, len(strengths) - 1, sample_count, dtype=int,
+                        ))
+                        details["cluster_membership_strengths"] = {
+                            "semantics": "HDBSCAN strength for the assigned cluster; not calibrated classification probabilities",
+                            "sampled": len(sample_indices) < len(strengths),
+                            "row_indices": sample_indices.tolist(),
+                            "values": strengths[sample_indices].tolist(),
+                        }
+                    persistence = np.asarray(getattr(estimator, "cluster_persistence_", []), dtype=float)
+                    if persistence.ndim == 1 and len(persistence) <= 200 and np.isfinite(persistence).all():
+                        details["cluster_persistence"] = persistence.tolist()
                 centers = getattr(estimator, "cluster_centers_", None)
                 if centers is not None:
                     center_array = np.asarray(centers)
@@ -340,6 +437,21 @@ def run_unsupervised(frame, config, artifact_owner=None):
                     "number_of_input_dimensions": int(matrix.shape[1]),
                     "number_of_output_dimensions": int(transformed.shape[1]),
                 }
+                if evaluate_trustworthiness:
+                    metric_sample_count = min(500, len(matrix))
+                    if metric_sample_count >= 3:
+                        sample_indices = np.unique(np.linspace(0, len(matrix) - 1, metric_sample_count, dtype=int))
+                        metric_neighbors = min(5, max(1, (len(sample_indices) - 1) // 2))
+                        input_metric = params.get("metric", "euclidean") if algorithm_id in {"umap", "opentsne"} else "euclidean"
+                        metrics["trustworthiness"] = float(trustworthiness(
+                            matrix[sample_indices], transformed[sample_indices],
+                            n_neighbors=metric_neighbors, metric=input_metric,
+                        ))
+                        metrics["trustworthiness_metric"] = input_metric
+                        metrics["trustworthiness_sample_count"] = int(len(sample_indices))
+                        metrics["trustworthiness_sampled"] = len(sample_indices) < len(matrix)
+                    else:
+                        metrics["trustworthiness_status"] = "undefined_requires_at_least_three_rows"
                 explained = getattr(estimator, "explained_variance_ratio_", None)
                 if explained is not None:
                     explained = np.asarray(explained, dtype=float)
@@ -350,6 +462,9 @@ def run_unsupervised(frame, config, artifact_owner=None):
                     "input_dimensions": int(matrix.shape[1]),
                     "output_dimensions": int(transformed.shape[1]),
                 }
+                details["embedding_semantics"] = "Coordinates are learned embedding axes; they do not identify original input features."
+                if evaluate_trustworthiness:
+                    details["trustworthiness_semantics"] = "Optional bounded k-neighbor preservation metric on the input and embedding; it is not classification accuracy or a native objective."
                 for attribute in (
                     "components_", "explained_variance_", "explained_variance_ratio_", "singular_values_",
                 ):

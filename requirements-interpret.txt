@@ -1,0 +1,2 @@
+# Optional minimal InterpretML runtime; GUI visualization extras are not needed by MLBench.
+interpret-core==0.7.8

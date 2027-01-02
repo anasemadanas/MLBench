@@ -304,16 +304,48 @@ test("custom IDs retain their exact module and exports require no HTTP or execut
   assert.match(source, /MAX_GENERATED_ARTIFACT_BYTES/);
 });
 
+test("generated requirements include selected optional backends and installed provenance versions", () => {
+  const algorithm = {
+    id: "xgboost_clf", name: "XGBoost Classifier", learning_paradigm: "supervised", category: "classification",
+    implementation_metadata: { implementation: "adapter", library: "XGBoost", module: "xgboost.sklearn", class: "XGBClassifier", installed_versions: { XGBoost: "3.5.0" } },
+    optional_dependencies: ["xgboost"], default_parameters: {}, parameters: {}, parameter_schema: {},
+  };
+  const artifacts = createPythonArtifacts({ config: algorithmConfig(algorithm), catalog: [algorithm] });
+  assert.match(artifacts.requirements, /^xgboost==3\.5\.0$/m);
+  const pyod = {
+    id: "pyod_ecod", name: "ECOD (PyOD)", learning_paradigm: "unsupervised", category: "anomaly_detection",
+    implementation_metadata: { implementation: "adapter", library: "PyOD", module: "pyod.models.ecod", class: "ECOD", installed_versions: { PyOD: "3.6.11" } },
+    optional_dependencies: ["pyod"], default_parameters: {}, parameters: {}, parameter_schema: {},
+  };
+  const pyodArtifacts = createPythonArtifacts({ config: algorithmConfig(pyod), catalog: [pyod] });
+  assert.match(pyodArtifacts.requirements, /^pyod==3\.6\.11$/m);
+  for (const [id, library, module, dependency, version] of [
+    ["umap", "umap-learn", "umap.umap_", "umap-learn", "0.6.1"],
+    ["opentsne", "openTSNE", "openTSNE", "openTSNE", "1.0.4"],
+    ["pacmap", "PaCMAP", "pacmap", "PaCMAP", "0.9.1"],
+  ]) {
+    const external = {
+      id, name: id, learning_paradigm: "unsupervised", category: "dimensionality_reduction",
+      implementation_metadata: { implementation: "adapter", library: id === "pacmap" ? "PaCMAP, FAISS" : library, module, class: id,
+        installed_versions: id === "umap" ? { "UMAP-learn": version } : id === "pacmap" ? { PaCMAP: version, FAISS: "1.16.1" } : { [library]: version } },
+      optional_dependencies: [dependency], default_parameters: {}, parameters: {}, parameter_schema: {},
+    };
+    const generated = createPythonArtifacts({ config: algorithmConfig(external), catalog: [external] });
+    assert.match(generated.requirements, new RegExp(`^${dependency}==${version.replaceAll(".", "\\.")}$`, "m"));
+    if (id === "pacmap") assert.match(generated.requirements, /^faiss-cpu==1\.16\.1$/m);
+  }
+});
+
 test("Python generation retains multiple configurations of one registry algorithm", async () => {
   const catalog = JSON.parse(runPython(["-c", "from core.discovery import discover; import json; print(json.dumps(discover()['algorithms']))"]));
   const algorithm = catalog.find((item) => item.id === "logistic_regression");
   const config = algorithmConfig(algorithm);
-  assert.equal(new Set(catalog.map((item) => item.id)).size, 110);
+  assert.equal(new Set(catalog.map((item) => item.id)).size, 134);
   assert.equal(catalog.filter((item) => !item.compatibility_alias_of && item.availability === "available").length, 109);
   config.primary_algorithms = [];
-  config.algorithm_instances = [{ instance_id: "cfg_python1234", algorithm_id: algorithm.id, label: "SAGA", parameters: { solver: "saga" } }];
+  config.algorithm_instances = [{ instance_id: "cfg_python1314", algorithm_id: algorithm.id, label: "SAGA", parameters: { solver: "saga" } }];
   const artifacts = createPythonArtifacts({ config, catalog });
-  assert.match(artifacts.code, /cfg_python1234/);
+  assert.match(artifacts.code, /cfg_python1314/);
   assert.match(artifacts.code, /"algorithm_instances"/);
   assert.match(artifacts.code, /"primary_algorithms": \[\]/);
   assert.match(artifacts.code, /"solver": "saga"/);

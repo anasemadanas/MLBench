@@ -2,6 +2,25 @@
 
 # Kept alongside the discovery layer so provenance ships in the existing catalog response.
 ALGORITHM_IMPLEMENTATIONS = {
+    'umap': {"library": 'umap-learn', "module": 'umap.umap_', "class": 'UMAP', "adapter": 'create_umap_estimator', "implementation": 'adapter'},
+    'opentsne': {"library": 'openTSNE', "module": 'openTSNE', "class": 'TSNE', "adapter": 'OpenTSNEAdapter', "implementation": 'adapter'},
+    'pacmap': {"library": 'PaCMAP, FAISS', "module": 'pacmap', "class": 'PaCMAP', "adapter": 'PaCMAPAdapter', "implementation": 'adapter'},
+    'pyod_hbos': {"library": 'PyOD', "module": 'pyod.models.hbos', "class": 'HBOS', "adapter": 'PyODAnomalyAdapter', "implementation": 'adapter'},
+    'pyod_ecod': {"library": 'PyOD', "module": 'pyod.models.ecod', "class": 'ECOD', "adapter": 'PyODAnomalyAdapter', "implementation": 'adapter'},
+    'pyod_cblof': {"library": 'PyOD', "module": 'pyod.models.cblof', "class": 'CBLOF', "adapter": 'PyODAnomalyAdapter', "implementation": 'adapter'},
+    'pyod_abod': {"library": 'PyOD', "module": 'pyod.models.abod', "class": 'ABOD', "adapter": 'PyODAnomalyAdapter', "implementation": 'adapter'},
+    'pyod_loda': {"library": 'PyOD', "module": 'pyod.models.loda', "class": 'LODA', "adapter": 'PyODAnomalyAdapter', "implementation": 'adapter'},
+    'pyod_knn': {"library": 'PyOD', "module": 'pyod.models.knn', "class": 'KNN', "adapter": 'PyODAnomalyAdapter', "implementation": 'adapter'},
+    'pyod_pca': {"library": 'PyOD', "module": 'pyod.models.pca', "class": 'PCA', "adapter": 'PyODAnomalyAdapter', "implementation": 'adapter'},
+    'pyod_inne': {"library": 'PyOD', "module": 'pyod.models.inne', "class": 'INNE', "adapter": 'PyODAnomalyAdapter', "implementation": 'adapter'},
+    'xgboost_clf': {"library": 'XGBoost', "module": 'xgboost.sklearn', "class": 'XGBClassifier', "adapter": 'XGBoostClassifierAdapter', "implementation": 'adapter'},
+    'xgboost_reg': {"library": 'XGBoost', "module": 'xgboost.sklearn', "class": 'XGBRegressor', "implementation": 'native'},
+    'lightgbm_clf': {"library": 'LightGBM', "module": 'lightgbm.sklearn', "class": 'LGBMClassifier', "implementation": 'native'},
+    'lightgbm_reg': {"library": 'LightGBM', "module": 'lightgbm.sklearn', "class": 'LGBMRegressor', "implementation": 'native'},
+    'catboost_clf': {"library": 'CatBoost', "module": 'catboost.core', "class": 'CatBoostClassifier', "implementation": 'native'},
+    'catboost_reg': {"library": 'CatBoost', "module": 'catboost.core', "class": 'CatBoostRegressor', "implementation": 'native'},
+    'ebm_clf': {"library": 'InterpretML', "module": 'interpret.glassbox', "class": 'ExplainableBoostingClassifier', "implementation": 'native'},
+    'ebm_reg': {"library": 'InterpretML', "module": 'interpret.glassbox', "class": 'ExplainableBoostingRegressor', "implementation": 'native'},
     'gaussian_process_clf': {
         "library": 'scikit-learn',
         "module": 'sklearn.gaussian_process',
@@ -517,4 +536,9 @@ ALGORITHM_IMPLEMENTATIONS = {
     'locally_linear_embedding': {"library": 'scikit-learn', "module": 'sklearn.manifold', "class": 'LocallyLinearEmbedding', "implementation": 'native'},
     'elliptic_envelope': {"library": 'scikit-learn', "module": 'sklearn.covariance', "class": 'EllipticEnvelope', "implementation": 'native'},
     'sgd_one_class_svm': {"library": 'scikit-learn', "module": 'sklearn.linear_model', "class": 'SGDOneClassSVM', "implementation": 'native'},
+    'fuzzy_cmeans': {"library": 'scikit-fuzzy', "module": 'skfuzzy.cluster', "class": 'cmeans with FuzzyCMeansEstimator adapter', "implementation": 'adapter', "native_defaults_status": 'verified', "native_constructor_defaults": {"c": 2, "m": 2, "error": 0.005, "maxiter": 1000, "metric": 'euclidean', "init": None, "seed": None}},
+    'hdbscan_external': {"library": 'hdbscan', "module": 'hdbscan', "class": 'HDBSCAN', "implementation": 'native', "native_defaults_status": 'verified_with_omissions', "native_defaults_omitted": ["memory"], "resource_overrides": {"core_dist_n_jobs": 1}, "native_constructor_defaults": {"min_cluster_size": 5, "min_samples": None, "cluster_selection_epsilon": 0.0, "cluster_selection_persistence": 0.0, "cluster_selection_epsilon_max": {"__mlbench_special_value__": "positive_infinity"}, "max_cluster_size": 0, "metric": 'euclidean', "alpha": 1.0, "p": None, "algorithm": 'best', "leaf_size": 40, "approx_min_span_tree": True, "gen_min_span_tree": False, "core_dist_n_jobs": 4, "cluster_selection_method": 'eom', "allow_single_cluster": False, "prediction_data": False, "branch_detection_data": False, "match_reference_implementation": False}},
+    'pyclustering_cure': {"library": 'pyclustering', "module": 'pyclustering.cluster.cure', "class": 'cure (ccore=False)', "implementation": 'adapter', "native_defaults_status": 'verified', "native_constructor_defaults": {"number_represent_points": 5, "compression": 0.5}},
+    'pyclustering_rock': {"library": 'pyclustering', "module": 'pyclustering.cluster.rock', "class": 'rock (ccore=False)', "implementation": 'adapter', "native_defaults_status": 'verified', "native_constructor_defaults": {"threshold": 0.5}},
+    'pyclustering_bang': {"library": 'pyclustering', "module": 'pyclustering.cluster.bang', "class": 'bang (ccore=False)', "implementation": 'adapter', "native_defaults_status": 'verified', "native_constructor_defaults": {"ccore": False}},
 }

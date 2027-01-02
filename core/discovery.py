@@ -18,6 +18,36 @@ from core.common.cost_metadata import cost_metadata, variant_cost_metadata
 ROOT = Path(__file__).resolve().parent.parent
 ALGORITHM_ROOT = ROOT / "algorithms"
 ID_RE = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
+OPTIONAL_DEPENDENCY_MODULES = {
+    "xgboost": "xgboost",
+    "lightgbm": "lightgbm",
+    "catboost": "catboost",
+    "imbalanced-learn": "imblearn",
+    "interpret-core": "interpret",
+    "statsmodels": "statsmodels",
+    "hdbscan": "hdbscan",
+    "scikit-fuzzy": "skfuzzy",
+    "pyclustering": "pyclustering",
+    "pyod": "pyod",
+    "umap-learn": "umap",
+    "openTSNE": "openTSNE",
+    "PaCMAP": "pacmap",
+}
+OPTIONAL_DEPENDENCY_REQUIREMENTS = {
+    "xgboost": "requirements-xgboost.txt",
+    "lightgbm": "requirements-lightgbm.txt",
+    "catboost": "requirements-catboost.txt",
+    "imbalanced-learn": "requirements-imbalanced-learn.txt",
+    "interpret-core": "requirements-interpret.txt",
+    "statsmodels": "requirements-statsmodels.txt",
+    "hdbscan": "requirements-hdbscan.txt",
+    "scikit-fuzzy": "requirements-scikit-fuzzy.txt",
+    "pyclustering": "requirements-pyclustering.txt",
+    "pyod": "requirements-pyod.txt",
+    "umap-learn": "requirements-umap.txt",
+    "openTSNE": "requirements-opentsne.txt",
+    "PaCMAP": "requirements-pacmap.txt",
+}
 
 PARADIGMS = {
     "supervised": {"classification", "regression"},
@@ -48,6 +78,10 @@ SUPERVISED_FAMILIES = {
     "gamma_reg": ("generalized_linear", "Generalized Linear Models"),
     "gaussian_process_clf": ("gaussian_process", "Gaussian Processes"), "gaussian_process_reg": ("gaussian_process", "Gaussian Processes"),
     "gradient_boosting_clf": ("boosting", "Bagging and Boosting"), "gradient_boosting_reg": ("boosting", "Bagging and Boosting"),
+    "ebm_clf": ("explainable_boosting", "Explainable Boosting"), "ebm_reg": ("explainable_boosting", "Explainable Boosting"),
+    "xgboost_clf": ("external_gradient_boosting", "External Gradient Boosting"), "xgboost_reg": ("external_gradient_boosting", "External Gradient Boosting"),
+    "lightgbm_clf": ("external_gradient_boosting", "External Gradient Boosting"), "lightgbm_reg": ("external_gradient_boosting", "External Gradient Boosting"),
+    "catboost_clf": ("external_gradient_boosting", "External Gradient Boosting"), "catboost_reg": ("external_gradient_boosting", "External Gradient Boosting"),
     "hist_gradient_boosting_clf": ("boosting", "Bagging and Boosting"), "hist_gradient_boosting_reg": ("boosting", "Bagging and Boosting"),
     "huber_reg": ("robust_regression", "Robust Regression"),
     "knn": ("nearest_neighbors", "Nearest Neighbors"), "knn_reg": ("nearest_neighbors", "Nearest Neighbors"),
@@ -93,6 +127,17 @@ UNSUPERVISED_FAMILIES = {
     "locally_linear_embedding": ("manifold", "Manifold Embedding"),
     "elliptic_envelope": ("statistical_anomaly", "Statistical Anomaly Detection"),
     "sgd_one_class_svm": ("margin_anomaly", "Margin-based Anomaly Detection"),
+    "pyod_hbos": ("external_anomaly_histogram", "External Statistical Anomaly Detection"),
+    "pyod_ecod": ("external_anomaly_probability", "External Statistical Anomaly Detection"),
+    "pyod_cblof": ("external_anomaly_cluster", "External Structural Anomaly Detection"),
+    "pyod_abod": ("external_anomaly_angle", "External Structural Anomaly Detection"),
+    "pyod_loda": ("external_anomaly_projection", "External Statistical Anomaly Detection"),
+    "pyod_knn": ("external_anomaly_neighbor", "External Proximity Anomaly Detection"),
+    "pyod_pca": ("external_anomaly_reconstruction", "External Statistical Anomaly Detection"),
+    "pyod_inne": ("external_anomaly_ensemble", "External Proximity Anomaly Detection"),
+    "umap": ("external_umap", "External Manifold Embedding"),
+    "opentsne": ("external_opentsne", "External t-SNE Embedding"),
+    "pacmap": ("external_pacmap", "External Manifold Embedding"),
 }
 
 
@@ -334,6 +379,11 @@ def validate_module(source, expected_paradigm=None, expected_task=None):
         or not all(isinstance(item, str) for item in metadata["dependencies"])
     ):
         raise ValueError("dependencies must be a list of package names.")
+    optional_dependencies = metadata.get("optional_dependencies", [])
+    if (not isinstance(optional_dependencies, list)
+            or not all(item in OPTIONAL_DEPENDENCY_MODULES for item in optional_dependencies)
+            or len(set(optional_dependencies)) != len(optional_dependencies)):
+        raise ValueError("optional_dependencies must be a unique list of allow-listed package names.")
     if not all(isinstance(metadata[key], str) and metadata[key].strip()
                for key in ("name", "description", "learning_paradigm", "task_type")):
         raise ValueError("Algorithm name, description, paradigm, and task type must be non-empty strings.")
@@ -524,6 +574,17 @@ def _scan_discovery():
                 if isinstance(schema, dict) and isinstance(schema.get("options"), list)
                 for value in schema["options"]
             ]
+            missing_optional = [
+                package for package in metadata.get("optional_dependencies", [])
+                if not _optional_dependency_installed(package)
+            ]
+            availability = "unavailable" if missing_optional else metadata.get(
+                "availability", "available" if implementation_status == "implemented" else "unavailable"
+            )
+            availability_reason = (
+                f"Install the optional backend with: pip install -r {OPTIONAL_DEPENDENCY_REQUIREMENTS[missing_optional[0]]}"
+                if missing_optional else metadata.get("availability_reason")
+            )
             found.append({
                 **metadata,
                 "id": algorithm_id,
@@ -532,10 +593,8 @@ def _scan_discovery():
                 "variant_id": variant_id,
                 "variant_name": metadata.get("variant_name", metadata["name"]),
                 "implementation_status": implementation_status,
-                "availability": metadata.get(
-                    "availability",
-                    "available" if implementation_status == "implemented" else "unavailable",
-                ),
+                "availability": availability,
+                "availability_reason": availability_reason,
                 "parameters": metadata.get("parameters", metadata["default_parameters"]),
                 "parameter_schema": metadata.get("parameter_schema", {}),
                 "implementation_metadata": _implementation_metadata(algorithm_id, installed_versions),
@@ -549,7 +608,7 @@ def _scan_discovery():
                 "cost_metadata": algorithm_cost,
                 "origin": "built-in" if metadata.get("built_in") else "external",
                 "path": str(path),
-                "status": "enabled" if implementation_status == "implemented" else "unavailable",
+                "status": "enabled" if implementation_status == "implemented" and availability == "available" else "unavailable",
             })
         except Exception as exc:
             diagnostics.append({"file": str(path), "error": str(exc), "status": "invalid"})
@@ -605,9 +664,15 @@ def _installed_library_versions():
         "LightGBM": "lightgbm",
         "CatBoost": "catboost",
         "imbalanced-learn": "imbalanced-learn",
+        "InterpretML": "interpret-core",
         "PyOD": "pyod",
         "UMAP-learn": "umap-learn",
+        "openTSNE": "opentsne",
+        "PaCMAP": "pacmap",
+        "FAISS": "faiss-cpu",
         "scikit-fuzzy": "scikit-fuzzy",
+        "hdbscan": "hdbscan",
+        "pyclustering": "pyclustering",
         "mlxtend": "mlxtend",
         "pyGAM": "pygam",
         "NetworkX": "networkx",
@@ -662,11 +727,24 @@ def _implementation_metadata(algorithm_id, installed_versions):
     return result
 
 
+def _optional_dependency_installed(package):
+    module_name = OPTIONAL_DEPENDENCY_MODULES[package]
+    try:
+        return importlib.util.find_spec(module_name) is not None
+    except (ImportError, ModuleNotFoundError, ValueError):
+        return False
+
+
 def _native_constructor_defaults(implementation):
     """Describe installed sklearn constructor defaults without changing runtime config."""
+    declared = implementation.get("native_constructor_defaults")
     if implementation.get("implementation") != "native":
+        if isinstance(declared, dict) and implementation.get("native_defaults_status") in {"verified", "verified_with_omissions"}:
+            return dict(declared), implementation["native_defaults_status"]
         return {}, "not_applicable_custom_implementation"
     if implementation.get("library") != "scikit-learn":
+        if isinstance(declared, dict) and implementation.get("native_defaults_status") in {"verified", "verified_with_omissions"}:
+            return dict(declared), implementation["native_defaults_status"]
         return {}, "unverified_library_not_introspected"
     module_name = implementation.get("module")
     class_name = str(implementation.get("class", "")).split(" (")[0]
@@ -760,7 +838,8 @@ def load_algorithm(algorithm_id):
     if not metadata:
         raise ValueError(f"Unknown discovered algorithm: {algorithm_id}")
     if metadata["implementation_status"] != "implemented" or metadata["availability"] != "available":
-        raise ValueError(f"Algorithm variant is unavailable: {algorithm_id}")
+        reason = metadata.get("availability_reason")
+        raise ValueError(f"Algorithm variant is unavailable: {algorithm_id}. {reason}" if reason else f"Algorithm variant is unavailable: {algorithm_id}")
     path = Path(metadata["path"])
     module_name = f"discovered_algorithm_{algorithm_id}"
     spec = importlib.util.spec_from_file_location(module_name, path)

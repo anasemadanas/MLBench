@@ -1,4 +1,23 @@
-# Algorithm Master Inventory — Phase 17
+# Algorithm Master Inventory — Phase 20
+
+## Current verified registry — Phase 20 checkpoint
+
+Live discovery in the project core environment reports **134 registered identities**, including the existing `decision_tree_id3` alias. There are **109 available selectable implementations**, **24 implemented but unavailable optional estimators**, **1 hidden alias**, and **0 discovery diagnostics**. Optional IDs remain registered with actionable install instructions and do not count as available until their package is installed. Phase 20 adds eight PyOD anomaly detectors and three dimensionality-reduction backends; Phase 19's five clustering additions and their evidence remain in the [Phase 19 coverage matrix](PHASE19_MULTI_LIBRARY_CLUSTERING_COVERAGE_MATRIX.md). Work Package evidence and candidate dispositions are in the [Phase 20 matrix](PHASE20_ANOMALY_DIMENSIONALITY_COVERAGE_MATRIX.md).
+
+| Library | Classification | Regression | Current package group | CPU behavior |
+|---|---|---|---|---|
+| XGBoost 3.5.0 | `xgboost_clf` (`XGBClassifier` via label adapter) | `xgboost_reg` (`XGBRegressor`) | `requirements-xgboost.txt` | `device=cpu`, one thread; no early stopping |
+| LightGBM 4.7.0 | `lightgbm_clf` (`LGBMClassifier`) | `lightgbm_reg` (`LGBMRegressor`) | `requirements-lightgbm.txt` | `device_type=cpu`, one thread; no early stopping |
+| CatBoost 1.2.10 | `catboost_clf` (`CatBoostClassifier`) | `catboost_reg` (`CatBoostRegressor`) | `requirements-catboost.txt` | `task_type=CPU`, one thread, file writes off |
+| InterpretML 0.7.8 | `ebm_clf` (`ExplainableBoostingClassifier`) | `ebm_reg` (`ExplainableBoostingRegressor`) | `requirements-interpret.txt` | validation/early stop/callback disabled, one thread |
+
+The eight IDs are in the supervised registry, under External Gradient Boosting or Explainable Boosting families. They reuse the canonical fold-local preprocessing, shared split, search, metric, final-model, prediction, persistence, model inspection and code-generation contracts. Native categorical modes are not enabled. XGBoost preserves arbitrary target labels through `XGBoostClassifierAdapter`; other native class labels and `classes_` are used directly. LightGBM 4.7.0's crafted text-model loading advisory CVE-2026-92786 is documented. MLBench does not accept/import external model files or call SHAP contribution prediction. These integrations are not claims of Linux/Wasmer deployment support.
+
+Priority B: imbalanced-learn 0.14.1 remains unregistered after an actual fit failure with sklearn 1.10.0; statsmodels remains unregistered because its result objects do not satisfy the existing sklearn estimator contract without a broad adapter redesign. Exact evidence is in the Phase 18 [coverage matrix](PHASE18_MULTI_LIBRARY_SUPERVISED_COVERAGE_MATRIX.md).
+
+Phase 20 adds PyOD 3.6.11 optional IDs `pyod_hbos`, `pyod_ecod`, `pyod_cblof`, `pyod_abod`, `pyod_loda`, `pyod_knn`, `pyod_pca`, and `pyod_inne` through `requirements-pyod.txt`. Native score direction and threshold are retained; the shared resource guard bounds dense conversion, detector work, and aggregate configurations. UMAP (`requirements-umap.txt`), openTSNE (`requirements-opentsne.txt`), and PaCMAP (`requirements-pacmap.txt`, including FAISS CPU) are registered with real native transforms, bounded optional trustworthiness, and aggregate fit/memory estimates. UMAP's one-worker setting is documented as a resource override, distinct from native `n_jobs=-1`.
+
+## Phase 17 historical baseline
 
 **Scope:** curated inventory for future expansion planning, not a claim to enumerate every published method. Executable records remain authoritative in discovery and the existing configuration audit; its earlier 92-ID table is historical and is superseded by this Phase 17 live inventory; educational items below do not receive registry IDs. Counts and installed versions are measured from this checkout on 2026-12-31.
 

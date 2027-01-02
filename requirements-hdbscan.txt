@@ -1,0 +1,2 @@
+# Optional third-party HDBSCAN implementation (distinct from scikit-learn's).
+hdbscan==0.8.44

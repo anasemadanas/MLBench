@@ -21,10 +21,14 @@ class Phase09ResourceAlgorithmTests(unittest.TestCase):
 
     def test_registry_and_native_defaults_include_approved_estimators(self):
         inventory = discover()["algorithms"]
-        self.assertEqual(len(inventory), 110)
-        selectable = [item for item in inventory if not item.get("compatibility_alias_of")]
-        self.assertEqual(len(selectable), 109)
-        self.assertEqual(sum(item["task_type"] == "clustering" for item in selectable), 13)
+        self.assertEqual(len(inventory), 134)
+        selectable = [item for item in inventory if item.get("availability") == "available" and not item.get("compatibility_alias_of")]
+        optional_available = sum(
+            item.get("availability") == "available" and bool(item.get("optional_dependencies"))
+            for item in inventory
+        )
+        self.assertEqual(len(selectable), 109 + optional_available)
+        self.assertEqual(sum(item["task_type"] == "clustering" for item in selectable), 18)
         self.assertEqual(sum(item["task_type"] == "dimensionality_reduction" for item in selectable), 14)
         self.assertEqual(self.catalog["incremental_pca"]["default_parameters"], {
             "n_components": None, "batch_size": None, "whiten": False, "copy": True,

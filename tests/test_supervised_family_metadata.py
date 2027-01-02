@@ -11,12 +11,12 @@ class SupervisedFamilyMetadataTests(unittest.TestCase):
 
     def test_family_metadata_covers_every_selectable_supervised_id_once(self):
         algorithms = self.discovery["algorithms"]
-        self.assertEqual(len(algorithms), 110)
+        self.assertEqual(len(algorithms), 134)
         selectable = [item for item in algorithms if not item.get("compatibility_alias_of")]
-        self.assertEqual(len(selectable), 109)
+        self.assertEqual(len(selectable), 122)
         supervised = [item for item in selectable if item["learning_paradigm"] == "supervised"]
-        self.assertEqual(Counter(item["category"] for item in supervised), {"classification": 33, "regression": 37})
-        self.assertEqual(len({item["id"] for item in supervised}), 70)
+        self.assertEqual(Counter(item["category"] for item in supervised), {"classification": 37, "regression": 41})
+        self.assertEqual(len({item["id"] for item in supervised}), 78)
         self.assertTrue(all(item.get("family_id") and item.get("family_name") and item.get("variant_id") for item in supervised))
         self.assertEqual(set(SUPERVISED_FAMILIES), {item["id"] for item in supervised})
         grouped = [variant for family in self.discovery["families"] for variant in family["variants"]]
@@ -27,10 +27,10 @@ class SupervisedFamilyMetadataTests(unittest.TestCase):
 
     def test_refresh_keeps_inventory_and_non_supervised_categories_unchanged(self):
         registered = self.discovery["algorithms"]
-        self.assertEqual(len({item["id"] for item in registered}), 110)
+        self.assertEqual(len({item["id"] for item in registered}), 134)
         self.assertEqual(sum(bool(item.get("compatibility_alias_of")) for item in registered), 1)
         counts = Counter((item["learning_paradigm"], item["category"]) for item in registered if not item.get("compatibility_alias_of"))
-        self.assertEqual(counts[("unsupervised", "clustering")], 13)
+        self.assertEqual(counts[("unsupervised", "clustering")], 18)
         self.assertEqual(counts[("unsupervised", "dimensionality_reduction")], 14)
         self.assertEqual(counts[("unsupervised", "anomaly_detection")], 5)
         self.assertEqual(counts[("semi_supervised", "classification")], 3)

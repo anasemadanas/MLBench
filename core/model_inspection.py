@@ -310,6 +310,20 @@ def inspect_fitted(estimator, feature_names, *, algorithm_id, algorithm_name=Non
     architecture = _ensemble_architecture(estimator)
     if architecture is not None:
         details["ensemble_architecture"] = architecture
+    if all(hasattr(estimator, name) for name in ("term_features_", "term_names_", "term_scores_")):
+        term_features = list(estimator.term_features_)
+        term_names = list(estimator.term_names_)
+        term_scores = list(estimator.term_scores_)
+        details["explainable_boosting_terms"] = {
+            "term_count": len(term_features),
+            "terms": [{
+                "name": str(term_names[index]) if index < len(term_names) else f"term_{index}",
+                "feature_indices": [int(value) for value in term_features[index]],
+                "score_shape": list(np.asarray(term_scores[index]).shape),
+                "score_sample": _small_array(np.asarray(term_scores[index]).reshape(-1)[:MAX_POINTS]),
+            } for index in range(min(len(term_features), len(term_scores), MAX_FEATURES))],
+            "truncated": max(len(term_features), len(term_scores)) > MAX_FEATURES,
+        }
     for attribute in (
         "class_log_prior_", "class_prior_", "class_count_", "feature_count_", "feature_log_prob_",
         "feature_log_likelihood_", "category_count_", "n_categories_", "theta_", "var_", "coef_", "intercept_", "support_",
@@ -511,6 +525,7 @@ def capabilities(metadata):
         "Perceptron", "NearestCentroid", "LinearDiscriminantAnalysis", "QuadraticDiscriminantAnalysis",
         "HistGradientBoostingClassifier", "HistGradientBoostingRegressor", "KNeighborsClassifier",
         "KNeighborsRegressor", "RadiusNeighborsClassifier", "RadiusNeighborsRegressor",
+        "ExplainableBoostingClassifier", "ExplainableBoostingRegressor",
     }
     if paradigm == "supervised":
         inspector_type = ("Specialized fitted visualization" if implementation_class in specialized_classes
@@ -540,6 +555,9 @@ def capabilities(metadata):
             "RandomForestClassifier", "RandomForestRegressor", "ExtraTreesClassifier", "ExtraTreesRegressor",
             "BaggingClassifier", "BaggingRegressor", "AdaBoostClassifier", "AdaBoostRegressor",
             "GradientBoostingClassifier", "GradientBoostingRegressor",
+        },
+        "explainable_boosting_terms": implementation_class in {
+            "ExplainableBoostingClassifier", "ExplainableBoostingRegressor",
         },
         "categorical_id3_summary": implementation_class == "CategoricalID3Classifier",
         "naive_bayes_parameters": implementation_class in {
